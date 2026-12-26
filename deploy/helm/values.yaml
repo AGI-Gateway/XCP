@@ -54,6 +54,12 @@ timeouts:
   headerSeconds: 10
   bodySeconds: 30
 
+# Connections each process holds open. perAddress is for the gateway. Set it to 0 if a
+# load balancer hides callers' addresses, or everyone shares one allowance.
+connections:
+  perAddress: 256
+  total: 1000
+
 verifier:
   enabled: true
   replicas: 2

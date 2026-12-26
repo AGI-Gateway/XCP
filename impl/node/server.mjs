@@ -13,7 +13,7 @@
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { trustFrom } from "../../core/gateway-ts/trust.mjs";
+import { limitConnections, trustFrom } from "../../core/gateway-ts/trust.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const POSTURE = process.env.XCP_POSTURE || "enforce";
@@ -286,6 +286,7 @@ const listener = (req, res) => {
 };
 const server = TRUST.tls ? createTlsServer({ ...options, ...TRUST.tls }, listener)
                          : createServer(options, listener);
+limitConnections(server);
 server.requestTimeout = 30_000;         // a whole request must arrive in this time
 server.headersTimeout = 10_000;
 server.listen(PORT, "127.0.0.1", () => {

@@ -132,6 +132,8 @@ before restarting.
 | `XCP_SHARED_STATE` `#` | `—` | Redis address that lets several gateways count as one. Calls stop if it can't be reached. |
 | `XCP_REPLICA_ID` | `—` | Names one replica in its journal. |
 | `XCP_HEADER_TIMEOUT` | `10` | Seconds for a request's headers to arrive. |
+| `XCP_MAX_CONNECTIONS_PER_ADDRESS` | `256` | Connections one address may hold open, per process. `0` turns it off. |
+| `XCP_MAX_CONNECTIONS` | `1000` | Connections a process holds open in total. |
 | `XCP_BODY_TIMEOUT` | `30` | Seconds for a request's whole body to arrive. |
 | `XCP_RATE_LIMIT` **!** | `1` | Abuse controls. Setting 0 on a node reachable by strangers makes it an open relay. |
 | `XCP_GLOBAL_RATE` | `120000` | Node-wide cost units per minute, independent of any caller's tier. |

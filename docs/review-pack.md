@@ -131,9 +131,10 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
   write to it can lift a revocation or approve a call.
 - **It stops new calls, not work already sent upstream.** A kill switch blocks the
   next call; it cannot recall one in flight.
-- **Slow uploads are cut off; many connections are not counted.** Each connection has 10
-  seconds for headers and 30 for a body, but nothing caps how many one address opens.
-  Use your load balancer or network rules for that.
+- **A flood from many addresses is not stopped here.** Each process holds at most 256
+  connections for one address and 1,000 in all, so enough addresses can fill it. Under TLS
+  the Python gateway counts a connection only once its handshake is done, and gives a
+  stalled one a minute. Use your load balancer or network rules for both.
 - **Node gateways and generated wrappers count per process.** Only the Python gateway
   shares its limits.
 - **Wrappers generated before this change do not have its fixes.** Generate them again.

@@ -71,6 +71,8 @@ spec:
             - {name: XCP_RATE_LIMIT, value: {{ ternary "1" "0" .Values.gateway.rateLimit | quote }}}
             - {name: XCP_HEADER_TIMEOUT, value: {{ .Values.timeouts.headerSeconds | quote }}}
             - {name: XCP_BODY_TIMEOUT, value: {{ .Values.timeouts.bodySeconds | quote }}}
+            - {name: XCP_MAX_CONNECTIONS, value: {{ .Values.connections.total | quote }}}
+            - {name: XCP_MAX_CONNECTIONS_PER_ADDRESS, value: {{ .Values.connections.perAddress | quote }}}
             {{- if .Values.sharedState.secretName }}
             - name: XCP_SHARED_STATE
               valueFrom: {secretKeyRef: {name: {{ .Values.sharedState.secretName }}, key: {{ .Values.sharedState.secretKey }}}}
