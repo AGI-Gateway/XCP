@@ -22,6 +22,8 @@ First public release. Everything below is new.
 - **Node gateways check signatures, certificates and purposes.** They refuse Heaven.
 - **Slow requests are cut off:** 10 seconds for headers (`XCP_HEADER_TIMEOUT`), 30 for the
   body (`XCP_BODY_TIMEOUT`).
+- **The kill switch is no longer rate limited.** Strangers at the same address could use up
+  its allowance.
 
 ### Hardening from a second test pass
 

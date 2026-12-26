@@ -2456,9 +2456,8 @@ async def admin_revoke(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
-    limited = _limit(Ctx(), "tools/call", request=request)
-    if limited is not None:
-        return limited
+    # Not metered: the allowance here would be the one strangers at this address
+    # share, and they must not be able to use up the kill switch.
     body = _obj(await request.body())
     fp = body.get("footprint", "")
     if not isinstance(fp, str):
@@ -2481,9 +2480,6 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
-    limited = _limit(Ctx(), "tools/call", request=request)
-    if limited is not None:
-        return limited
     body = _obj(await request.body())
     pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
     if not reason:

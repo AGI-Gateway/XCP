@@ -450,10 +450,13 @@ def test_two_gateways_are_one_to_an_agent(url, server, tmp_path):
             r = go(two, "pay", {"cents": 60, "x": 1})
             assert r.status_code == 403 and "60 is spent" in r.text, r.text
             # One kill switch, in any spelling, and no way back in.
+            # Strangers here use up their allowance first. It must not stop this.
+            while httpx.post(one + "/v1/session/close").status_code != 429:
+                pass
             r = httpx.post(one + "/admin/revoke", json={"footprint": A[2:].upper()},
                            headers={"authorization": "Bearer t"})
             assert r.json()["permanent"] is True
-            import redis                                # strangers share one allowance now
+            import redis
             db = redis.Redis(port=server.port)
             db.delete(*db.keys("{xcp}:rate:*"))
             assert go(two).status_code == 401
