@@ -302,6 +302,32 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_TOOL_RESULTS", R.GATEWAY, "mark",
             "What to do with a tool result that reads like instructions: `mark` "
             "warns the agent beside the result, `withhold` hides the result."),
+    Setting("XCP_TOOL_PINS", R.GATEWAY, "",
+            "Path to the signed list of approved tools. Set, a tool that is not in "
+            "it, or whose live definition differs, is refused. The gateway REFUSES "
+            "TO START if the list cannot be trusted."),
+    Setting("XCP_TOOL_APPROVERS", R.GATEWAY, "",
+            "Comma-separated addresses whose signature approves tools. Required "
+            "with XCP_TOOL_PINS. Never an agent's own."),
+    Setting("XCP_TOOL_PINS_TTL", R.GATEWAY, "300",
+            "Seconds a server's list of tools is trusted before it is read again. "
+            "0 reads it before every call."),
+    Setting("XCP_TOOL_LIST_TOKEN", R.TOOLING, "",
+            "Bearer token `python -m trust.toolpins collect` and `check` send to "
+            "the servers.", secret=True),
+    Setting("XCP_SIEM_URL", R.TELEMETRY, "",
+            "Where the shipper sends the journal: your security tool or a collector. "
+            "https, or http to this machine."),
+    Setting("XCP_SIEM_TOKEN", R.TELEMETRY, "",
+            "Token the shipper sends to XCP_SIEM_URL.", secret=True),
+    Setting("XCP_SIEM_FORMAT", R.TELEMETRY, "json",
+            "`json` sends arrays of records with a Bearer token. `splunk` sends HTTP "
+            "Event Collector events."),
+    Setting("XCP_SIEM_CA", R.TELEMETRY, "",
+            "CA file for XCP_SIEM_URL when it is signed by your own authority."),
+    Setting("XCP_SIEM_STATE", R.TELEMETRY, "",
+            "File where the shipper remembers how far it got. Defaults to the "
+            "journal's path plus `.shipped`."),
     Setting("XCP_LOOP_LIMIT", R.GATEWAY, "20,60",
             "How many identical calls an agent may make in how many seconds before "
             "the loop breaker pauses it. 0 turns that check off."),

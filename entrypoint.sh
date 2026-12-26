@@ -20,6 +20,10 @@ case "${ROLE:-gateway}" in
     fi
     exec uvicorn "$@"
     ;;
+  shipper)
+    # Copies the journal to a security tool. Runs beside the gateway, on its volume.
+    exec python -m telemetry.ship
+    ;;
   server)
     exec uvicorn core.server.xcp_server:app \
          --host "${HOST:-0.0.0.0}" --port "${PORT:-9001}"
@@ -29,7 +33,7 @@ case "${ROLE:-gateway}" in
          --host "${HOST:-0.0.0.0}" --port "${PORT:-8500}"
     ;;
   *)
-    echo "unknown ROLE '${ROLE}' — expected gateway, server or verifier" >&2
+    echo "unknown ROLE '${ROLE}' — expected gateway, server, verifier or shipper" >&2
     exit 2
     ;;
 esac

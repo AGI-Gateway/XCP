@@ -32,8 +32,9 @@ python -m telemetry.journal verify journal.jsonl                   # was it chan
 
 Each line commits to the one before, so an edited, removed, added or reordered line
 shows. Two changes don't show from the file alone: cutting lines off the end, and
-rewriting the whole file. For those, save a checkpoint somewhere the gateway's operator
-can't change, as often as you'd want to be able to prove:
+rewriting the whole file. For those, [send records to your security
+tool](production.md#2-send-records-to-your-security-tool), or save a checkpoint somewhere
+the gateway's operator can't change:
 
 ```bash
 curl -H "Authorization: Bearer $XCP_ADMIN_TOKEN" $GATEWAY/admin/journal/checkpoint > c.json
@@ -60,8 +61,10 @@ answer instead. The call has already happened either way.
 | `off-purpose` | A call named a purpose that doesn't cover it |
 | `new-behaviour` | A tool the agent never used in its first 50 calls |
 | `many-refusals` | Five of its last twenty calls were refused |
+| `tool-changed` | A tool differs from [the one a person approved](production.md#1-approve-the-tools). This one is also refused. |
 
-**Alerts never stop a call.** Signed mandates, policy, tiers and brakes do that. A
+**Alerts never stop a call.** Mandates, policy, tiers, brakes and the approved tool
+list do that. A
 pattern is a reason for a person to look.
 
 ## What it doesn't do
@@ -70,7 +73,8 @@ pattern is a reason for a person to look.
   a person signed. An agent that misbehaves inside its purpose raises nothing.
 - **The scan knows common phrasings only.** A new one gets past it, and an honest
   article about prompt injection sets it off. Answers over 1 MB are marked, not scanned.
-- **Nobody is told about an alert.** Poll the endpoint, or read the journal.
+- **XCP sends no messages itself.** [Send the journal to your security
+  tool](production.md#2-send-records-to-your-security-tool) and let it raise the alarm.
 - **Unknown callers aren't in the journal**, or anyone could fill the disk. They are
   in the ordinary logs.
 - **The file is never rotated or shared.** Each gateway keeps its own. To start a new

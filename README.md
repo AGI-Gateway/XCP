@@ -100,7 +100,7 @@ economic power only when the rules are backed by five things outside the agent.
 |---|---|---|
 | **Enforceable spending limits** | [Running totals](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md) for each agent over 24 hours, against the policy's daily limit and the tier's ceiling. A limited call that states no amount is refused. | Totals count what the call states, not the final bill, and gateways don't share them. |
 | **Verifiable identity** | Sessions bound to a certificate footprint, with a registrar that caps the agent's tier by who vouches for it. When the gateway ends TLS itself, it checks the footprint against the certificate on the connection. | Cross-organisation proof needs the `chain` registrar. Verification has had no independent audit. |
-| **Independent audit** | A [journal](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md) of every decision that shows tampering, a policy digest, and signed receipts that a third party can re-check offline. | The journal needs its checkpoints stored somewhere the operator can't change. No outside firm has audited XCP. |
+| **Independent audit** | A [journal](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md) of every decision that shows tampering, a policy digest, and signed receipts that a third party can re-check offline. | It proves nothing about a rewritten file unless records are [sent elsewhere](https://github.com/AGI-Gateway/XCP/blob/main/docs/production.md). No outside firm has audited XCP. |
 | **A working off switch** | Revoking a session blocks its next call at that gateway, whoever vouched for it, and the agent cannot reopen it. On-chain bindings are revoked through the contract. | One switch that covers every deployment shape. It stops new calls, not work already sent upstream. |
 | **A liable human or company** | A purpose record names the organisation and the accountable role. Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
 
@@ -161,6 +161,7 @@ a row up takes a test that proves the refusal.
 | **Private federation** | Federate your own datacentres: declared internal ranges, your own CA as the peer trust anchor, cluster membership by signed charter, and a node record that stops publishing your topology. |
 | **Authority narrows at a boundary** | An agent delegating across datacentres carries a signed ticket. The destination authenticates it independently and re-derives the tier under **its own** ceiling — so authority can shrink at a boundary and never grow. |
 | **One egress for the estate** | One gateway holds a vendor credential and serves the others. Routing prefers the nearest site; a data-residency list is a *constraint*, so a jurisdiction can't be crossed for a lower latency. |
+| **A paved lane** | [One production template](https://github.com/AGI-Gateway/XCP/blob/main/docs/production.md) with every control on: tools a person approved, records sent to your security team, and network rules. It won't install with a control missing. |
 | **Wraps, never replaces** | Point it at MCP servers you already run. They don't change. |
 
 ---

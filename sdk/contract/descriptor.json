@@ -712,6 +712,51 @@
       },
       {
         "default": "",
+        "description": "CA file for XCP_SIEM_URL when it is signed by your own authority.",
+        "name": "XCP_SIEM_CA",
+        "required": false,
+        "role": "telemetry",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "json",
+        "description": "`json` sends arrays of records with a Bearer token. `splunk` sends HTTP Event Collector events.",
+        "name": "XCP_SIEM_FORMAT",
+        "required": false,
+        "role": "telemetry",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "File where the shipper remembers how far it got. Defaults to the journal's path plus `.shipped`.",
+        "name": "XCP_SIEM_STATE",
+        "required": false,
+        "role": "telemetry",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Token the shipper sends to XCP_SIEM_URL.",
+        "name": "XCP_SIEM_TOKEN",
+        "required": false,
+        "role": "telemetry",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Where the shipper sends the journal: your security tool or a collector. https, or http to this machine.",
+        "name": "XCP_SIEM_URL",
+        "required": false,
+        "role": "telemetry",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "File that keeps kills, judgments and suspensions across restarts. Unset, a restart forgets them.",
         "name": "XCP_STANDING_STATE",
         "required": false,
@@ -738,9 +783,45 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Comma-separated addresses whose signature approves tools. Required with XCP_TOOL_PINS. Never an agent's own.",
+        "name": "XCP_TOOL_APPROVERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Ask a peer for a tool this node cannot reach. OFF by default: a call leaving for another datacentre is a different data path than the one configured in XCP_UPSTREAMS, and the operator should choose it. With it on, an unknown server is routed to a peer that advertises it, preferring the nearest site and refusing any site XCP_RESIDENCY_SITES does not permit.",
         "name": "XCP_TOOL_FALLBACK",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Bearer token `python -m trust.toolpins collect` and `check` send to the servers.",
+        "name": "XCP_TOOL_LIST_TOKEN",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Path to the signed list of approved tools. Set, a tool that is not in it, or whose live definition differs, is refused. The gateway REFUSES TO START if the list cannot be trusted.",
+        "name": "XCP_TOOL_PINS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "300",
+        "description": "Seconds a server's list of tools is trusted before it is read again. 0 reads it before every call.",
+        "name": "XCP_TOOL_PINS_TTL",
         "required": false,
         "role": "gateway",
         "secret": false,
@@ -1035,6 +1116,12 @@
       "handler": "tool_relay",
       "method": "POST",
       "path": "/v1/tool/relay"
+    },
+    {
+      "group": "relay",
+      "handler": "approved_tools",
+      "method": "GET",
+      "path": "/v1/tools"
     },
     {
       "group": "session",

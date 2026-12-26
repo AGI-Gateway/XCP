@@ -71,6 +71,7 @@ nav:
       - Entra & OAuth for Heaven: heaven.md
       - The brakes: brakes.md
       - Tracing and the journal: tracing.md
+      - The paved lane: production.md
   - Build:
       - Technical diagrams: diagrams.md
       - Configuration reference: configuration.md
