@@ -31,6 +31,7 @@ spec:
             - {name: ROLE, value: "server"}
             - {name: XCP_HEADER_TIMEOUT, value: {{ .Values.timeouts.headerSeconds | quote }}}
             - {name: XCP_BODY_TIMEOUT, value: {{ .Values.timeouts.bodySeconds | quote }}}
+            - {name: XCP_MAX_CONNECTIONS, value: {{ .Values.connections.total | quote }}}
             - {name: XCP_SERVER_NAME, value: {{ .Values.server.name | quote }}}
             # Refuse calls that did not arrive through a gateway. Setting this
             # false lets an agent reach the server directly, bypassing every

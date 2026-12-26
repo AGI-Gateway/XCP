@@ -23,7 +23,7 @@
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { trustFrom } from "./trust.mjs";
+import { limitConnections, trustFrom } from "./trust.mjs";
 
 const PORT = Number(process.env.XCP_PORT || 8080);
 const POSTURE = process.env.XCP_POSTURE || "enforce";
@@ -466,6 +466,7 @@ async function governed(req, res, { stream, ident, tier, vHeaders }) {
     }
 }
 
+limitConnections(server);
 server.requestTimeout = 30_000;         // a whole request must arrive in this time
 server.headersTimeout = 10_000;
 

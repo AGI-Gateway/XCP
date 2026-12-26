@@ -102,6 +102,10 @@ cluster, whose network plugin, storage and certificates will differ.
   certificate, not the agent's. It has the timeouts a proxy would give you: 10 seconds
   for headers and 30 for the body (`timeouts` in the chart). Use TLS passthrough if you
   need a load balancer.
+- **Keep callers' addresses visible.** The gateway holds 256 connections open for one
+  address and 1,000 in all (`connections` in the chart). If a load balancer hides callers'
+  addresses they share one allowance, health checks included: set
+  `externalTrafficPolicy: Local` on it, or `connections.perAddress: 0`.
 - **The network rules need a cluster plugin that supports NetworkPolicy.** Without one,
   Kubernetes accepts them and ignores them.
 - **It can't stop agents going around it.** Your tools must accept calls only from the

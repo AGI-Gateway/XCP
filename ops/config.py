@@ -306,6 +306,13 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_HEADER_TIMEOUT", R.GATEWAY, "10",
             "Seconds for a request's headers to arrive before the connection is "
             "closed. Applies to every Python service."),
+    Setting("XCP_MAX_CONNECTIONS_PER_ADDRESS", R.GATEWAY, "256",
+            "Connections one address (an IPv6 /64 is one) may hold open in each "
+            "process. 0 turns it off, for a gateway behind a load balancer that hides "
+            "callers' addresses. Off for the server and verifier roles unless set."),
+    Setting("XCP_MAX_CONNECTIONS", R.GATEWAY, "1000",
+            "Connections each process holds open for everyone together. Applies to "
+            "every Python service."),
     Setting("XCP_BODY_TIMEOUT", R.GATEWAY, "30",
             "Seconds for a request's whole body to arrive before it gets a 408. "
             "Applies to every Python service and to generated wrappers."),

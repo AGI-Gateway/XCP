@@ -3,6 +3,13 @@
 # something the operator did not ask for.
 set -eu
 
+# Tool servers and verifiers are called by a few gateways, each from one address, so
+# there a limit per address would stop honest traffic. The limit in total still holds.
+case "${ROLE:-gateway}" in
+  server|verifier)
+    export XCP_MAX_CONNECTIONS_PER_ADDRESS="${XCP_MAX_CONNECTIONS_PER_ADDRESS:-0}" ;;
+esac
+
 case "${ROLE:-gateway}" in
   gateway)
     set -- core.gateway.xcp_gateway:app \

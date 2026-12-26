@@ -320,6 +320,45 @@ class Standing {
   }
 }
 
+// ── open connections ───────────────────────────────────────────────────────
+// Counted from the moment they arrive, before any TLS handshake. An address is an
+// IPv4 address or an IPv6 /64, which is what one customer is given.
+export function limitConnections(server, env = process.env) {
+  const setting = (name, fallback, least) => {
+    const n = Number(env[name] || fallback);
+    if (!Number.isInteger(n) || n < least) throw new Error(`${name} must be at least ${least}`);
+    return n;
+  };
+  const each = setting("XCP_MAX_CONNECTIONS_PER_ADDRESS", 256, 0);     // 0 is off
+  const most = setting("XCP_MAX_CONNECTIONS", 1000, 1);
+  const open = new Map();
+  let total = 0;
+  server.on("connection", (socket) => {
+    const address = addressOf(socket.remoteAddress);
+    const held = open.get(address) || 0;
+    if (total >= most || (address && each && held >= each)) return socket.destroy();
+    total += 1;
+    open.set(address, held + 1);
+    socket.once("close", () => {
+      total -= 1;
+      const left = open.get(address) - 1;
+      if (left) open.set(address, left); else open.delete(address);
+    });
+  });
+}
+
+export function addressOf(ip) {
+  const s = String(ip || "").split("%")[0].toLowerCase();
+  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (v4) return v4[1];
+  if (!s.includes(":")) return "";
+  const [head, tail] = s.split("::");
+  const left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const all = tail === undefined ? left
+    : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
+}
+
 // ── from the environment ───────────────────────────────────────────────────
 function addresses(env, name) {
   const out = new Set();

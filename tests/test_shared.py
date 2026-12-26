@@ -557,6 +557,121 @@ def test_an_ordinary_connection_is_left_alone():
                 time.sleep(0.3)
 
 
+def held(base, n, host="127.0.0.1", tls=None):
+    """Open n connections and say how many the server kept."""
+    port, kept = int(base.rsplit(":", 1)[1]), []
+    for i in range(n):
+        c = socket.create_connection(("127.0.0.1", port), 5, source_address=(host, 0))
+        try:
+            c = tls.wrap_socket(c, server_hostname="localhost") if tls else c
+            c.settimeout(0.3)
+            if c.recv(100):                             # a 503 at once
+                c.close()
+                continue
+        except TimeoutError:
+            kept.append(c)
+        except OSError:
+            pass
+        else:
+            c.close()
+    return kept
+
+
+def let_go(conns):
+    for c in conns:
+        c.close()
+    time.sleep(0.3)
+
+
+def check_connection_limits(base, tls=None):
+    mine = held(base, 6, tls=tls)
+    assert len(mine) == 4, "one address keeps four"
+    others = held(base, 6, "127.0.0.2", tls) + held(base, 6, "127.0.0.3", tls)
+    assert len(others) == 6, "ten in all"
+    let_go(others[:2])
+    assert len(held(base, 1, tls=tls)) == 0, "still full for this address"
+    let_go(mine[:1] + others[2:])
+    again = held(base, 3, tls=tls)
+    assert len(again) == 1, "one place came back"
+    let_go(mine + again)
+    assert len(done := held(base, 4, tls=tls)) == 4, "none was lost"
+    let_go(done)
+
+
+LIMITS = {"XCP_MAX_CONNECTIONS_PER_ADDRESS": "4", "XCP_MAX_CONNECTIONS": "10",
+          "XCP_HEADER_TIMEOUT": "60"}
+
+
+def test_one_address_cannot_hold_every_connection():
+    with service(**LIMITS) as base:
+        time.sleep(0.3)
+        check_connection_limits(base)
+
+
+@pytest.mark.parametrize("script", ["core/gateway-ts/gateway.mjs", "impl/node/server.mjs"])
+def test_nor_on_a_node_gateway(script):
+    from test_hardening import NODE, node_gateway
+    if not NODE:
+        pytest.skip("node is not installed")
+    with node_gateway(script, **LIMITS) as (base, _):
+        time.sleep(0.3)
+        check_connection_limits(base)
+
+
+def test_nor_over_tls(tmp_path):
+    import ssl
+    import test_oauth as T
+    ca = T.cert("ca", ca=True)
+    T.write(tmp_path, "ca", ca), T.write(tmp_path, "server", T.cert("localhost", ca))
+    port = free()
+    p = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "core.gateway.xcp_gateway:app", "--port", str(port),
+         "--http", "core.gateway.tls:PeerCertProtocol", "--ssl-certfile",
+         str(tmp_path / "server.pem"), "--ssl-keyfile", str(tmp_path / "server.key"),
+         "--ssl-ca-certs", str(tmp_path / "ca.pem"), "--ssl-cert-reqs", "1"], cwd=ROOT,
+        env={**os.environ, **LIMITS}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ctx = ssl.create_default_context(cafile=str(tmp_path / "ca.pem"))
+    try:
+        for _ in range(200):
+            with contextlib.suppress(OSError):
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            time.sleep(0.05)
+        time.sleep(0.5)
+        check_connection_limits(f"x:{port}", ctx)
+    finally:
+        p.kill()
+        p.wait()
+
+
+def test_a_tool_server_takes_many_from_one_gateway():
+    with service("server", XCP_MAX_CONNECTIONS="300", XCP_HEADER_TIMEOUT="60") as base:
+        port = int(base.rsplit(":", 1)[1])
+        conns = [socket.create_connection(("127.0.0.1", port)) for _ in range(280)]
+        assert httpx.get(base + "/health").status_code == 200
+        let_go(conns)
+
+
+def test_both_languages_agree_on_what_an_address_is():
+    from protocol.http_timeouts import address_of
+    from test_node_trust import NODE, node
+    ips = ["1.2.3.4", "::ffff:1.2.3.4", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::9", "2001:DB8:1:3::",
+           "::1", "fe80::1%eth0", "2001:db8::1:0:0:1", "", "/tmp/sock"]
+    mine = [address_of((ip, 1)) for ip in ips]
+    assert mine[0] == mine[1] == "1.2.3.4" and mine[2] == mine[3] != mine[4]
+    assert mine[-2:] == ["", ""] and address_of(None) == ""
+    if NODE:
+        same = lambda xs: [xs.index(x) for x in xs]  # noqa: E731
+        assert same(node([["addressOf", ip] for ip in ips])) == same(mine)
+
+
+@pytest.mark.parametrize("name", ["XCP_MAX_CONNECTIONS", "XCP_MAX_CONNECTIONS_PER_ADDRESS"])
+def test_a_mistyped_connection_limit_stops_the_start(name):
+    with pytest.raises(RuntimeError):
+        with service(**{name: "-1"}):
+            pass
+
+
 @pytest.mark.parametrize("value", ["0", "-1", "nan", "x"])
 def test_a_timeout_cannot_be_turned_off_by_accident(value):
     from protocol.http_limits import seconds

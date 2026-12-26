@@ -22,6 +22,8 @@ First public release. Everything below is new.
 - **Node gateways check signatures, certificates and purposes.** They refuse Heaven.
 - **Slow requests are cut off:** 10 seconds for headers (`XCP_HEADER_TIMEOUT`), 30 for the
   body (`XCP_BODY_TIMEOUT`).
+- **Open connections are capped:** 256 for one address (`XCP_MAX_CONNECTIONS_PER_ADDRESS`)
+  and 1,000 for a process (`XCP_MAX_CONNECTIONS`).
 - **The kill switch has its own allowance.** Strangers at the same address could use it up.
   Wrong admin tokens are now metered.
 
