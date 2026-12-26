@@ -223,7 +223,8 @@ def test_a_redirect_is_checked_like_the_first_url(monkeypatch):
 
 # ── the Node gateways ──────────────────────────────────────────────────────
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+# Their one dependency is installed with `npm ci` in core/gateway-ts.
+NODE = (ROOT / "core/gateway-ts/node_modules/@noble/curves").is_dir() and shutil.which("node")
 GATEWAYS = {"core/gateway-ts/gateway.mjs": "XCP_PORT", "impl/node/server.mjs": "PORT"}
 
 
@@ -263,8 +264,8 @@ def slow_tool(seconds):
 def node_gateway(script, **env):
     if not NODE:
         if os.getenv("CI"):
-            pytest.fail("node is not installed, so the Node gateways went untested")
-        pytest.skip("node is not installed")
+            pytest.fail("node, or `npm ci` in core/gateway-ts, is missing, so the Node gateways went untested")
+        pytest.skip("node, or `npm ci` in core/gateway-ts, is missing")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

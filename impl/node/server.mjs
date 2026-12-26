@@ -13,6 +13,7 @@
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { SharedStateDown, sharedFrom } from "../../core/gateway-ts/state.mjs";
 import { limitConnections, trustFrom } from "../../core/gateway-ts/trust.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
@@ -22,6 +23,16 @@ const ADMIN_TOKEN = process.env.XCP_ADMIN_TOKEN || "";
 const PROTOCOL_VERSIONS = ["0.1", "0.2"];
 // Throws, and so stops the start, if signers, certificates or tiers are misconfigured.
 const TRUST = trustFrom();
+// With XCP_SHARED_STATE several gateways count as one; see state.mjs.
+const SHARED = await sharedFrom();
+if (TRUST.standing) TRUST.standing.shared = SHARED;
+// Agents a person revoked. An agent must not be able to open its way back in.
+const revoked = new Set();
+const isRevoked = async (fp) => revoked.has(fp) || Boolean(await SHARED?.revoked(fp));
+async function revoke(fp) {
+  revoked.add(fp);
+  await SHARED?.revoke(fp);
+}
 
 // ── trust lattice: capacity follows authority ──────────────────────────────
 const ALLOWANCE = {
@@ -45,11 +56,17 @@ const buckets = new Map();
 
 function allowanceFor(tier) { return ALLOWANCE[tier] || ANON; }
 
-function meter(key, tier, method, bodyBytes) {
+async function meter(key, tier, method, bodyBytes) {
   if (!RATE_LIMIT) return null;
   const a = allowanceFor(tier);
   if (bodyBytes > a.body) return { limit: "body", retry: 0,
     reason: `request body exceeds ${a.body} bytes for tier ${tier || "anonymous"}` };
+  if (SHARED) {
+    const retry = await SHARED.rate(tier, key.slice(key.indexOf(":") + 1), a,
+                                    COST[method] ?? COST._default);
+    return !retry ? null : { limit: "rate", retry,
+      reason: `rate limit for tier ${tier || "anonymous"} (${a.rate}/min)` };
+  }
   const now = Date.now() / 1000;
   let b = buckets.get(key);
   if (!b) {
@@ -76,26 +93,35 @@ const MAX_IN_FLIGHT = 256;
 const inFlight = new Map();
 let totalInFlight = 0;
 
-function takeSlot(key, tier) {
+async function takeSlot(key, tier) {
   if (!RATE_LIMIT) return () => {};
-  const n = inFlight.get(key) || 0;
-  if (n >= allowanceFor(tier).conc || totalInFlight >= MAX_IN_FLIGHT) return null;
+  const n = inFlight.get(key) || 0, most = allowanceFor(tier).conc;
+  if (n >= most || totalInFlight >= MAX_IN_FLIGHT) return null;
+  // Taken here before asking elsewhere, so nothing slips in while we wait.
   inFlight.set(key, n + 1);
   totalInFlight += 1;
-  let held = true;
-  return () => {
+  let held = true, giveBack = () => {};
+  const release = () => {
     if (!held) return;
     held = false;
     totalInFlight -= 1;
     const left = inFlight.get(key) - 1;
     if (left > 0) inFlight.set(key, left); else inFlight.delete(key);
+    giveBack();
   };
+  if (!SHARED) return release;
+  try {
+    const lease = await SHARED.hold(tier, key, most);
+    if (lease) { giveBack = lease; return release; }
+  } catch (e) { release(); throw e; }
+  release();
+  return null;
 }
 
 // ── sessions ───────────────────────────────────────────────────────────────
 const sessions = new Map();   // footprint -> { agentId, tier, notAfter }
 
-function parseIdentity(h, socket) {
+async function parseIdentity(h, socket) {
   const raw = h["xcp-agent-identity"];
   if (!raw) return { verified: false, reason: "no identity header" };
   const parts = String(raw).split(";");
@@ -105,7 +131,9 @@ function parseIdentity(h, socket) {
     return { verified: false, reason: "malformed identity header" };
   const off = TRUST.offWire(socket, footprint);
   if (off) return { verified: false, reason: off };
-  const s = sessions.get(footprint.toLowerCase());
+  const fp = footprint.toLowerCase();
+  if (await isRevoked(fp)) return { verified: false, reason: "session revoked" };
+  const s = SHARED ? await SHARED.session(fp) : sessions.get(fp);
   if (!s) return { verified: false, reason: "footprint is not bound to any session" };
   if (s.notAfter < Date.now() / 1000)
     return { verified: false, reason: "session has expired" };
@@ -160,6 +188,20 @@ const json = (res, code, obj, extra = {}) => {
 
 const options = { connectionsCheckingInterval: 5_000 };
 const listener = (req, res) => {
+  // Nothing a caller sends may end the process.
+  serve(req, res).catch((e) => {
+    if (res.headersSent) return res.destroy();
+    if (e instanceof SharedStateDown)
+      return json(res, 503, { error: `XCP: ${e.message}; the call was not made` },
+                  { "Retry-After": "2" });
+    console.error(`ERROR ${e.name}: ${e.message}`);
+    json(res, 500, { error: "internal error" });
+  });
+};
+
+// Nothing reads the body until the listeners below are attached, so the awaits before
+// them lose none of it.
+async function serve(req, res) {
   const h = req.headers;
   const url = req.url.split("?")[0];
   const ip = req.socket.remoteAddress || "anon";
@@ -167,20 +209,21 @@ const listener = (req, res) => {
   // The headers say who is calling, so the caller's own cap applies while the body
   // is arriving and not after all of it is in memory.
   const governed = url === "/v1/a2t/call" && req.method === "POST";
-  const ident = governed ? parseIdentity(h, req.socket) : { verified: false };
+  const ident = governed ? await parseIdentity(h, req.socket) : { verified: false };
   const tier = ident.verified ? ident.tier : "";
   const key = ident.verified ? `agent:${TRUST.tls ? ident.footprint.toLowerCase() : ident.agentId}`
     : `anon:${ip}`;
   const cap = governed ? allowanceFor(tier).body : 64 * 1024;
 
   if (governed) {
-    const release = takeSlot(key, tier);
+    const release = await takeSlot(key, tier);
     if (!release) {
       req.resume();
       return json(res, 429, { error: "XCP rate limit: too many calls in flight",
                               limit: "concurrency" }, { "Retry-After": "1" });
     }
     res.on("close", release);           // answered, or the caller went away
+    if (res.closed || req.destroyed) return release();
   }
 
   let chunks = [], size = 0, refused = false;
@@ -198,17 +241,11 @@ const listener = (req, res) => {
     if (!refused) chunks.push(c);
   });
   req.on("error", () => {});
-  req.on("end", () => {
-    if (refused) return;
-    try { answer(Buffer.concat(chunks)); }
-    catch (e) {
-      // Nothing a caller sends may end the process.
-      console.error(`ERROR ${e.name}: ${e.message}`);
-      if (!res.headersSent) json(res, 500, { error: "internal error" });
-    }
-  });
+  await new Promise((done) => { req.on("end", done); req.on("close", done); });
+  if (refused || !req.complete) return;
+  return answer(Buffer.concat(chunks));
 
-  function answer(raw) {
+  async function answer(raw) {
 
     if (url === "/health") {
       return json(res, 200, {
@@ -223,7 +260,7 @@ const listener = (req, res) => {
       { error: "XCP version negotiation failed", supported: PROTOCOL_VERSIONS });
 
     if (url === "/v1/session/open" && req.method === "POST") {
-      const lim = meter(`anon:${ip}`, "", "tools/list", raw.length);
+      const lim = await meter(`anon:${ip}`, "", "tools/list", raw.length);
       if (lim) return json(res, 429, { error: `XCP rate limit: ${lim.reason}` },
                            { "Retry-After": String(lim.retry) });
       const b = asObject(raw) || {};
@@ -234,9 +271,11 @@ const listener = (req, res) => {
       if (off) return json(res, 403, { error: off });
       // Your CA vouches that the agent is registered, and for nothing more.
       if (TRUST.tls) b.tier = /^A[12]xH/.test(b.tier) ? "A1xH0" : "A0xH0";
-      sessions.set(fp, { agentId: Number(b.agentId || 0),
-                         tier: String(b.tier || "A0xH0"),
-                         notAfter: Date.now() / 1000 + 7 * 86400 });
+      if (await isRevoked(fp)) return json(res, 403,
+        { error: "this session was revoked by a person and cannot be reopened by the agent" });
+      const s = { agentId: Number(b.agentId || 0), tier: String(b.tier || "A0xH0"),
+                  notAfter: Date.now() / 1000 + 7 * 86400 };
+      if (SHARED) await SHARED.open(fp, s, 7 * 86400); else sessions.set(fp, s);
       return json(res, 200, { sessionId: createHash("sha256").update(fp).digest("hex").slice(0, 32),
                               tier: b.tier || "A0xH0" },
                   { "XCP-Version": v.version });
@@ -245,7 +284,7 @@ const listener = (req, res) => {
     if (url === "/v1/a2t/call" && req.method === "POST") {
       // Metered BEFORE authentication: rejecting with 401 still costs a lookup,
       // so an unauthenticated flood is a denial of service unless it is priced.
-      const lim = meter(key, tier, "tools/call", raw.length);
+      const lim = await meter(key, tier, "tools/call", raw.length);
       if (lim) return json(res, lim.limit === "body" ? 413 : 429,
         { error: `XCP rate limit: ${lim.reason}`, limit: lim.limit },
         lim.limit === "body" ? {} : { "Retry-After": String(lim.retry) });
@@ -259,10 +298,10 @@ const listener = (req, res) => {
       const purpose = String(h["xcp-purpose"] || "").trim();
       const why = checkMandate(h, scope, footprint);
       if (why && POSTURE === "enforce") {
-        TRUST.standing?.conflict(footprint, purpose, scope, why);
+        await TRUST.standing?.conflict(footprint, purpose, scope, why);
         return json(res, 403, { error: `XCP: ${why}`, scope });
       }
-      const place = TRUST.standing?.admit({
+      const place = await TRUST.standing?.admit({
         footprint, purpose, scope, onWire: ident.verified, signed: TRUST.signed && !why,
         targets: [`tool:${b.server}.${b.tool}`] });
       if (place?.refusal)
@@ -277,13 +316,16 @@ const listener = (req, res) => {
       if (!adminOk(h)) return json(res, 401,
         { error: "administrative endpoints require a bearer token" });
       const b = asObject(raw) || {};
-      const had = sessions.delete(String(b.footprint || "").toLowerCase());
-      return json(res, 200, { revoked: had, footprint: b.footprint });
+      const fp = String(b.footprint || "").toLowerCase();
+      const ok = /^0x[0-9a-f]{64}$/.test(fp);
+      if (ok) await revoke(fp);
+      sessions.delete(fp);
+      return json(res, 200, { revoked: ok, footprint: b.footprint, permanent: ok && Boolean(SHARED) });
     }
 
     json(res, 404, { error: "not found" });
   }
-};
+}
 const server = TRUST.tls ? createTlsServer({ ...options, ...TRUST.tls }, listener)
                          : createServer(options, listener);
 limitConnections(server);

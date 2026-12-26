@@ -1,0 +1,8 @@
+{
+  "name": "xcp-node-gateway",
+  "private": true,
+  "description": "Dependencies of the Node gateways. Exact versions: see README.md before changing one.",
+  "type": "module",
+  "engines": {"node": ">=20.19"},
+  "dependencies": {"@noble/curves": "2.3.0"}
+}

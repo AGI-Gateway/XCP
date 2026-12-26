@@ -23,7 +23,14 @@ First public release. Everything below is new.
 - **Slow requests are cut off:** 10 seconds for headers (`XCP_HEADER_TIMEOUT`), 30 for the
   body (`XCP_BODY_TIMEOUT`).
 - **Open connections are capped:** 256 for one address (`XCP_MAX_CONNECTIONS_PER_ADDRESS`)
-  and 1,000 for a process (`XCP_MAX_CONNECTIONS`).
+  and 1,000 for a process (`XCP_MAX_CONNECTIONS`). With TLS they count from the moment they
+  arrive, and a handshake has the same 10 seconds. Needs uvicorn 0.36.
+- **Node gateways and generated wrappers share their limits** through `XCP_SHARED_STATE`.
+  An agent revoked at a Node gateway can no longer open a new session there.
+- **The Node gateways check signatures with an audited library**, `@noble/curves` 2.3.0, and
+  not code of our own. Run `npm ci` in `core/gateway-ts` first.
+- **`python -m trust.oauth check`** tests your sign-in settings, and a token, against the
+  real identity provider.
 - **The kill switch has its own allowance.** Strangers at the same address could use it up.
   Wrong admin tokens are now metered.
 

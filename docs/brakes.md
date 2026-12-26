@@ -100,7 +100,12 @@ whichever replica gets it, and an agent killed or revoked on one is stopped on a
   `XCP_GLOBAL_RATE` and `XCP_GLOBAL_CONCURRENCY`, which protect one process.
 - A slot held by a gateway that died comes back after five minutes.
 
-Set it on the verifiers as well, or each has to be told about a revocation.
+Set it on the verifiers as well, or each has to be told about a revocation. The
+[Node gateways](https://github.com/AGI-Gateway/XCP/tree/main/core/gateway-ts) read it too.
+
+Copies of a [generated wrapper](connectors.md) share their calls in flight through it. Give
+wrappers a Redis of their own, or a user that can only reach `{xcp-wrapper}:*`. Whoever can
+write to the gateways' Redis can undo a revocation.
 
 ## What it doesn't do
 

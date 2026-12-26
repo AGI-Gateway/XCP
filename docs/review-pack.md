@@ -9,6 +9,9 @@ for it.
 Everything here is reproducible offline. `make test` runs the whole suite; the test
 files named below are the evidence for each claim.
 
+If you are thinking of reviewing it, start with [what we'd like you to look
+at](review-request.md).
+
 ## What XCP promises
 
 1. **A caller is who its certificate says.** A governed call is bound to the
@@ -132,19 +135,18 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
 - **It stops new calls, not work already sent upstream.** A kill switch blocks the
   next call; it cannot recall one in flight.
 - **A flood from many addresses is not stopped here.** Each process holds at most 256
-  connections for one address and 1,000 in all, so enough addresses can fill it. Under TLS
-  the Python gateway counts a connection only once its handshake is done, and gives a
-  stalled one a minute. Use your load balancer or network rules for both.
-- **Node gateways and generated wrappers count per process.** Only the Python gateway
-  shares its limits.
+  connections for one address and 1,000 in all, so enough addresses can fill it. Use your
+  load balancer or network rules for that.
+- **Sharing stops at some edges.** A kill made by a Node gateway is not seen by the Python
+  ones, and connections are counted per process.
 - **Wrappers generated before this change do not have its fixes.** Generate them again.
 - **The Node gateways are study pieces.** They now verify mandate signatures and
   certificates, keep Hell and Hearth apart, and refuse anything in Heaven, but have no
-  policy, brakes, journal or OAuth. Their keccak256 and signature recovery
-  (`core/gateway-ts/trust.mjs`) were written here. They match `eth_account` on every case
-  in `tests/test_node_trust.py` and have had no outside review.
-- **Not tested against a live Entra tenant.** Certificate-bound tokens are exercised
-  against a local issuer only.
+  policy, brakes, journal or OAuth. Signatures are checked with `@noble/curves` 2.3.0, a
+  release its authors say Trail of Bits audited. The layout of what is signed was written
+  here and matches Python on every case in `tests/test_node_trust.py`.
+- **No bound token from a live Entra tenant has been tried.** The issuer and keys are
+  compared with Microsoft's live service every week; tokens come from a local issuer.
 
 ## How to reproduce
 

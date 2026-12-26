@@ -298,8 +298,8 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_SHARED_STATE", R.GATEWAY, "",
             "Redis address (rediss://…) that lets several gateways count as one: "
             "retries, budgets, approvals, rate and concurrency limits, sessions, "
-            "revocations and standing. Set it on the verifiers too. Calls stop if it "
-            "cannot be reached.", secret=True),
+            "revocations and standing. Set it on the verifiers too. Node gateways and "
+            "generated wrappers read it as well. Calls stop if it cannot be reached.", secret=True),
     Setting("XCP_REPLICA_ID", R.GATEWAY, "",
             "Names one replica in its journal, as GATEWAY_ID/REPLICA_ID. Replicas "
             "share XCP_GATEWAY_ID and keep a journal each."),

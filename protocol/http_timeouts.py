@@ -13,9 +13,8 @@ would show it the proxy's certificate in place of the agent's.
 `entrypoint.sh` does this for every role. XCP_HEADER_TIMEOUT is in seconds.
 
 Connections are counted per process. An address is an IPv4 address or an IPv6 /64,
-which is what one customer is given. Under TLS a connection is counted once its
-handshake is done; one that stalls before that is closed by the server after a
-minute and is not counted here.
+which is what one customer is given. core.gateway.tls counts from the moment a
+connection arrives and gives its TLS handshake the header timeout too.
 """
 from __future__ import annotations
 
@@ -84,6 +83,9 @@ class HeaderDeadline:
 
     def connection_made(self, transport) -> None:
         super().connection_made(transport)
+        if self._counted is not None:                   # at the door, by core.gateway.tls
+            self._await_headers()
+            return
         address = address_of(transport.get_extra_info("peername"))
         if not CONNECTIONS.take(address):
             transport.write(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"

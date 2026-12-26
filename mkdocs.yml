@@ -73,6 +73,7 @@ nav:
       - Tracing and the journal: tracing.md
       - The paved lane: production.md
       - Security review pack: review-pack.md
+      - Asking for a review: review-request.md
   - Build:
       - Technical diagrams: diagrams.md
       - Configuration reference: configuration.md
