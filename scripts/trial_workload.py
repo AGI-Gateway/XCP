@@ -4,6 +4,7 @@ trial_workload.py — the pieces around a trial install, for scripts/trial-insta
     prepare DIR IMAGE DIGEST   keys, certificates, signed tools and Helm values
     desk                       a tool server on 9001 and a security tool on 8443
     agent|revoke|revoked       calls the gateway the way an agent would, and checks it
+    replicas IP IP             the same, to each of two gateways in turn
 
 Everything it makes is thrown away with the cluster. Not for real use.
 """
@@ -20,6 +21,7 @@ import time
 from pathlib import Path
 
 GATEWAY, DESK = "xcp-gateway", "desk.tools.svc.cluster.local"
+REDIS = "redis.tools.svc.cluster.local"
 TOOL = {"name": "read", "description": "Read an invoice.", "inputSchema": {"type": "object"}}
 
 
@@ -64,6 +66,7 @@ def prepare(d: Path, image: str, digest_: str) -> None:
     ca = cert("ca")
     cert("tls", ca, [GATEWAY])
     cert("desk", ca, [DESK])
+    cert("redis", ca, [REDIS])
     fp = digest(cert("agent", ca)[1].public_bytes(ser.Encoding.DER))
     sponsor, approver, node = (Account.create() for _ in range(3))
     url = f"http://{DESK}:9001/mcp"
@@ -72,6 +75,9 @@ def prepare(d: Path, image: str, digest_: str) -> None:
     (d / "policy.txt").write_text("* MAY mcp:tools/* [reversible]\n")
     (d / "node").write_text("0x" + node.key.hex().removeprefix("0x"))
     (d / "token").write_text(secrets.token_hex(32))
+    (d / "redis-password").write_text(password := secrets.token_hex(24))
+    (d / "redis-url").write_text(f"rediss://:{password}@{REDIS}:6379/0"
+                                 "?ssl_ca_certs=/etc/xcp/tls/ca.crt")
     (d / "agent.json").write_text(json.dumps({"footprint": fp, "mandate": M.sign(
         "0x" + sponsor.key.hex().removeprefix("0x"), agent=fp, scope=["mcp:tools/*"],
         not_after=int(time.time()) + 3600, mandate_id="trial")}))
@@ -86,7 +92,8 @@ def prepare(d: Path, image: str, digest_: str) -> None:
             "network": {
                 "clients": [{"podSelector": {"matchLabels": {"xcp-client": "yes"}}}],
                 "destinations": [{"to": [ns("tools")], "ports": [
-                    {"port": 9001, "protocol": "TCP"}, {"port": 8443, "protocol": "TCP"}]}]}}}))
+                    {"port": 9001, "protocol": "TCP"}, {"port": 8443, "protocol": "TCP"},
+                    {"port": 6379, "protocol": "TCP"}]}]}}}))
 
 
 def desk() -> None:
@@ -119,6 +126,40 @@ def desk() -> None:
     tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
     threading.Thread(target=tls.serve_forever, daemon=True).start()
     http.server.ThreadingHTTPServer(("", 9001), H).serve_forever()
+
+
+def replicas() -> None:
+    """Name each gateway by address, so both are really asked."""
+    import httpx
+    me = json.loads(Path("/pki/agent.json").read_text())
+    ctx = ssl.create_default_context(cafile="/pki/ca.crt")
+    ctx.load_cert_chain("/pki/agent.crt", "/pki/agent.key")
+    one, two = (httpx.Client(base_url=f"https://{ip}:8080", verify=ctx, timeout=20)
+                for ip in sys.argv[2:4])
+    h = {"XCP-Agent-Identity": f"7;8453;{me['footprint']}", "Idempotency-Key": "trial-1",
+         "XCP-Mandate": json.dumps(me["mandate"])}
+
+    def post(what, c, path, body, code, headers=h):
+        r = c.post(path, json=body, headers=headers, extensions={"sni_hostname": GATEWAY})
+        print(f"{'ok  ' if r.status_code == code else 'FAIL'} {what}: {r.status_code} "
+              f"{r.text[:160]}", flush=True)
+        if r.status_code != code:
+            raise SystemExit(1)
+        return r
+    session = {"footprint": me["footprint"], "agentId": 7, "tier": "A1xH0"}
+    read = {"server": "crm", "tool": "read", "arguments": {"id": "42"}}
+    post("a session opened on the first", one, "/v1/session/open", session, 200)
+    first = post("a call on the first", one, "/v1/a2t/call", read, 200)
+    again = post("the same key on the second", two, "/v1/a2t/call", read, 200)
+    if "idempotent-replayed" in first.headers or "idempotent-replayed" not in again.headers:
+        raise SystemExit("FAIL the second gateway made the call again")
+    print("ok   the tool heard it once")
+    fresh = {k: v for k, v in h.items() if k != "Idempotency-Key"}
+    post("a new call on the second", two, "/v1/a2t/call", read, 200, fresh)
+    post("a person revokes the agent on the second", two, "/admin/revoke",
+         {"footprint": me["footprint"]}, 200, {"Authorization": f"Bearer {os.environ['TOKEN']}"})
+    post("the first refuses it", one, "/v1/a2t/call", read, 401, fresh)
+    post("and will not open a session", one, "/v1/session/open", session, 403)
 
 
 def agent() -> None:
@@ -156,4 +197,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
     else:
-        {"desk": desk}.get(sys.argv[1], agent)()
+        {"desk": desk, "replicas": replicas}.get(sys.argv[1], agent)()

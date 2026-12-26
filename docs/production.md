@@ -82,7 +82,8 @@ After changing `tools.json` or `policy.txt`, update the ConfigMap and restart th
 
 `scripts/trial-install.sh` installs this chart on a throwaway cluster on your machine and
 uses it: an agent calls a tool, a pod nobody named is kept out, and the gateway restarts
-with its journal intact. GitHub runs it whenever the chart or the gateway changes. It
+with its journal intact. Then it runs two gateways on one Redis: a retry on the other one
+isn't made twice, and an agent revoked on one is refused by both. GitHub runs it whenever the chart or the gateway changes. It
 needs Docker, `kind`, `kubectl` and `helm`. It doesn't replace a trial on your own
 cluster, whose network plugin, storage and certificates will differ.
 

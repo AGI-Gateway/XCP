@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, 'trial/**']
     paths: &paths ['deploy/helm/**', 'Dockerfile', 'entrypoint.sh', 'requirements.txt',
-                   'core/gateway/**', 'telemetry/**', 'trust/**', 'scripts/trial*',
+                   'core/gateway/**', 'telemetry/**', 'trust/**', 'protocol/**',
+                   'trustfirewall/**', 'scripts/trial*',
                    '.github/workflows/trial-install.yml']
   pull_request:
     paths: *paths
