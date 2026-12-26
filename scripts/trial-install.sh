@@ -17,7 +17,8 @@ cleanup() {
     say "FAILED — what the cluster looked like"
     kubectl get pods,pvc,networkpolicy -A -o wide || true
     kubectl get events -A --sort-by=.lastTimestamp | tail -25 || true
-    kubectl logs deploy/xcp-gateway --all-containers --prefix --tail=60 || true
+    kubectl logs -l app=xcp-gateway --all-containers --prefix --tail=60 || true
+    kubectl -n tools logs deploy/redis --tail=20 || true
     kubectl -n tools logs deploy/desk --tail=20 || true
   fi
   kind delete cluster --name $CLUSTER >/dev/null 2>&1 || true
@@ -163,5 +164,57 @@ bad = verify('/var/lib/xcp/journal.jsonl', json.load(sys.stdin))
 print(bad or 'ok   intact'); sys.exit(bool(bad))" < "$D/last.json"
 job revoked 'xcp-client: "yes"' revoked
 finish revoked
+
+say "Two gateways that count as one"
+kubectl create secret generic xcp-redis --from-file=url="$D/redis-url"
+kubectl -n tools create secret generic redis --from-file="$D/ca.crt" \
+  --from-file="$D/redis.crt" --from-file="$D/redis.key" --from-file=password="$D/redis-password"
+kubectl apply -f - <<'YAML'
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: tools}
+spec: {selector: {app: redis}, ports: [{port: 6379}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: tools}
+spec:
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 999}
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          env: [{name: PASSWORD, valueFrom: {secretKeyRef: {name: redis, key: password}}}]
+          args: [--port, "0", --tls-port, "6379", --tls-auth-clients, "no",
+                 --tls-cert-file, /pki/redis.crt, --tls-key-file, /pki/redis.key,
+                 --tls-ca-cert-file, /pki/ca.crt, --requirepass, $(PASSWORD),
+                 --maxmemory-policy, noeviction, --appendonly, "yes"]
+          readinessProbe: {tcpSocket: {port: 6379}}
+          volumeMounts: [{name: pki, mountPath: /pki}, {name: data, mountPath: /data}]
+      volumes: [{name: pki, secret: {secretName: redis}}, {name: data, emptyDir: {}}]
+YAML
+kubectl -n tools rollout status deploy/redis --timeout=120s
+helm upgrade xcp deploy/helm -f deploy/helm/values-production.yaml -f "$D/values.yaml" \
+  --set gateway.replicas=2 --set sharedState.secretName=xcp-redis --wait --timeout 5m
+kubectl rollout status statefulset/xcp-gateway --timeout=240s
+kubectl wait --for=delete pod -l app=xcp-gateway,pod-template-hash --timeout=120s
+kubectl get pods,pvc
+ip() { kubectl get pod "xcp-gateway-$1" -o jsonpath='{.status.podIP}'; }
+job replicas 'xcp-client: "yes"' "replicas, \"$(ip 0)\", \"$(ip 1)\""
+finish replicas
+for _ in $(seq 20); do records > "$D/sent.json"; grep -q 'xcp-gateway-1' "$D/sent.json" && break; sleep 1; done
+python - "$D/sent.json" <<'PY'
+import json, sys
+names = {x.get("gateway") for x in json.load(open(sys.argv[1]))}
+print(sorted(filter(None, names)))
+assert {"xcp.default/xcp-gateway-0", "xcp.default/xcp-gateway-1"} <= names
+PY
+kubectl delete pod xcp-gateway-0 --wait
+kubectl rollout status statefulset/xcp-gateway --timeout=180s
+job rejoined 'xcp-client: "yes"' revoked
+finish rejoined
 
 say "The trial install works"

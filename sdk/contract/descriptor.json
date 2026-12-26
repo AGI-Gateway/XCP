@@ -198,6 +198,15 @@
         "unsafe": false
       },
       {
+        "default": "30",
+        "description": "Seconds for a request's whole body to arrive before it gets a 408. Applies to every Python service and to generated wrappers.",
+        "name": "XCP_BODY_TIMEOUT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "",
         "description": "SQLite file for spending totals, approvals and retry answers. Unset, a restart forgets them; the production profile requires it with XCP_POLICY. It holds call arguments and tool answers, so protect it.",
         "name": "XCP_BRAKES_DB",
@@ -336,6 +345,15 @@
         "default": "120000",
         "description": "Node-wide cost units per minute, independent of any caller's tier.",
         "name": "XCP_GLOBAL_RATE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "10",
+        "description": "Seconds for a request's headers to arrive before the connection is closed. Applies to every Python service.",
+        "name": "XCP_HEADER_TIMEOUT",
         "required": false,
         "role": "gateway",
         "secret": false,
@@ -649,6 +667,15 @@
       },
       {
         "default": "",
+        "description": "Names one replica in its journal, as GATEWAY_ID/REPLICA_ID. Replicas share XCP_GATEWAY_ID and keep a journal each.",
+        "name": "XCP_REPLICA_ID",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "Comma-separated sites where a relayed tool call's data may be processed, e.g. 'eu-west-1,eu-central-1'. When set, a peer outside is INADMISSIBLE rather than merely expensive \u2014 a jurisdiction is not a quantity you can be compensated for crossing. A peer that declares no site fails this: not knowing where a peer is is not the same as it being somewhere permitted. Empty means no residency constraint.",
         "name": "XCP_RESIDENCY_SITES",
         "required": false,
@@ -708,6 +735,15 @@
         "required": false,
         "role": "server",
         "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Redis address (rediss://\u2026) that lets several gateways count as one: retries, budgets, approvals, rate and concurrency limits, sessions, revocations and standing. Set it on the verifiers too. Calls stop if it cannot be reached.",
+        "name": "XCP_SHARED_STATE",
+        "required": false,
+        "role": "gateway",
+        "secret": true,
         "unsafe": false
       },
       {

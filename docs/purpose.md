@@ -13,7 +13,7 @@ This supports the
 
 | | Hell (penitent) | Hearth (purgatory) | Heaven (plenary) |
 |---|---|---|---|
-| **Gets in** | By default | A valid signed purpose that covers the call | Every judge votes for it, and each call carries a [bound OAuth token](heaven.md) |
+| **Gets in** | By default | A valid signed purpose that covers the call, and a mandate signed by someone in `XCP_MANDATE_SIGNERS` | Every judge votes for it, and each call carries a [bound OAuth token](heaven.md) |
 | **Can reach** | Hell | Hearth, Hell | Heaven, Hearth, Hell |
 | **On a conflict** | All of that agent's Hell traffic is killed | Recorded for the judges | Returns to Hearth |
 | **Moves by** | Two thirds of judges to release a kill | Two thirds of judges to downgrade or restore | A new unanimous vote |

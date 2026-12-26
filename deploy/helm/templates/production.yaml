@@ -1,5 +1,6 @@
 {{- $p := .Values.production }}
 {{- if $p.enabled }}
+{{- if not .Values.sharedState.secretName }}
 # What the gateway must not forget: the journal, budgets, approvals and standing.
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -14,6 +15,7 @@ spec:
   {{- end }}
   resources: {requests: {storage: {{ $p.storage.size | quote }}}}
 ---
+{{- end }}
 # Only named clients reach the gateway, and it reaches only named destinations.
 # Your cluster's network plugin has to support NetworkPolicy, or these do nothing.
 apiVersion: networking.k8s.io/v1

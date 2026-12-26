@@ -1,7 +1,7 @@
 {{- $p := .Values.production }}
 {{- if $p.enabled }}
 {{- /* A production gateway that is missing a control must not render. */}}
-{{- if ne (int .Values.gateway.replicas) 1 }}{{ fail "production needs gateway.replicas: 1. Budgets, approvals and the journal are kept by one gateway" }}{{ end }}
+{{- if and (ne (int .Values.gateway.replicas) 1) (not .Values.sharedState.secretName) }}{{ fail "production needs gateway.replicas: 1, or sharedState.secretName so that several gateways count as one" }}{{ end }}
 {{- if ne .Values.gateway.posture "enforce" }}{{ fail "production needs gateway.posture: enforce" }}{{ end }}
 {{- if ne (toString .Values.gateway.security) "1" }}{{ fail "production needs gateway.security: \"1\"" }}{{ end }}
 {{- if or (not .Values.gateway.rateLimit) .Values.gateway.limitFailOpen }}{{ fail "production needs gateway.rateLimit: true and gateway.limitFailOpen: false" }}{{ end }}
@@ -16,14 +16,26 @@
 {{- if not $p.network.clients }}{{ fail "production needs production.network.clients, who may connect to the gateway" }}{{ end }}
 {{- if not $p.network.destinations }}{{ fail "production needs production.network.destinations, what the gateway may connect to" }}{{ end }}
 {{- end }}
+{{- /* With shared state each replica keeps its own journal, so each needs a volume. */}}
+{{- $set := and $p.enabled .Values.sharedState.secretName }}
 apiVersion: apps/v1
-kind: Deployment
+kind: {{ if $set }}StatefulSet{{ else }}Deployment{{ end }}
 metadata:
   name: {{ .Release.Name }}-gateway
   labels: {app: {{ .Release.Name }}-gateway}
 spec:
   replicas: {{ .Values.gateway.replicas }}
-  {{- if $p.enabled }}
+  {{- if $set }}
+  serviceName: {{ .Release.Name }}-gateway
+  volumeClaimTemplates:
+    - metadata: {name: state}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if $p.storage.className }}
+        storageClassName: {{ $p.storage.className | quote }}
+        {{- end }}
+        resources: {requests: {storage: {{ $p.storage.size | quote }}}}
+  {{- else if $p.enabled }}
   # Two gateways must never share the volume, not even during an upgrade.
   strategy: {type: Recreate}
   {{- end }}
@@ -57,6 +69,14 @@ spec:
             # the image default -- an operator reading `kubectl describe` can
             # see what is on.
             - {name: XCP_RATE_LIMIT, value: {{ ternary "1" "0" .Values.gateway.rateLimit | quote }}}
+            - {name: XCP_HEADER_TIMEOUT, value: {{ .Values.timeouts.headerSeconds | quote }}}
+            - {name: XCP_BODY_TIMEOUT, value: {{ .Values.timeouts.bodySeconds | quote }}}
+            {{- if .Values.sharedState.secretName }}
+            - name: XCP_SHARED_STATE
+              valueFrom: {secretKeyRef: {name: {{ .Values.sharedState.secretName }}, key: {{ .Values.sharedState.secretKey }}}}
+            - name: XCP_REPLICA_ID
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            {{- end }}
             - {name: XCP_LIMIT_FAIL_OPEN, value: {{ ternary "1" "0" .Values.gateway.limitFailOpen | quote }}}
             - {name: XCP_NODE_RECORD_PUBLIC, value: {{ ternary "1" "0" .Values.gateway.nodeRecordPublic | quote }}}
             {{- if .Values.gateway.nodeSite }}
@@ -113,8 +133,10 @@ spec:
             - {name: XCP_PURPOSE_SIGNERS, value: {{ join "," $p.purposeSigners | quote }}}
             {{- end }}
             - {name: XCP_JOURNAL, value: "/var/lib/xcp/journal.jsonl"}
+            {{- if not $set }}
             - {name: XCP_BRAKES_DB, value: "/var/lib/xcp/brakes.db"}
             - {name: XCP_STANDING_STATE, value: "/var/lib/xcp/standing.json"}
+            {{- end }}
             - name: XCP_NODE_KEY
               valueFrom: {secretKeyRef: {name: {{ $p.nodeKeySecretName }}, key: {{ $p.nodeKeyKey }}}}
             {{- end }}
@@ -171,7 +193,9 @@ spec:
         {{- end }}
       volumes:
         {{- if $p.enabled }}
+        {{- if not $set }}
         - {name: state, persistentVolumeClaim: {claimName: {{ .Release.Name }}-gateway-state}}
+        {{- end }}
         - {name: files, configMap: {name: {{ $p.filesConfigMap }}}}
         {{- end }}
         {{- if .Values.mtls.enabled }}

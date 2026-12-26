@@ -17,6 +17,8 @@ case "${ROLE:-gateway}" in
            --ssl-keyfile "${XCP_TLS_KEY:?XCP_TLS_CERT needs XCP_TLS_KEY}" \
            --ssl-ca-certs "${XCP_CLIENT_CA_BUNDLE:?XCP_TLS_CERT needs XCP_CLIENT_CA_BUNDLE}" \
            --ssl-cert-reqs 1
+    else
+      set -- "$@" --http protocol.http_timeouts:TimedProtocol
     fi
     exec uvicorn "$@"
     ;;
@@ -25,11 +27,11 @@ case "${ROLE:-gateway}" in
     exec python -m telemetry.ship
     ;;
   server)
-    exec uvicorn core.server.xcp_server:app \
+    exec uvicorn core.server.xcp_server:app --http protocol.http_timeouts:TimedProtocol \
          --host "${HOST:-0.0.0.0}" --port "${PORT:-9001}"
     ;;
   verifier)
-    exec uvicorn core.verifier.xcp_verifier:app \
+    exec uvicorn core.verifier.xcp_verifier:app --http protocol.http_timeouts:TimedProtocol \
          --host "${HOST:-0.0.0.0}" --port "${PORT:-8500}"
     ;;
   *)

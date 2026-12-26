@@ -48,6 +48,10 @@ jobs:
           python tests/test_mandate.py
           python tests/test_brakes.py
           python tests/test_trace.py
+          # Used by the shared-state tests, which fail in CI without it.
+          command -v redis-server || { sudo apt-get update -q && sudo apt-get install -yq redis-server; }
+          python tests/test_shared.py
+          python tests/test_node_trust.py
           # GitHub's runner ships helm. Fail, not skip, if that ever stops.
           helm lint deploy/helm
           XCP_REQUIRE_HELM=1 python tests/test_lane.py

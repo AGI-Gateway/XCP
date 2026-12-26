@@ -24,10 +24,12 @@ from __future__ import annotations
 
 from uvicorn.protocols.http.h11_impl import H11Protocol
 
+from protocol.http_timeouts import HeaderDeadline
+
 SCOPE_KEY = "xcp.tls"
 
 
-class PeerCertProtocol(H11Protocol):
+class PeerCertProtocol(HeaderDeadline, H11Protocol):
     def connection_made(self, transport) -> None:  # type: ignore[override]
         super().connection_made(transport)
         tls = transport.get_extra_info("ssl_object")

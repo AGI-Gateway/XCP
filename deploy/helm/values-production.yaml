@@ -9,12 +9,15 @@ image:
   digest: ""                       # CHANGE: sha256:… from the release page
 
 gateway:
-  replicas: 1                      # budgets and the journal live in one gateway
+  replicas: 1                      # more need sharedState.secretName
   upstreams: {}                    # CHANGE: {crm: https://crm.internal/mcp}
 
 authority:
   mandateSigners: []               # CHANGE: who may give agents permission
   adminTokenSecretName: xcp-admin  # kubectl create secret generic xcp-admin --from-literal=token=…
+
+sharedState:
+  secretName: ""                   # to run several: a secret with the address of your Redis
 
 verifier:
   enabled: false                   # your own CA vouches for agents; no blockchain

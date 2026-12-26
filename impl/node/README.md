@@ -25,8 +25,19 @@ Not production software. No federation, no receipts, no settlement — those
 profiles are unimplemented and the suite is told so rather than being given a
 stub that appears to pass.
 
-## Mandates are not verified here
+## Who it believes
 
-This gateway checks what a mandate says, not who signed it, so an agent can write its
-own. The Python gateway checks both. Use this one to study the protocol, not to
-protect anything.
+Set these and it checks what the Python gateway checks:
+
+| Setting | What it turns on |
+|---|---|
+| `XCP_MANDATE_SIGNERS` | A mandate counts only if one of these addresses signed it, for this agent. Unset, agents can write their own: development only. |
+| `XCP_TLS_CERT`, `XCP_TLS_KEY`, `XCP_CLIENT_CA_BUNDLE` | The agent must hold the certificate it claims |
+| `XCP_PURPOSES`, `XCP_PURPOSE_SIGNERS`, `XCP_REACH` | Hell and Hearth. Needs both of the above, or it won't start |
+
+It never grants Heaven, which takes the judges' votes and a bound OAuth token. A target
+placed in Heaven is refused here.
+
+The signature code is in `core/gateway-ts/trust.mjs`. It's tested against `eth_account`
+but hasn't been reviewed by anyone outside the project, and kills last until restart. Use
+the Python gateway to protect something that matters.

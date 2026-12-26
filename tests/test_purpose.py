@@ -20,11 +20,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from eth_account import Account
+from protocol import mandate as M
 from trust import purpose as P
 from trust import standing as S
 
 KEY, OTHER = "0x" + "11" * 32, "0x" + "22" * 32
 HUMAN = Account.from_key(KEY).address
+SPONSOR = Account.from_key("0x" + "77" * 32)
 JUDGES = ["0x" + d * 64 for d in "345"]
 PANEL = [Account.from_key(k).address for k in JUDGES]
 FP, FP2 = "0x" + "ab" * 32, "0x" + "cd" * 32
@@ -83,6 +85,8 @@ def gw(monkeypatch):
     monkeypatch.setattr(g, "_ADMIN_TOKEN", "t")
     monkeypatch.setattr(g, "UPSTREAMS", {"s": "http://up/mcp"})
     monkeypatch.setattr(g, "_STANDING", standing(audience=g.GATEWAY_ID))
+    monkeypatch.setattr(g, "MANDATE_SIGNERS", frozenset([SPONSOR.address.lower()]))
+    monkeypatch.setattr(g, "MANDATES_SIGNED", True)
     seen = []
 
     class Up:
@@ -96,8 +100,9 @@ def gw(monkeypatch):
     def call(tool="invoice.read", pid="invoice-triage", agent=7, fp=FP,
              path="/v1/a2t/call", body=None, scopes=("*",)):
         h = {"XCP-Agent-Identity": f"{agent};8453;{fp}",
-             "XCP-Mandate": json.dumps({"mandateScope": list(scopes),
-                                        "notAfter": int(time.time()) + 60})}
+             "XCP-Mandate": json.dumps(M.sign(
+                 SPONSOR.key.hex(), agent=fp, scope=list(scopes),
+                 not_after=int(time.time()) + 60, mandate_id="m"))}
         if pid is not None:
             h["XCP-Purpose"] = pid
         return c.post(path, headers=h, json=body or {
@@ -190,6 +195,22 @@ def test_a_relayed_call_takes_its_standing_from_this_node(gw, monkeypatch):
     assert told(gw)["standing"] == "hearth"
     assert gw(path="/v1/tool/relay", body=body, pid=None).status_code == 200
     assert told(gw)["standing"] == "hell"
+
+
+def test_a_mandate_nobody_trusted_signed_leaves_every_call_in_hell(gw, monkeypatch):
+    monkeypatch.setattr(gw.g, "MANDATES_SIGNED", False)
+    monkeypatch.setattr(gw.g, "MANDATE_SIGNERS", frozenset())
+    r = gw(body={"server": "s", "tool": "unlisted"})
+    assert r.status_code == 403
+    assert gw().status_code == 200 and "XCP-Agent-Background" in gw.seen[-1]
+    assert told(gw)["standing"] == "hell"
+    refused(gw(path="/v1/a2a/delegate", body={"peerDid": "bob"}), "not signed by anyone")
+
+
+def test_observe_posture_does_not_open_hearth_to_a_forged_mandate(gw, monkeypatch):
+    monkeypatch.setattr(gw.g, "POSTURE", "observe")
+    monkeypatch.setattr(gw.g, "MANDATE_SIGNERS", frozenset(["0x" + "9" * 40]))
+    refused(gw(path="/v1/a2a/delegate", body={"peerDid": "bob"}), "not signed by anyone")
 
 
 def test_the_gateway_applies_reach_to_every_path(gw):

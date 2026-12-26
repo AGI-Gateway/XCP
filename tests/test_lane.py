@@ -591,5 +591,109 @@ def test_what_the_chart_renders_really_runs(tmp_path):
         up.shutdown()
 
 
+SHARED = {"gateway__replicas": 2, "sharedState__secretName": "xcp-redis"}
+
+
+@needs_helm
+def test_several_replicas_need_shared_state_and_a_volume_each(tmp_path):
+    r, docs = render(tmp_path, verifier__enabled=True, server__enabled=True, **SHARED)
+    assert not r.returncode, r.stderr
+    by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
+    s = by["StatefulSet", "xcp-gateway"]["spec"]
+    assert s["replicas"] == 2 and "strategy" not in s and s["serviceName"] == "xcp-gateway"
+    assert [v["metadata"]["name"] for v in s["volumeClaimTemplates"]] == ["state"]
+    pod = s["template"]["spec"]
+    assert "state" not in {v["name"] for v in pod["volumes"]}
+    env = {e["name"]: e for e in pod["containers"][0]["env"]}
+    assert env["XCP_SHARED_STATE"]["valueFrom"]["secretKeyRef"]["name"] == "xcp-redis"
+    assert env["XCP_REPLICA_ID"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+    assert not {"XCP_BRAKES_DB", "XCP_STANDING_STATE"} & set(env)
+    assert not {k for k, _ in by} & {"PersistentVolumeClaim"}
+    for name in ("verifier", "server"):
+        e = {x["name"]: x for x in by["Deployment", f"xcp-{name}"]["spec"]["template"]["spec"][
+            "containers"][0]["env"]}
+        assert e["XCP_BODY_TIMEOUT"]["value"] == "30"
+        assert ("XCP_SHARED_STATE" in e) == (name == "verifier")
+
+
+@needs_helm
+def test_two_rendered_replicas_really_run_as_one(tmp_path):
+    """Production settings, over TLS, with an encrypted Redis behind them."""
+    import httpx
+    import ssl
+    import test_oauth as T
+    import test_shared as TS
+    if not TS.REDIS:
+        pytest.skip("redis-server is not installed")
+    pki, files = tmp_path / "tls", tmp_path / "files"
+    pki.mkdir(), files.mkdir()
+    ca = T.cert("ca", ca=True)
+    for name, pair in {"ca": ca, "server": T.cert("localhost", ca), "a": T.cert("a", ca)}.items():
+        T.write(pki, name, pair)
+    for a, b in (("ca.pem", "ca.crt"), ("server.pem", "tls.crt"), ("server.key", "tls.key")):
+        (pki / b).write_bytes((pki / a).read_bytes())
+    up = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=up.serve_forever, daemon=True).start()
+    base, tls = f"http://127.0.0.1:{up.server_port}", T.free()
+    (files / "policy.txt").write_text("* MAY mcp:tools/* [reversible]\n")
+    (files / "tools.json").write_text(json.dumps(approved([READ], base + "/mcp")))
+    r, docs = render(tmp_path, gateway__upstreams={"s": base + "/mcp"},
+                     production__siem__url=base + "/siem", **SHARED)
+    assert not r.returncode, r.stderr
+    gate = next(d for d in docs if d["kind"] == "StatefulSet")[
+        "spec"]["template"]["spec"]["containers"][0]
+    secret = {"XCP_ADMIN_TOKEN": "adm", "XCP_NODE_KEY": OTHER, "XCP_SHARED_STATE":
+              f"rediss://localhost:{tls}/0?ssl_ca_certs=/etc/xcp/tls/ca.crt"}
+    redis = TS.Redis(tmp_path, "--tls-port", str(tls), "--tls-cert-file", str(pki / "tls.crt"),
+                     "--tls-key-file", str(pki / "tls.key"), "--tls-ca-cert-file",
+                     str(pki / "ca.crt"), "--tls-auth-clients", "no")
+    procs, calls, log = [], [], open(tmp_path / "log", "w+")
+    ctx = ssl.create_default_context(cafile=str(pki / "ca.pem"))
+    ctx.load_cert_chain(pki / "a.pem", pki / "a.key")
+    try:
+        for i in range(2):
+            state, port = tmp_path / f"state{i}", T.free()
+            state.mkdir()
+            env = {k: v for k, v in os.environ.items() if not k.startswith("XCP_")}
+            for e in gate["env"]:
+                v = e.get("value", secret.get(e["name"], f"xcp-gateway-{i}"))
+                for a, b in (("/etc/xcp/tls", pki), ("/etc/xcp/files", files),
+                             ("/var/lib/xcp", state)):
+                    v = v.replace(a, str(b))
+                env[e["name"]] = v
+            procs.append(subprocess.Popen(
+                ["sh", str(ROOT / "entrypoint.sh")], cwd=ROOT, stdout=log, stderr=log,
+                env={**env, "HOST": "127.0.0.1", "PORT": str(port), "PYTHONPATH": str(ROOT)}))
+            calls.append(T.Caller(port, ctx))
+        for c in calls:
+            for _ in range(150):
+                try:
+                    if c.get("/health").status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    time.sleep(0.1)
+            else:
+                log.seek(0)
+                raise AssertionError(log.read()[-3000:])
+        fp = digest(ssl.PEM_cert_to_DER_cert((pki / "a.pem").read_text()))
+        s = calls[0].post("/v1/session/open", json={"footprint": fp, "agentId": 7, "tier": "A1xH0"})
+        assert s.status_code == 200, s.text
+        h = {"XCP-Agent-Identity": f"7;8453;{fp}", "Idempotency-Key": "k",
+             "XCP-Mandate": json.dumps(M.sign(SPONSOR, agent=fp, scope=["mcp:tools/*"],
+                                              not_after=int(time.time()) + 60, mandate_id="m"))}
+        rs = [c.post("/v1/a2t/call", headers=h, json={
+            "server": "s", "tool": "read", "arguments": {}}) for c in calls]
+        assert [x.status_code for x in rs] == [200, 200], [x.text for x in rs]
+        assert rs[1].headers["idempotent-replayed"] == "true"
+        first = json.loads((tmp_path / "state1/journal.jsonl").read_text().splitlines()[0])
+        assert first["gateway"] == "xcp.default/xcp-gateway-1"
+    finally:
+        for p in procs:
+            p.terminate()
+            p.wait()
+        redis.stop()
+        up.shutdown()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

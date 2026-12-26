@@ -71,7 +71,20 @@ ABI_PATH = os.getenv("SESSION_REGISTRY_ABI",
                      str(__import__("pathlib").Path(__file__).resolve().parent.parent
                          / "contracts" / "SessionRegistry.abi.json"))
 
+# Set, a revocation told to one verifier is known to all of them and to the
+# gateways. Without it, each replica has to be told.
+SHARED = None
+if os.getenv("XCP_SHARED_STATE", ""):
+    from trust.shared import SharedBrakes, SharedStateDown, Store
+    SHARED = SharedBrakes(Store(os.environ["XCP_SHARED_STATE"]))
+    for _w in SHARED.store.check():
+        print(f"[verifier] WARNING: {_w}", flush=True)
+
 app = FastAPI(title="XCP Verifier", version="0.1.0-draft")
+if SHARED is not None:
+    @app.exception_handler(SharedStateDown)
+    async def _shared_state_down(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"valid": False, "ok": False, "reason": str(exc)}, 503)
 app.add_middleware(BodyLimit)
 
 
@@ -154,7 +167,7 @@ class Registry:
         print(f"[verifier] on-chain mode (injected): {address}")
 
     def verify_session(self, footprint: str) -> Optional[Binding]:
-        if revocation_key(footprint) in self._revoked:
+        if self.is_revoked(footprint):
             # Before the chain is read: this node's own kill switch must work in
             # both modes, not report success and leave the session alive.
             return Binding(valid=False, agent_id=0, mandate_root="", rails_bitmap=0,
@@ -191,6 +204,12 @@ class Registry:
 
     def revoke(self, footprint: str) -> None:
         self._revoked.add(revocation_key(footprint))
+        if SHARED is not None:
+            SHARED.revoke(revocation_key(footprint))
+
+    def is_revoked(self, footprint: str) -> bool:
+        key = revocation_key(footprint)
+        return key in self._revoked or (SHARED is not None and SHARED.is_revoked(key))
 
 
 registry = Registry()
@@ -202,7 +221,7 @@ _cache: dict[str, tuple[float, Binding]] = {}
 
 def cached_verify(footprint: str) -> Optional[Binding]:
     now = time.time()
-    if revocation_key(footprint) in registry._revoked:
+    if registry.is_revoked(footprint):
         return registry.verify_session(footprint)   # never from the cache
     if footprint in _cache:
         exp, b = _cache[footprint]
@@ -268,7 +287,7 @@ async def mandate(request: Request) -> JSONResponse:
 
 @app.get("/revoked/{session_id}")
 async def is_revoked(session_id: str) -> dict:
-    return {"sessionId": session_id, "revoked": revocation_key(session_id) in registry._revoked}
+    return {"sessionId": session_id, "revoked": registry.is_revoked(session_id)}
 
 
 _ADMIN_TOKEN = os.getenv("XCP_ADMIN_TOKEN", "")

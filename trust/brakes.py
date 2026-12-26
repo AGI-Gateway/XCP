@@ -28,8 +28,8 @@ call that never connected is given back.
 LIMITS
 ------
 Budgets count what policy can see: the amount in the call, not the bill. State is
-one SQLite file (XCP_BRAKES_DB), shared by the workers of one machine and not by
-replicas on others, each of which would allow the full budget. Nothing here undoes
+one SQLite file (XCP_BRAKES_DB), shared by the workers of one machine. Replicas on
+others would each allow the full budget; trust.shared is for them. Nothing here undoes
 a call; it records which action the policy says would.
 
 Status: XCP is a draft proposal.
@@ -314,12 +314,15 @@ class Brakes:
                 earlier = self._earlier(call, row)
                 if earlier is not None:
                     return earlier
+            mine: dict[tuple, int] = {}         # by this call's earlier charges
             for c in call.charges:
                 spent = db.execute(
                     "SELECT COALESCE(SUM(amount), 0) FROM spend WHERE agent=? AND "
                     "account=? AND currency=? AND at>?",
                     (call.agent, c.account, c.currency, now - DAY)).fetchone()[0]
-                if spent + c.amount > c.limit:
+                own = mine.get((c.account, c.currency), 0)
+                mine[c.account, c.currency] = own + c.amount
+                if spent + own + c.amount > c.limit:
                     return Stop(403, f"{c.label} is {c.limit} {c.currency} in 24 hours; "
                                      f"{spent} is spent and this call needs {c.amount}")
             approval = ""

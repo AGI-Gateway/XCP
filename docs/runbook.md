@@ -129,6 +129,10 @@ before restarting.
 | `XCP_VERIFY_URL` | `—` | External verifier. Unset uses in-memory bindings, which is fine for one node and insufficient for a federation. |
 | `XCP_CACHE_TTL` | `30` | Seconds to cache a verification result. Longer means a revocation takes longer to bite. |
 | `XCP_SECURITY` | `0` | Enable the xcpsec argument firewall. The gateway REFUSES TO START if this is 1 and xcpsec is unavailable, rather than running with a control you asked for silently absent. |
+| `XCP_SHARED_STATE` `#` | `—` | Redis address that lets several gateways count as one. Calls stop if it can't be reached. |
+| `XCP_REPLICA_ID` | `—` | Names one replica in its journal. |
+| `XCP_HEADER_TIMEOUT` | `10` | Seconds for a request's headers to arrive. |
+| `XCP_BODY_TIMEOUT` | `30` | Seconds for a request's whole body to arrive. |
 | `XCP_RATE_LIMIT` **!** | `1` | Abuse controls. Setting 0 on a node reachable by strangers makes it an open relay. |
 | `XCP_GLOBAL_RATE` | `120000` | Node-wide cost units per minute, independent of any caller's tier. |
 | `XCP_GLOBAL_CONCURRENCY` | `256` | Node-wide in-flight request cap. |

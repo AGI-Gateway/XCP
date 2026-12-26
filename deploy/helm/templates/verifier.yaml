@@ -19,6 +19,13 @@ spec:
           ports: [{containerPort: 8500, name: http}]
           env:
             - {name: ROLE, value: "verifier"}
+            - {name: XCP_HEADER_TIMEOUT, value: {{ .Values.timeouts.headerSeconds | quote }}}
+            - {name: XCP_BODY_TIMEOUT, value: {{ .Values.timeouts.bodySeconds | quote }}}
+            {{- if .Values.sharedState.secretName }}
+            # So a revocation told to one verifier is known to all of them.
+            - name: XCP_SHARED_STATE
+              valueFrom: {secretKeyRef: {name: {{ .Values.sharedState.secretName }}, key: {{ .Values.sharedState.secretKey }}}}
+            {{- end }}
             {{- if .Values.authority.mandateSigners }}
             - {name: XCP_MANDATE_SIGNERS, value: {{ join "," .Values.authority.mandateSigners | quote }}}
             {{- end }}

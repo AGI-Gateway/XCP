@@ -12,6 +12,19 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Several gateways as one, and signatures everywhere
+
+- **Shared state.** With `XCP_SHARED_STATE`, gateways share retries, budgets, approvals,
+  limits, sessions, revocations and tiers through Redis. The production chart can then run
+  more than one replica.
+- **Hearth and Heaven need a signed mandate.** A gateway with `XCP_PURPOSES` and no
+  `XCP_MANDATE_SIGNERS` now keeps every call in Hell.
+- **Node gateways check signatures, certificates and purposes.** They refuse Heaven.
+- **Slow requests are cut off:** 10 seconds for headers (`XCP_HEADER_TIMEOUT`), 30 for the
+  body (`XCP_BODY_TIMEOUT`).
+- **The kill switch has its own allowance.** Strangers at the same address could use it up.
+  Wrong admin tokens are now metered.
+
 ### Hardening from a second test pass
 
 - Request bodies are capped before they are read (1 MiB; 16 MiB where tool arguments
