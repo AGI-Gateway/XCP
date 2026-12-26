@@ -235,48 +235,81 @@ def _policy_check(ctx: "Ctx", action: str, args: dict):
                         status_code=403)
 
 
-# ── purpose ────────────────────────────────────────────────────────────────
+# ── purpose and standing ───────────────────────────────────────────────────
 # A mandate says what an agent may do; a purpose says what the work is for, who
 # stands behind it and which laws it cites. The register is held by the operator
 # and signed by a person, so an agent can name a purpose and cannot write one.
-_PURPOSES = None
+#
+# trust.standing turns that into three tiers of traffic: Hell (unproven), Hearth
+# (serves a signed purpose) and Heaven (granted by every judge). They set how
+# fast a workflow moves, never what it may do.
+_STANDING = None
 _purposes_path = os.getenv("XCP_PURPOSES", "")
 if _purposes_path:
     try:
         import sys as _pus, pathlib as _pup
         _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
         from trust.purpose import Register as _PurposeRegister
-        _PURPOSES = _PurposeRegister.load(
-            json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
-            os.getenv("XCP_PURPOSE_SIGNERS", "").split(","))
+        from trust.standing import Rates as _Rates, Standing as _Standing
+        _STANDING = _Standing(
+            _PurposeRegister.load(
+                json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
+                os.getenv("XCP_PURPOSE_SIGNERS", "").split(",")),
+            judges=os.getenv("XCP_JUDGES", "").split(","), audience=GATEWAY_ID,
+            rates=_Rates.parse(os.getenv("XCP_STANDING_RATES", "")),
+            path=os.getenv("XCP_STANDING_STATE", ""))
+        if not os.getenv("XCP_STANDING_STATE", ""):
+            print("[gateway] WARNING: XCP_STANDING_STATE is not set; kills and "
+                  "judgments will be forgotten on restart.", flush=True)
     except Exception as _e:
         raise RuntimeError(
-            f"XCP_PURPOSES is set but could not be loaded ({_e}). Refusing to "
-            "start: agents would act with no purpose check while you believed "
-            "there was one.")
+            f"XCP_PURPOSES is set but its tiers could not be set up ({_e}). "
+            "Refusing to start: agents would act with no standing while you "
+            "believed they had one.")
 
 
-def _purpose_check(ctx: "Ctx", scope: str, request: "Request"):
+def _purpose_of(request: "Request") -> str:
+    return request.headers.get("xcp-purpose", "").strip()
+
+
+def _conflict(ctx: "Ctx", request: "Request", scope: str, why: str) -> None:
     """
-    Refuse a call that does not fit a purpose a person signed. None if it does.
-
-    Runs after every other authorization check, so a call refused for another
-    reason does not use up the allowance before the next human review.
+    Tell standing that a check refused this call. In Hell that is the kill
+    switch: it is called from the refusal itself and no setting disables it.
     """
-    if _PURPOSES is None:
+    if _STANDING is None or not ctx.verified:
+        return
+    effect = _STANDING.conflict(ctx.footprint, _purpose_of(request), scope, why)
+    if effect:
+        audit(ctx, "standing", f"CONFLICT {scope}: {why} -> {effect}")
+
+
+def _standing_check(ctx: "Ctx", scope: str, request: "Request"):
+    """
+    Place an authorized call in its tier. Returns a response to stop it, or None.
+
+    Runs after every authorization check, so standing can slow or stop a call
+    and can never be the reason one was permitted.
+    """
+    if _STANDING is None:
         return None
-    pid = request.headers.get("xcp-purpose", "").strip()
-    why = ("an unverified session cannot act for a purpose" if not ctx.verified
-           else _PURPOSES.check(pid, ctx.footprint, scope))
-    if why:
-        record_decision(None, decision="block", reason=why, stream="purpose",
+    if not ctx.verified:
+        return JSONResponse({"error": "XCP: an unverified session has no "
+                                      "standing"}, status_code=403)
+    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope)
+    ctx.standing, ctx.purpose = o.tier.value, o.purpose
+    if o.refusal:
+        record_decision(None, decision="block", reason=o.refusal, stream="standing",
                         agent_id=ctx.agent_id, scope=scope)
-        audit(ctx, "purpose", f"DENIED {scope}: {why}")
-        return JSONResponse({"error": "XCP purpose check refused this action",
-                             "reason": why}, status_code=403)
-    _PURPOSES.spend(pid)
-    ctx.purpose = pid
-    audit(ctx, "purpose", f"{pid} {_PURPOSES.entries[pid].digest} {scope}")
+        audit(ctx, "standing", f"{o.tier.value} STOPPED {scope}: {o.refusal}")
+        body = {"error": "XCP standing stopped this action",
+                "tier": o.tier.value, "reason": o.refusal}
+        if o.retry_after:
+            return JSONResponse(body, status_code=429,
+                                headers={"Retry-After": str(o.retry_after)})
+        return JSONResponse(body, status_code=403)
+    audit(ctx, "standing", f"{o.tier.value} {scope} "
+                           f"{o.purpose or 'no purpose: ' + o.note}")
     return None
 
 
@@ -805,6 +838,7 @@ class Ctx:
     reason: str = ""
     binding: Binding | None = None
     purpose: str = ""
+    standing: str = ""
 
 
 def parse_ctx(request: Request) -> Ctx:
@@ -971,6 +1005,7 @@ async def a2t_call(request: Request) -> Response:
                         agent_id=ctx.agent_id, scope=scope,
                         tier=getattr(ctx.binding, "tier", ""))
         audit(ctx, "a2t", f"tool={tool} BLOCKED ({why})")
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
     bad_cred = _check_upstream_credential(request, server)
     if bad_cred is not None:
@@ -978,6 +1013,7 @@ async def a2t_call(request: Request) -> Response:
 
     denied = _policy_check(ctx, scope, body.get("arguments") or {})
     if denied is not None:
+        _conflict(ctx, request, scope, "policy denied this action")
         _m(M_REQ, stream="a2t", decision="block")
         return denied
 
@@ -987,8 +1023,9 @@ async def a2t_call(request: Request) -> Response:
         v = _ArgFW(_infer_argspec(args)).check(args) if args else None
         if v is not None and v.blocked and POSTURE == "enforce":
             audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
+            _conflict(ctx, request, scope, "argument firewall blocked this call")
             return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
-    denied = _purpose_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request)
     if denied is not None:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
@@ -1055,8 +1092,9 @@ async def a2a_delegate(request: Request) -> Response:
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="a2a", decision="block")
         _m(M_DENY, scope=scope)
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _purpose_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request)
     if denied is not None:
         _m(M_REQ, stream="a2a", decision="block")
         return denied
@@ -1273,8 +1311,9 @@ async def t2t_pipe(request: Request) -> Response:
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="t2t", decision="block")
         _m(M_DENY, scope=scope)
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _purpose_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request)
     if denied is not None:
         _m(M_REQ, stream="t2t", decision="block")
         return denied
@@ -1386,6 +1425,7 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
             # otherwise every datacentre holds a copy and the blast radius of
             # one compromise is the estate.
             r = await hc.post(peer.gateway_url.rstrip("/") + "/v1/tool/relay",
+                              # Without it the peer places the call in its Hell.
                               headers=({"XCP-Purpose": ctx.purpose}
                                        if ctx.purpose else {}),
                               json={"ticket": ticket.to_dict(),
@@ -1491,7 +1531,7 @@ async def tool_relay(request: Request) -> Response:
         return limited
     # The register is this node's own: a peer can say which purpose a call serves
     # and cannot vouch for one this node was never given.
-    denied = _purpose_check(relayed, f"mcp:tools/{tool}", request)
+    denied = _standing_check(relayed, f"mcp:tools/{tool}", request)
     if denied is not None:
         return denied
     return await _route_mcp(server, tool, task.get("arguments") or {}, relayed,
@@ -1524,11 +1564,13 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                 # the verified identity travels upstream, not the client's claim
                 "XCP-Agent-Identity": f"{ctx.agent_id};{ctx.chain_id};{ctx.footprint}",
                 "XCP-Verified-By": GATEWAY_ID}
-            if ctx.purpose and _PURPOSES is not None:
-                # Who is behind the call, from the signed record rather than
-                # from anything the agent said.
+            if ctx.standing and _STANDING is not None:
+                # Who is behind the call and how far it is trusted here, from the
+                # signed record rather than from anything the agent said.
+                bg = (_STANDING.register.background(ctx.purpose)
+                      if ctx.purpose else {})
                 headers["XCP-Agent-Background"] = json.dumps(
-                    _PURPOSES.background(ctx.purpose), separators=(",", ":"))
+                    {"standing": ctx.standing, **bg}, separators=(",", ":"))
             if upstream_credential:
                 # pass-through only: never logged, never cached, never inspected
                 headers["XCP-Upstream-Credential"] = upstream_credential
@@ -1574,9 +1616,40 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
     pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
     if not reason:
         return JSONResponse({"error": "a suspension must state a reason"}, 400)
-    ok = _PURPOSES is not None and _PURPOSES.suspend(pid, reason)
+    ok = _STANDING is not None and _STANDING.suspend(pid, reason)
     _fed_audit(f"purpose {pid!r} suspended={ok}: {reason!r}")
     return JSONResponse({"suspended": ok, "purpose": pid}, 200 if ok else 404)
+
+
+@app.get("/admin/standing")
+async def admin_standing(request: Request) -> JSONResponse:
+    """Every workflow's tier and conflicts: what the judges judge on."""
+    if not _admin_ok(request):
+        return JSONResponse(
+            {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    if _STANDING is None:
+        return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
+    return JSONResponse(_STANDING.report())
+
+
+@app.post("/v1/standing/judge")
+async def standing_judge(request: Request) -> JSONResponse:
+    """
+    Apply a case the judges signed. The signatures are the authority, so this
+    takes no admin token: an operator alone cannot grant Heaven.
+    """
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    if _STANDING is None:
+        return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
+    try:
+        verdict = _STANDING.judge(await request.json())
+    except Exception as e:                          # noqa: BLE001
+        return JSONResponse({"error": f"judgment refused: {e}"}, 403)
+    _fed_audit(f"judgment applied: {verdict}")
+    return JSONResponse({"applied": verdict})
 
 
 @app.get("/metrics")
@@ -2149,7 +2222,8 @@ async def health() -> dict:
             "cryptoBackend": _CRYPTO_BACKEND, "cryptoFastPath": _CRYPTO_FAST,
             "telemetry": _otel_status(),
             "policy": _POLICY_ATTEST or "none configured",
-            "purposes": len(_PURPOSES.entries) if _PURPOSES else "none configured",
+            "purposes": (len(_STANDING.register.entries) if _STANDING
+                         else "none configured"),
             "rateLimit": _LIMITS.stats() if _LIMITS else "disabled",
             # What vouches for an agent here, and the highest agent tier that
             # justifies. Published rather than kept internal because it is the

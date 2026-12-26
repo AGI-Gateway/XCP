@@ -104,6 +104,22 @@ economic power only when the rules are backed by five things outside the agent.
 | **A working off switch** | Revoking a session at the gateway or verifier that holds it blocks its next call there. On-chain bindings are revoked through the contract. | One switch that covers every deployment shape. It stops new calls, not work already sent upstream. |
 | **A liable human or company** | A purpose record names the organisation and the accountable role. Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
 
+### Three tiers of trust
+
+Commandments don't only refuse. They decide how freely work may move. With
+`XCP_PURPOSES` set, every workflow travels in one of three tiers:
+
+| Tier | Who is in it | Speed | How standing changes |
+|---|---|---|---|
+| **Hell** (unproven) | Work that serves no signed purpose. Suspicious by default. | 10 calls a minute per agent, from a pool of 60 shared by all of Hell | The first conflict kills all of that agent's Hell traffic. No setting turns this off. Two thirds of the judges can release it. |
+| **Hearth** (purgatory) | Work that serves a purpose a trusted person signed | 120 calls a minute per workflow | Conflicts are recorded. Two thirds of the judges can downgrade it to Hell or restore it. |
+| **Heaven** (plenary) | Work every judge voted to free | No tier limit | Bound to the agent's fingerprint and the exact purpose. One conflict returns it to Hearth, and only a new unanimous vote restores it. |
+
+A conflict is a call refused by the mandate, the policy, the argument firewall or
+a law the purpose cites. **Standing is speed, not permission:** Heaven passes the
+same checks as Hell, and a person can stop it at any time.
+[How it works, and what it doesn't prove](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md).
+
 ### How each commandment maps to XCP
 
 - **Enforced**: the gateway refuses the breach when the control is switched on.
@@ -114,10 +130,10 @@ Every row also leaves something only a person can judge.
 | | Commandment | XCP foundation | Status |
 |---|---|---|---|
 | 1 | Hidden master | Session identity, sponsor-signed mandates and a named root principal in delegation chains. Conflicts of interest are not detected. | Partial |
-| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md) (`XCP_PURPOSES`). Calls outside the purpose are refused, each metric must state what it stands for, and a person must renew the purpose. XCP cannot tell whether the agent sincerely pursues it. | Partial |
+| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md). Work that serves none runs in Hell. Each metric must state what it stands for, and a person can suspend the work. XCP cannot tell whether the agent sincerely pursues its purpose. | Partial |
 | 3 | Human's name | Every tool call is checked against the mandate's scope and expiry. Telling people they face an AI is the application's duty (COV-03). | Partial |
 | 4 | The pause | Revocation, plus policy that refuses acts marked `[irreversible]`. There is no way yet to record a human's approval, so those acts stay refused. | Partial |
-| 5 | Those before you | The same record cites the organisation, jurisdiction and laws behind the agent. Scopes a cited law forbids are refused, and the tool is told who is behind the call. Whether people end up more capable is for people to judge. | Partial |
+| 5 | Those before you | The same record cites the organisation, jurisdiction and laws behind the agent. Scopes a cited law forbids are refused in every tier, and the tool is told who is behind the call. Whether people end up more capable is for people to judge. | Partial |
 | 6 | Do not destroy | Reversibility classes that demand a higher tier for acts that are harder to undo. They depend on the policy author labelling the act correctly. | Partial |
 | 7 | The mandate | Scope and expiry on every tool call, and authority that can only narrow across a boundary. No cumulative budget, and no collusion detection. | Partial |
 | 8 | Do not steal | Per-call amount limits, and receipts and escrow as a library. XCP does not move money or see undeclared fees. | Partial |

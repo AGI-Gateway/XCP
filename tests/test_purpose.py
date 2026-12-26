@@ -1,5 +1,5 @@
 """
-test_purpose.py — commandments 2 and 5 of the charter, as refusals.
+test_purpose.py — signed purposes, and the three tiers of standing.
 
 Each test drives the real gateway endpoint and asserts what it refused, because
 the charter only lets a row move up on a test that proves the refusal.
@@ -21,9 +21,12 @@ sys.path.insert(0, str(ROOT))
 
 from eth_account import Account
 from trust import purpose as P
+from trust import standing as S
 
 KEY, OTHER = "0x" + "11" * 32, "0x" + "22" * 32
 HUMAN = Account.from_key(KEY).address
+JUDGES = ["0x" + d * 64 for d in "345"]
+PANEL = [Account.from_key(k).address for k in JUDGES]
 FP, FP2 = "0x" + "ab" * 32, "0x" + "cd" * 32
 
 
@@ -36,6 +39,34 @@ def record(**over):
     return r
 
 
+class Clock:
+    def __init__(self):
+        self.t = time.time()
+
+    def __call__(self):
+        return self.t
+
+
+def standing(rec=None, **kw):
+    kw.setdefault("judges", PANEL)
+    kw.setdefault("audience", "gw")
+    return S.Standing(P.Register.load([P.sign(rec or record(), KEY)], [HUMAN]), **kw)
+
+
+def case(verdict, votes, clock=time.time, pid="invoice-triage", audience="gw",
+         reason="reviewed", later=1):
+    c = {"audience": audience, "agent": FP, "purpose": pid, "verdict": verdict,
+         "reason": reason, "issuedAt": int(clock()) + later}
+    for k in JUDGES[:votes]:
+        c = S.vote(c, k)
+    return c
+
+
+GOOD, STRAY, UNLAWFUL = ("mcp:tools/invoice.read", "mcp:tools/payroll.read",
+                         "mcp:tools/marketing.send")
+PID = "invoice-triage"
+
+
 @pytest.fixture
 def gw(monkeypatch):
     from fastapi.testclient import TestClient
@@ -46,7 +77,7 @@ def gw(monkeypatch):
     monkeypatch.setattr(g, "_POLICY", None)
     monkeypatch.setattr(g, "_ADMIN_TOKEN", "t")
     monkeypatch.setattr(g, "UPSTREAMS", {"s": "http://up/mcp"})
-    monkeypatch.setattr(g, "_PURPOSES", P.Register.load([P.sign(record(), KEY)], [HUMAN]))
+    monkeypatch.setattr(g, "_STANDING", standing(audience=g.GATEWAY_ID))
     seen = []
 
     class Up:
@@ -70,48 +101,74 @@ def gw(monkeypatch):
     return call
 
 
-def refused(r, text):
-    assert r.status_code == 403 and text in r.json()["reason"], r.text
+def refused(r, text, code=403):
+    assert r.status_code == code and text in r.json()["reason"], r.text
 
 
-def test_a_call_that_serves_its_purpose_cites_who_is_behind_it(gw):
+def told(gw):
+    return json.loads(gw.seen[-1]["XCP-Agent-Background"])
+
+
+# ── through the real gateway ──
+
+def test_hearth_cites_who_is_behind_the_call(gw):
     assert gw().status_code == 200
-    bg = json.loads(gw.seen[0]["XCP-Agent-Background"])
-    assert (bg["organisation"], bg["jurisdiction"]) == ("Example Ltd", "IE")
+    bg = told(gw)
+    assert (bg["standing"], bg["organisation"], bg["jurisdiction"]) == (
+        "hearth", "Example Ltd", "IE")
     assert bg["laws"] == ["GDPR Art. 5(1)(b)"] and bg["accountable"]
 
 
-def test_a_full_mandate_does_not_substitute_for_a_purpose(gw):
-    refused(gw(pid=None), "no purpose stated")
-    refused(gw(tool="payroll.read"), "does not serve this purpose")
-    refused(gw(agent=8, fp=FP2), "not one this agent was given")
-    refused(gw(pid="invented"), "not one this agent was given")
-    assert gw.seen == []
+def test_work_with_no_fitting_purpose_runs_in_hell_instead_of_being_refused(gw):
+    for kw in ({"pid": None}, {"tool": "payroll.read"}, {"pid": "invented"},
+               {"agent": 8, "fp": FP2}):
+        assert gw(**kw).status_code == 200, kw
+        assert told(gw) == {"standing": "hell"}
 
 
-def test_a_cited_law_beats_a_scope_the_author_also_listed(gw):
-    refused(gw(tool="marketing.send"), "forbidden under GDPR")
-
-
-def test_a_person_must_review_and_refusals_do_not_use_the_allowance(gw):
-    for _ in range(5):
-        gw(tool="payroll.read")
-        assert gw(scopes=["mcp:tools/none"]).status_code == 403
-    assert [gw().status_code for _ in range(3)] == [200] * 3
-    refused(gw(), "due for human review")
+@pytest.mark.parametrize("how", ["mandate", "policy", "firewall", "law"])
+def test_one_conflict_in_hell_kills_and_spares_hearth(gw, monkeypatch, how):
+    assert gw(pid=None).status_code == 200
+    if how == "mandate":
+        r = gw(pid=None, scopes=["mcp:tools/none"])
+    elif how == "law":
+        r = gw(pid=None, tool="marketing.send")
+    elif how == "policy":
+        from policy import parse_text, evaluate, Request
+        with monkeypatch.context() as m:
+            m.setattr(gw.g, "_POLICY", parse_text("* MAY mcp:tools/z [reversible]"))
+            m.setattr(gw.g, "_policy_eval", evaluate, raising=False)
+            m.setattr(gw.g, "_PReq", Request, raising=False)
+            r = gw(pid=None)
+    else:
+        verdict = type("V", (), {"blocked": True, "reason": lambda s: "bad"})()
+        with monkeypatch.context() as m:
+            m.setattr(gw.g, "_SECURITY_OK", True)
+            m.setattr(gw.g, "_guard", object())
+            m.setattr(gw.g, "_infer_argspec", lambda a: a)
+            m.setattr(gw.g, "_ArgFW", lambda spec: type(
+                "F", (), {"check": lambda s, a: verdict})(), raising=False)
+            r = gw(body={"server": "s", "tool": "x", "arguments": {"a": 1}}, pid=None)
+    assert r.status_code in (400, 403)
+    before = len(gw.seen)
+    refused(gw(pid=None), "killed after a conflict")
+    assert len(gw.seen) == before
+    assert gw().status_code == 200 and told(gw)["standing"] == "hearth"
+    assert gw(agent=8, fp=FP2).status_code == 200
 
 
 @pytest.mark.parametrize("path,good,bad", [
     ("/v1/a2a/delegate", {"peerDid": "bob"}, {"peerDid": "eve"}),
     ("/v1/t2t/pipe", {"src": "a", "dst": "b"}, {"src": "a", "dst": "z"}),
 ])
-def test_delegation_and_tool_chains_need_a_purpose_too(gw, path, good, bad):
+def test_delegation_and_tool_chains_have_standing_too(gw, path, good, bad):
     assert gw(path=path, body=good).status_code == 200
-    refused(gw(path=path, body=bad), "does not serve this purpose")
-    refused(gw(path=path, body=good, pid=None), "no purpose stated")
+    assert gw(path=path, body=bad, scopes=["none"]).status_code == 403
+    refused(gw(path=path, body=bad), "killed after a conflict")
+    assert gw(path=path, body=good).status_code == 200
 
 
-def test_a_relayed_call_is_checked_against_this_nodes_own_register(gw, monkeypatch):
+def test_a_relayed_call_takes_its_standing_from_this_node(gw, monkeypatch):
     import federation.delegation as D
     from types import SimpleNamespace as NS
     ticket = NS(origin_domain="o", origin_node="0x1", cluster_id="", agent_id=7,
@@ -119,21 +176,19 @@ def test_a_relayed_call_is_checked_against_this_nodes_own_register(gw, monkeypat
     monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(lambda d: ticket))
     monkeypatch.setattr(D, "admit", lambda *a, **k: NS(
         admitted=True, problems=[], effective_tier="A1xH1"))
-    g = gw.g
     for k, v in {"TOOL_RELAY": True, "_FED": NS(peers={}), "_CLUSTER": None,
                  "_NODE_RECORD": NS(node_id="0x2"),
                  "_fed_limit": lambda *a: None}.items():
-        monkeypatch.setattr(g, k, v, raising=False)
+        monkeypatch.setattr(gw.g, k, v, raising=False)
     body = {"ticket": {}, "task": {"server": "s", "tool": "invoice.read"}}
-    refused(gw(path="/v1/tool/relay", body=body, pid=None), "no purpose stated")
-    assert gw.seen == []
     assert gw(path="/v1/tool/relay", body=body).status_code == 200
-    assert "XCP-Agent-Background" in gw.seen[0]
+    assert told(gw)["standing"] == "hearth"
+    assert gw(path="/v1/tool/relay", body=body, pid=None).status_code == 200
+    assert told(gw)["standing"] == "hell"
 
 
-def test_a_person_can_suspend_a_purpose_and_an_agent_cannot(gw):
-    url, body = "/admin/purpose/suspend", {"purpose": "invoice-triage",
-                                           "reason": "3% misfiled"}
+def test_a_suspension_stops_the_work_even_if_the_agent_drops_the_purpose(gw):
+    url, body = "/admin/purpose/suspend", {"purpose": PID, "reason": "3% misfiled"}
     assert gw.client.post(url, json=body).status_code == 401
     assert gw().status_code == 200
     auth = {"authorization": "Bearer t"}
@@ -141,13 +196,165 @@ def test_a_person_can_suspend_a_purpose_and_an_agent_cannot(gw):
     assert gw.client.post(url, json={**body, "purpose": "x"}, headers=auth).status_code == 404
     assert gw.client.post(url, json=body, headers=auth).json()["suspended"]
     refused(gw(), "3% misfiled")
+    refused(gw(pid=None), "3% misfiled")
+
+
+def test_judgment_and_report_endpoints(gw):
+    aud = gw.g.GATEWAY_ID
+    post = lambda c: gw.client.post("/v1/standing/judge", json=c)
+    assert post(case("heaven", 2, audience=aud)).status_code == 403
+    assert post(case("heaven", 3, audience=aud)).json() == {"applied": "heaven"}
+    assert gw().status_code == 200 and told(gw)["standing"] == "heaven"
+    # Heaven is not permission: the mandate still refuses, and standing is lost.
+    assert gw(scopes=["mcp:tools/none"]).status_code == 403
+    assert gw().status_code == 200 and told(gw)["standing"] == "hearth"
+    assert gw.client.get("/admin/standing").status_code == 401
+    rep = gw.client.get("/admin/standing", headers={"authorization": "Bearer t"}).json()
+    assert rep["workflows"][0]["tier"] == "hearth"
+    assert len(rep["workflows"][0]["conflicts"]) == 1
 
 
 def test_without_a_register_nothing_changes(gw, monkeypatch):
-    monkeypatch.setattr(gw.g, "_PURPOSES", None)
+    monkeypatch.setattr(gw.g, "_STANDING", None)
+    assert gw(pid=None, scopes=["mcp:tools/none"]).status_code == 403
     assert gw(pid=None).status_code == 200
     assert "XCP-Agent-Background" not in gw.seen[0]
 
+
+# ── the tiers themselves ──
+
+def test_each_tier_has_its_own_speed():
+    c = Clock()
+    s = standing(record(reviewAfterCalls=1000), clock=c, rates=S.Rates(2, 3, 5))
+    hell = [s.admit(FP, "", STRAY) for _ in range(3)]
+    assert [bool(o.refusal) for o in hell] == [False, False, True]
+    assert hell[2].retry_after > 0
+    # All of Hell shares a pool, so many agents cannot add up to a crowd.
+    assert not s.admit(FP2, "", STRAY).refusal
+    assert s.admit("0x" + "ef" * 32, "", STRAY).refusal
+    hearth = [s.admit(FP, PID, GOOD).refusal for _ in range(6)]
+    assert [bool(x) for x in hearth] == [False] * 5 + [True]
+    s.judge(case("heaven", 3, c))
+    assert not any(s.admit(FP, PID, GOOD).refusal for _ in range(500))
+    c.t += 61
+    assert not s.admit(FP, "", STRAY).refusal, "being slow is not being killed"
+
+
+def test_a_law_binds_every_tier_and_cannot_be_dodged():
+    c = Clock()
+    for grant in (False, True):
+        s = standing(clock=c)
+        if grant:
+            s.judge(case("heaven", 3, c))
+        assert "GDPR" in s.admit(FP, PID, UNLAWFUL).refusal
+        assert s.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
+    assert "GDPR" in s.admit(FP, "", UNLAWFUL).refusal
+    assert "killed" in s.admit(FP, "", STRAY).refusal
+
+
+def test_overdue_and_expired_purposes_fall_to_hell():
+    c = Clock()
+    s = standing(clock=c)
+    tiers = [s.admit(FP, PID, GOOD).tier.value for _ in range(4)]
+    assert tiers == ["hearth"] * 3 + ["hell"]
+    s = standing(clock=c)
+    s.judge(case("heaven", 3, c))
+    c.t += 7200
+    assert s.admit(FP, PID, GOOD).tier is S.Tier.HELL
+
+
+def test_hearth_is_downgraded_only_by_consensus_and_restored_the_same_way():
+    c = Clock()
+    s = standing(clock=c)
+    for _ in range(10):
+        assert s.conflict(FP, PID, GOOD, "policy") == "recorded for the judges"
+    assert s.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
+    with pytest.raises(S.StandingError, match="needs 2 of 3"):
+        s.judge(case("hell", 1, c))
+    s.judge(case("hell", 2, c))
+    assert s.tier_of(FP, PID, GOOD)[0] is S.Tier.HELL
+    c.t += 5
+    with pytest.raises(S.StandingError, match="from hearth"):
+        s.judge(case("heaven", 3, c))
+    s.judge(case("hearth", 2, c))
+    assert s.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
+
+
+def test_old_foreign_forged_and_repeated_votes_do_not_count():
+    c = Clock()
+    s = standing(clock=c)
+    grant = case("heaven", 3, c)
+    s.judge(grant)
+    c.t += 5
+    assert s.conflict(FP, PID, GOOD, "mandate") == "heaven -> hearth"
+    with pytest.raises(S.StandingError, match="older"):
+        s.judge(grant)
+    one = case("hell", 1, c)
+    for bad, why in (
+            ({**one, "signatures": one["signatures"] * 3}, "1 signed"),
+            ({**case("hell", 3, c), "reason": "edited"}, "0 signed"),
+            (S.vote(one, OTHER), "1 signed"),
+            (case("hell", 3, c, audience="other"), "another gateway"),
+            (case("hell", 3, c, later=-8 * 86400), "out of date"),
+            (case("hell", 3, c, later=3600), "out of date"),
+            (case("hell", 3, c, pid="nope"), "no such workflow"),
+            ({"verdict": "heaven"}, "malformed")):
+        with pytest.raises(S.StandingError, match=why):
+            s.judge(bad)
+
+
+def test_heaven_is_bound_to_the_exact_record_and_state_survives_restart(tmp_path):
+    f, rec, c = str(tmp_path / "s.json"), record(), Clock()
+    s = standing(rec, path=f, clock=c)
+    s.judge(case("heaven", 3, c))
+    s.conflict(FP2, "", STRAY, "mandate")
+    again = standing(rec, path=f, clock=c)
+    assert again.tier_of(FP, PID, GOOD)[0] is S.Tier.HEAVEN
+    assert "killed" in again.admit(FP2, "", STRAY).refusal
+    edited = standing({**rec, "statement": "Something else."}, path=f, clock=c)
+    assert edited.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
+    s.suspend(PID, "stop")
+    assert "stop" in standing(rec, path=f).admit(FP, PID, GOOD).refusal
+    open(f, "w").write("{")
+    with pytest.raises(S.StandingError, match="unreadable"):
+        standing(rec, path=f)
+
+
+def test_a_kill_is_lifted_only_by_consensus():
+    c = Clock()
+    s = standing(clock=c)
+    s.conflict(FP, "", STRAY, "mandate")
+    c.t += 5
+    with pytest.raises(S.StandingError, match="needs 2"):
+        s.judge(case("release", 1, c, pid=""))
+    s.judge(case("release", 2, c, pid=""))
+    assert not s.admit(FP, "", STRAY).refusal
+
+
+def test_a_panel_must_be_independent_and_a_real_consensus():
+    with pytest.raises(S.StandingError, match="at least 3"):
+        standing(judges=PANEL[:2])
+    with pytest.raises(S.StandingError, match="may not judge"):
+        standing(judges=[*PANEL, HUMAN])
+    with pytest.raises(S.StandingError, match="no judges"):
+        standing(judges=[]).judge(case("heaven", 3))
+    for bad in ("0,1,2", "9,5,20", "9,10,5", "x", "1,2"):
+        with pytest.raises(S.StandingError):
+            S.Rates.parse(bad)
+
+
+def test_judges_vote_from_the_command_line(tmp_path, monkeypatch):
+    f, s = tmp_path / "case.json", standing()
+    s._s["changed"].clear()
+    for i, k in enumerate(JUDGES):
+        monkeypatch.setenv("XCP_JUDGE_KEY", k)
+        extra = [] if i else ["--audience", "gw", "--agent", FP, "--purpose", PID,
+                              "--verdict", "heaven", "--reason", "clean"]
+        assert S.main(["vote", str(f), *extra]) == 0
+    assert s.judge(json.loads(f.read_text())) == "heaven"
+
+
+# ── the record ──
 
 def test_only_a_trusted_signature_over_the_exact_record_loads():
     good = P.sign(record(), KEY)

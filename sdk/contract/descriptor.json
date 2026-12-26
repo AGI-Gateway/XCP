@@ -306,6 +306,24 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Comma-separated addresses of at least three judges, none of whom signs purposes. Two thirds can downgrade or restore a workflow; all of them are needed to grant Heaven. Unset, nobody can do either.",
+        "name": "XCP_JUDGES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.standing vote` signs with. Belongs with one judge, never on the gateway.",
+        "name": "XCP_JUDGE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Serve traffic if the limiter itself fails. Turns any limiter bug into an abuse bypass; only for private deployments behind another limiter.",
         "name": "XCP_LIMIT_FAIL_OPEN",
@@ -469,7 +487,7 @@
       },
       {
         "default": "",
-        "description": "Path to a register of signed purpose records. When set, every tool call, delegation, tool chain and relayed call must name a purpose in XCP-Purpose that a trusted person signed for that agent, and the gateway REFUSES TO START if the register cannot be loaded.",
+        "description": "Path to a register of signed purpose records. Setting it turns on the three tiers of standing: a call that serves a purpose signed for that agent travels in Hearth, anything else in Hell, which is slow and killed on its first conflict. The gateway REFUSES TO START if the register cannot be loaded.",
         "name": "XCP_PURPOSES",
         "required": false,
         "role": "gateway",
@@ -581,6 +599,24 @@
         "name": "XCP_SERVER_NAME",
         "required": false,
         "role": "server",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Calls per minute as hell,hell pool,hearth. Default 10,60,120. The kill switch in Hell has no setting.",
+        "name": "XCP_STANDING_RATES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "File that keeps kills, judgments and suspensions across restarts. Unset, a restart forgets them.",
+        "name": "XCP_STANDING_STATE",
+        "required": false,
+        "role": "gateway",
         "secret": false,
         "unsafe": false
       },
@@ -773,6 +809,12 @@
       "path": "/admin/revoke"
     },
     {
+      "group": "admin",
+      "handler": "admin_standing",
+      "method": "GET",
+      "path": "/admin/standing"
+    },
+    {
       "group": "discovery",
       "handler": "node_record",
       "method": "GET",
@@ -789,6 +831,12 @@
       "handler": "metrics",
       "method": "GET",
       "path": "/metrics"
+    },
+    {
+      "group": "discovery",
+      "handler": "standing_judge",
+      "method": "POST",
+      "path": "/v1/standing/judge"
     },
     {
       "group": "federation",

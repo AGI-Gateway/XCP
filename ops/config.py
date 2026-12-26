@@ -263,10 +263,24 @@ SETTINGS: tuple[Setting, ...] = (
             "rather than resting on the operator's word."),
 
     Setting("XCP_PURPOSES", R.GATEWAY, "",
-            "Path to a register of signed purpose records. When set, every tool "
-            "call, delegation, tool chain and relayed call must name a purpose "
-            "in XCP-Purpose that a trusted person signed for that agent, and the "
-            "gateway REFUSES TO START if the register cannot be loaded."),
+            "Path to a register of signed purpose records. Setting it turns on "
+            "the three tiers of standing: a call that serves a purpose signed for "
+            "that agent travels in Hearth, anything else in Hell, which is slow "
+            "and killed on its first conflict. The gateway REFUSES TO START if "
+            "the register cannot be loaded."),
+    Setting("XCP_JUDGES", R.GATEWAY, "",
+            "Comma-separated addresses of at least three judges, none of whom "
+            "signs purposes. Two thirds can downgrade or restore a workflow; all "
+            "of them are needed to grant Heaven. Unset, nobody can do either."),
+    Setting("XCP_JUDGE_KEY", R.TOOLING, "",
+            "Private key `python -m trust.standing vote` signs with. Belongs "
+            "with one judge, never on the gateway.", secret=True),
+    Setting("XCP_STANDING_STATE", R.GATEWAY, "",
+            "File that keeps kills, judgments and suspensions across restarts. "
+            "Unset, a restart forgets them."),
+    Setting("XCP_STANDING_RATES", R.GATEWAY, "",
+            "Calls per minute as hell,hell pool,hearth. Default 10,60,120. The "
+            "kill switch in Hell has no setting."),
     Setting("XCP_PURPOSE_SIGNERS", R.GATEWAY, "",
             "Comma-separated addresses of the people whose signature makes a "
             "purpose valid. Required with XCP_PURPOSES."),

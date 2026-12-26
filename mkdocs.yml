@@ -67,7 +67,7 @@ nav:
       - Self-serve guide: self-serve.md
       - Trust lattice: trust-lattice.md
       - Trust Firewall: trust-firewall.md
-      - Purpose & background: purpose.md
+      - Purpose & the three tiers: purpose.md
   - Build:
       - Technical diagrams: diagrams.md
       - Configuration reference: configuration.md

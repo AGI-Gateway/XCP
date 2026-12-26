@@ -4,7 +4,8 @@ trust.purpose — why an agent is acting, for whom, and under which laws.
 A mandate says what an agent MAY do. It does not say what the work is FOR, and
 an agent that keeps to its scopes while optimising the wrong thing breaks
 nothing a scope check can see. This module makes the purpose a signed record
-that a person issues, and the gateway refuses a call that does not fit one.
+that a person issues. A call that serves one earns a faster tier; a call that
+serves none is treated as unproven. trust.standing decides what that means.
 
 A record states three things:
 
@@ -14,8 +15,8 @@ A record states three things:
   · the BACKGROUND: the organisation behind the agent, its jurisdiction, the
     laws it works under, the accountable role, and how people cope without it
 
-WHAT IS ENFORCED
-----------------
+WHAT IS CHECKED
+---------------
 Signature by a key the operator trusts, the agents named, the scopes needed,
 the scopes a cited law forbids, an expiry of at most 90 days, and a call count
 after which a person must review and sign again. A person can also suspend a
@@ -25,9 +26,9 @@ WHAT IS NOT
 -----------
 Whether the purpose is good, whether the agent sincerely pursues it, whether a
 cited law really applies, or whether the organisation exists. The gateway checks
-that an accountable signer SAID so. Call counts and suspensions are held in
-memory by one process: a restart clears them and replicas do not share them.
-To end a purpose for good, remove its record from the register.
+that an accountable signer SAID so. Call counts are held in memory by one
+process: a restart clears them and replicas do not share them. To end a purpose
+for good, remove its record from the register.
 
     python -m trust.purpose template > purposes.json
     XCP_PURPOSE_KEY=0x… python -m trust.purpose sign purposes.json
@@ -213,27 +214,52 @@ class Register:
         return reg
 
     def check(self, purpose_id: str, footprint: str, scope: str,
-              now: Optional[int] = None) -> str:
-        """Why this call does not fit the purpose, or '' if it does."""
+              now: Optional[int] = None, review: bool = True) -> str:
+        """Why this call does not serve the purpose, or '' if it does."""
         n = int(time.time()) if now is None else now
         if not purpose_id:
-            return "no purpose stated; send XCP-Purpose"
+            return "no purpose stated"
         e = self.entries.get(purpose_id)
         # One answer for unknown and not-yours, so ids cannot be probed.
         if e is None or footprint.lower() not in e.rec["agents"]:
             return "purpose is not one this agent was given"
-        if e.suspended:
-            return f"purpose suspended by a person: {e.suspended}"
         if e.rec["notAfter"] <= n:
             return "purpose has expired and needs a person to renew it"
-        # Prohibitions first: a law beats a scope the author also listed.
-        for law in e.rec["background"]["laws"]:
-            if any(_covers(f, scope) for f in law["forbids"]):
-                return f"{scope} is forbidden under {law['cite']}"
         if not any(_covers(s, scope) for s in e.rec["scopes"]):
             return f"{scope} does not serve this purpose"
-        if e.calls >= e.rec["reviewAfterCalls"]:
+        if review and e.calls >= e.rec["reviewAfterCalls"]:
             return "purpose is due for human review"
+        return ""
+
+    def _governing(self, footprint: str, purpose_id: str, scope: str) -> list[_Entry]:
+        """
+        The records whose laws and suspensions bind this call.
+
+        The stated purpose if the call serves it. Otherwise every purpose this
+        agent holds, so that leaving out XCP-Purpose, or naming another one,
+        is not a way round a law or a suspension.
+        """
+        e = self.entries.get(purpose_id)
+        mine = [x for x in self.entries.values()
+                if footprint.lower() in x.rec["agents"]]
+        if e in mine and any(_covers(s, scope) for s in e.rec["scopes"]):
+            return [e]
+        return mine
+
+    def forbidden(self, footprint: str, purpose_id: str, scope: str) -> str:
+        """The law that forbids this call, or ''. Beats a scope also listed."""
+        for e in self._governing(footprint, purpose_id, scope):
+            for law in e.rec["background"]["laws"]:
+                if any(_covers(f, scope) for f in law["forbids"]):
+                    return law["cite"]
+        return ""
+
+    def stopped(self, footprint: str, purpose_id: str, scope: str) -> str:
+        """Why a person suspended the work this call belongs to, or ''."""
+        for e in self._governing(footprint, purpose_id, scope):
+            if e.suspended and (e.rec["id"] == purpose_id or any(
+                    _covers(s, scope) for s in e.rec["scopes"])):
+                return e.suspended
         return ""
 
     def spend(self, purpose_id: str) -> None:
