@@ -41,11 +41,13 @@ impostor shut down someone else's trusted workflow with one bad call.
 
 LIMITS
 ------
-Heaven needs proof on every call: a certificate-bound OAuth token (trust.oauth).
+Hearth and Heaven need a mandate signed by someone the operator trusts. Heaven also
+needs proof on every call: a certificate-bound OAuth token (trust.oauth).
 Hell and Hearth are no stronger than the check that a caller owns its footprint,
 which the gateway makes only when it terminates TLS itself. Without
 XCP_STANDING_STATE, kills and judgments last until restart. Each gateway keeps
-its own; they are not shared. A kill stops the next call, not one already sent.
+its own unless XCP_SHARED_STATE is set (trust.shared). A kill stops the next call,
+not one already sent.
 
     XCP_JUDGE_KEY=0x… python -m trust.standing vote case.json \\
         --audience gw-1 --agent 0x… --purpose invoice-triage \\
@@ -239,14 +241,18 @@ class Standing:
         return Tier.HEARTH, ""
 
     def admit(self, fp: str, pid: str, scope: str,
-              targets: list[str], proven: bool = True) -> Outcome:
+              targets: list[str], proven: bool = True, signed: bool = True) -> Outcome:
         """
         Decide one call that every authorization check has already allowed.
-        `targets` is what the call acts on, in the order data flows.
+        `targets` is what the call acts on, in the order data flows. `signed` is
+        whether someone the operator trusts signed its mandate. Without that the
+        agent may have written its own, and is in Hell whatever purpose it names.
         """
         fp = fp.lower()
         stop = self.register.stopped(fp, pid, scope)
         tier, why = self.tier_of(fp, pid, scope, proven)
+        if not signed:
+            tier, why = Tier.HELL, "the mandate is not signed by anyone this gateway trusts"
         if stop:
             return Outcome(tier, f"purpose suspended by a person: {stop}")
         if tier is Tier.HELL and fp in self._s["killed"]:

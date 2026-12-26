@@ -44,8 +44,9 @@ curl -X POST $GATEWAY/v1/approvals -d @answer.json
 ```
 
 The command shows the call in full before signing it. The agent then makes the same
-call again. A different amount, target or agent needs its own approval. Give every
-gateway its own `XCP_GATEWAY_ID`, because an approval names the gateway it's for.
+call again. A different amount, target or agent needs its own approval. An approval names
+the gateway it's for, so give every gateway its own `XCP_GATEWAY_ID`. Replicas that share
+state are one gateway and use one ID.
 
 ## When an answer is lost
 
@@ -73,14 +74,42 @@ The same file remembers revoked agents, so `POST /admin/revoke` outlasts a resta
 answer says `"permanent": true` when it does. There is no undo: to let that agent back
 in, give it a new certificate.
 
+## Run several gateways as one
+
+Point every replica at one Redis:
+
+```bash
+XCP_SHARED_STATE='rediss://user:password@redis.internal:6379/0?ssl_ca_certs=/etc/xcp/tls/ca.crt'
+XCP_GATEWAY_ID=xcp XCP_REPLICA_ID=$(hostname)
+```
+
+They then share retries, budgets, approvals, loop counts, each caller's rate and calls in
+flight, sessions, revocations, and Hell, Hearth and Heaven. An `Idempotency-Key` runs once
+whichever replica gets it, and an agent killed or revoked on one is stopped on all.
+
+- **If Redis can't be reached, calls stop** with a 503. No replica counts alone.
+- **Redis must not evict.** The gateway won't start unless `maxmemory-policy` is
+  `noeviction`. Set `appendonly yes` too: what Redis loses, the gateways forget. With
+  `appendfsync everysec` a crash can lose the last second, and so can failing over to a
+  Redis replica.
+- **It holds call arguments and tool answers.** Production requires `rediss://`. Give each
+  group of gateways its own Redis.
+- **Moving over:** leave `XCP_BRAKES_DB` and `XCP_STANDING_STATE` set for the first start.
+  Revoked agents, kills and judgments are copied across. Budgets and approvals aren't.
+- **Still separate:** the [journal](tracing.md) and alerts, one per replica, and
+  `XCP_GLOBAL_RATE` and `XCP_GLOBAL_CONCURRENCY`, which protect one process.
+- A slot held by a gateway that died comes back after five minutes.
+
+Set it on the verifiers as well, or each has to be told about a revocation.
+
 ## What it doesn't do
 
 - **It doesn't roll anything back.** `undo` records which action would; a person or
   an agent still has to call it.
 - **It counts what the call says, not the bill.** Use `in <argument>` so the number is
   the one the tool uses.
-- **Gateways don't share totals.** Workers on one machine do. With two replicas an
-  agent could spend its budget twice, so run one replica where budgets matter. The
-  Helm chart defaults to two, and to one in [production mode](production.md).
+- **Gateways share totals only through Redis.** Without `XCP_SHARED_STATE`, each replica
+  allows the full budget. The Helm chart defaults to two replicas, and to one in
+  [production mode](production.md).
 - **It doesn't tell anyone a call is waiting.** Poll `/admin/approvals`.
-- **Loop counts reset on restart**, and each worker keeps its own.
+- **Loop counts reset on restart**, and each worker keeps its own, unless they are shared.

@@ -105,6 +105,15 @@ Each is fixed, with a test in `tests/test_hardening.py`.
 | Specification text pasted into generated wrappers | A hostile API specification could run code on the machine that ran its wrapper |
 | Path values pasted unescaped by generated wrappers | A call allowed to one endpoint could reach another with the same credential |
 
+A third pass closed what the second left open:
+
+| Gap | Effect before the fix |
+|---|---|
+| Hearth did not ask whether a trusted person signed the mandate | With no signers set, or in observe posture, an agent that wrote its own could stand in Hearth |
+| Node gateways did not check signatures or certificates | An agent could write its own permissions, or use another's |
+| Replicas each kept their own counts and kills | Twice the budget, and a killed agent could use the other replica |
+| A request could trickle in for ever | Slow callers could hold connections open |
+
 ## What XCP does not defend against
 
 Stated plainly so a reviewer spends time where it matters, and expanded in
@@ -117,17 +126,22 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
   definition and changes its behaviour passes the pin.
 - **The content scanner matches known phrasings only.** A novel prompt injection gets
   past it; it is an alert, never a gate.
-- **One gateway holds budgets, approvals and the journal.** Running a second replica
-  doubles budgets and splits the journal.
+- **Replicas are one gateway only with `XCP_SHARED_STATE`** (`trust/shared.py`). Without
+  it a second replica doubles budgets and limits. With it Redis is trusted: whoever can
+  write to it can lift a revocation or approve a call.
 - **It stops new calls, not work already sent upstream.** A kill switch blocks the
   next call; it cannot recall one in flight.
-- **A slow upload to a Python service is bounded in size, not in time.** Put a proxy
-  with timeouts in front. The Node gateways give a request 30 seconds to arrive.
-- **Limits are counted per process.** Two workers or two replicas allow twice as many
-  calls at once.
+- **Slow uploads are cut off; many connections are not counted.** Each connection has 10
+  seconds for headers and 30 for a body, but nothing caps how many one address opens.
+  Use your load balancer or network rules for that.
+- **Node gateways and generated wrappers count per process.** Only the Python gateway
+  shares its limits.
 - **Wrappers generated before this change do not have its fixes.** Generate them again.
-- **The reference Node gateways do not verify mandate signatures**; the Python gateway
-  is the enforcement reference.
+- **The Node gateways are study pieces.** They now verify mandate signatures and
+  certificates, keep Hell and Hearth apart, and refuse anything in Heaven, but have no
+  policy, brakes, journal or OAuth. Their keccak256 and signature recovery
+  (`core/gateway-ts/trust.mjs`) were written here. They match `eth_account` on every case
+  in `tests/test_node_trust.py` and have had no outside review.
 - **Not tested against a live Entra tenant.** Certificate-bound tokens are exercised
   against a local issuer only.
 

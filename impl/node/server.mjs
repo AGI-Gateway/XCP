@@ -11,13 +11,17 @@
  * honest 501.
  */
 import { createServer } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { trustFrom } from "../../core/gateway-ts/trust.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 const POSTURE = process.env.XCP_POSTURE || "enforce";
 const RATE_LIMIT = process.env.XCP_RATE_LIMIT !== "0";
 const ADMIN_TOKEN = process.env.XCP_ADMIN_TOKEN || "";
 const PROTOCOL_VERSIONS = ["0.1", "0.2"];
+// Throws, and so stops the start, if signers, certificates or tiers are misconfigured.
+const TRUST = trustFrom();
 
 // ── trust lattice: capacity follows authority ──────────────────────────────
 const ALLOWANCE = {
@@ -91,7 +95,7 @@ function takeSlot(key, tier) {
 // ── sessions ───────────────────────────────────────────────────────────────
 const sessions = new Map();   // footprint -> { agentId, tier, notAfter }
 
-function parseIdentity(h) {
+function parseIdentity(h, socket) {
   const raw = h["xcp-agent-identity"];
   if (!raw) return { verified: false, reason: "no identity header" };
   const parts = String(raw).split(";");
@@ -99,6 +103,8 @@ function parseIdentity(h) {
   const [agentId, chainId, footprint] = parts;
   if (!/^\d+$/.test(agentId) || !/^0x[0-9a-fA-F]{64}$/.test(footprint))
     return { verified: false, reason: "malformed identity header" };
+  const off = TRUST.offWire(socket, footprint);
+  if (off) return { verified: false, reason: off };
   const s = sessions.get(footprint.toLowerCase());
   if (!s) return { verified: false, reason: "footprint is not bound to any session" };
   if (s.notAfter < Date.now() / 1000)
@@ -106,7 +112,7 @@ function parseIdentity(h) {
   return { verified: true, agentId: Number(agentId), tier: s.tier, footprint };
 }
 
-function checkMandate(h, scope) {
+function checkMandate(h, scope, footprint) {
   const raw = h["xcp-mandate"];
   if (!raw) return "no mandate presented";
   let m;
@@ -118,7 +124,7 @@ function checkMandate(h, scope) {
     .filter((s) => typeof s === "string");
   if (!scopes.some((s) => s === scope || (s.endsWith("*") && scope.startsWith(s.slice(0, -1)))))
     return `scope ${scope} is not covered by the mandate`;
-  return null;
+  return (TRUST.signed && TRUST.mandate(m, footprint, scope)) || null;
 }
 
 function adminOk(h) {
@@ -152,7 +158,8 @@ const json = (res, code, obj, extra = {}) => {
   res.end(JSON.stringify(obj));
 };
 
-const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) => {
+const options = { connectionsCheckingInterval: 5_000 };
+const listener = (req, res) => {
   const h = req.headers;
   const url = req.url.split("?")[0];
   const ip = req.socket.remoteAddress || "anon";
@@ -160,9 +167,10 @@ const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) =
   // The headers say who is calling, so the caller's own cap applies while the body
   // is arriving and not after all of it is in memory.
   const governed = url === "/v1/a2t/call" && req.method === "POST";
-  const ident = governed ? parseIdentity(h) : { verified: false };
+  const ident = governed ? parseIdentity(h, req.socket) : { verified: false };
   const tier = ident.verified ? ident.tier : "";
-  const key = ident.verified ? `agent:${ident.agentId}` : `anon:${ip}`;
+  const key = ident.verified ? `agent:${TRUST.tls ? ident.footprint.toLowerCase() : ident.agentId}`
+    : `anon:${ip}`;
   const cap = governed ? allowanceFor(tier).body : 64 * 1024;
 
   if (governed) {
@@ -222,6 +230,10 @@ const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) =
       const fp = String(b.footprint || "").toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(fp))
         return json(res, 400, { error: "a 32-byte footprint is required" });
+      const off = TRUST.offWire(req.socket, fp);
+      if (off) return json(res, 403, { error: off });
+      // Your CA vouches that the agent is registered, and for nothing more.
+      if (TRUST.tls) b.tier = /^A[12]xH/.test(b.tier) ? "A1xH0" : "A0xH0";
       sessions.set(fp, { agentId: Number(b.agentId || 0),
                          tier: String(b.tier || "A0xH0"),
                          notAfter: Date.now() / 1000 + 7 * 86400 });
@@ -243,9 +255,19 @@ const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) =
 
       const b = asObject(raw) || {};
       const scope = `mcp:tools/${b.tool || ""}`;
-      const why = checkMandate(h, scope);
-      if (why && POSTURE === "enforce")
+      const footprint = (ident.footprint || "").toLowerCase();
+      const purpose = String(h["xcp-purpose"] || "").trim();
+      const why = checkMandate(h, scope, footprint);
+      if (why && POSTURE === "enforce") {
+        TRUST.standing?.conflict(footprint, purpose, scope, why);
         return json(res, 403, { error: `XCP: ${why}`, scope });
+      }
+      const place = TRUST.standing?.admit({
+        footprint, purpose, scope, onWire: ident.verified, signed: TRUST.signed && !why,
+        targets: [`tool:${b.server}.${b.tool}`] });
+      if (place?.refusal)
+        return json(res, 403, { error: "XCP standing stopped this action",
+                                tier: place.tier, reason: place.refusal });
 
       return json(res, 502, { error: "no upstream configured in this implementation" },
                   { "XCP-Version": v.version });
@@ -261,8 +283,12 @@ const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) =
 
     json(res, 404, { error: "not found" });
   }
-});
+};
+const server = TRUST.tls ? createTlsServer({ ...options, ...TRUST.tls }, listener)
+                         : createServer(options, listener);
 server.requestTimeout = 30_000;         // a whole request must arrive in this time
 server.headersTimeout = 10_000;
-server.listen(PORT, "127.0.0.1", () =>
-  console.log(`xcp-node listening on ${PORT} (posture=${POSTURE})`));
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`xcp-node listening on ${PORT} (posture=${POSTURE})`);
+  for (const w of TRUST.warnings) console.log(`WARNING: ${w}`);
+});

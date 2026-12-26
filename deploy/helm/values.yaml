@@ -34,6 +34,12 @@ gateway:
     requests: {cpu: 100m, memory: 128Mi}
     limits:   {cpu: "1",  memory: 512Mi}
 
+# Lets several gateways count as one: retries, budgets, approvals, limits, sessions,
+# revocations and tiers. Without it, each replica allows the full amount.
+sharedState:
+  secretName: ""            # holds the Redis address, rediss://user:password@host:6379/0
+  secretKey: url
+
 authority:
   # Addresses that may sign mandates. Empty, only mandates committed to in an
   # on-chain mandate root are accepted. Never list an agent's own address.
@@ -42,6 +48,11 @@ authority:
   # those endpoints stay disabled, including the kill switch.
   adminTokenSecretName: ""
   adminTokenKey: token
+
+# How long a slow caller may take to send a request.
+timeouts:
+  headerSeconds: 10
+  bodySeconds: 30
 
 verifier:
   enabled: true

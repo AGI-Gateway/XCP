@@ -81,6 +81,7 @@ gateway = [
   "PyJWT>=2.8",
   "prometheus-client>=0.20",
   "pyyaml>=6.0",
+  "redis>=5.0",
 ]
 # Operate a federation: cluster charters, registry reads, revocation.
 admin = [

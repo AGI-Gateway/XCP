@@ -290,6 +290,7 @@ the vendor's.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any
 from urllib.parse import quote
@@ -607,7 +608,7 @@ def _body_limit_source() -> str:
     import inspect
     from protocol import http_limits as h
     return (f"MAX_BODY = {h.MAX_BODY}\nMAX_SMALL_BODY = {h.MAX_SMALL_BODY}\n\n\n"
-            + inspect.getsource(h.BodyLimit))
+            + inspect.getsource(h.seconds) + "\n\n" + inspect.getsource(h.BodyLimit))
 
 
 def generate(spec: WrapSpec, module_name: str = "",

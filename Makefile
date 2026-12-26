@@ -42,6 +42,8 @@ test: ## run every test suite
 	@echo "── paved lane ──"         && $(PY) tests/test_lane.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py
+	@echo "── shared state ──"      && $(PY) tests/test_shared.py
+	@echo "── node trust ──"        && $(PY) tests/test_node_trust.py
 	@echo "── oauth ──"              && $(PY) tests/test_oauth.py
 	@echo "── auth tiers ──"         && $(PY) tests/test_authtier.py
 	@echo "── purpose ──"            && $(PY) tests/test_purpose.py

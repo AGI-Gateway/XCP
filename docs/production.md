@@ -91,8 +91,16 @@ cluster, whose network plugin, storage and certificates will differ.
 - **It can't tell what a tool does.** A server that keeps its definition and changes its
   behaviour passes. So does one that shows the gateway one list and others another.
 - **A changed tool can run for up to `XCP_TOOL_PINS_TTL`** before the gateway notices.
-- **One gateway, no failover.** Budgets and the journal live on one volume, so upgrades
-  stop calls for a few seconds, and agents must open a new session afterwards. A second replica would double every budget.
+- **One gateway unless you add Redis.** Without it, upgrades stop calls for a few seconds
+  and agents must open a new session afterwards. With `sharedState.secretName` set to a
+  secret holding your Redis address, `gateway.replicas` can be more than one and
+  [they count as one](brakes.md#run-several-gateways-as-one). Each keeps its own journal
+  and volume. Name Redis in `production.network.destinations`. Switching an installed
+  gateway over starts new volumes, so revoke again any agent you had revoked.
+- **Don't put a proxy that ends TLS in front.** The gateway would see the proxy's
+  certificate, not the agent's. It has the timeouts a proxy would give you: 10 seconds
+  for headers and 30 for the body (`timeouts` in the chart). Use TLS passthrough if you
+  need a load balancer.
 - **The network rules need a cluster plugin that supports NetworkPolicy.** Without one,
   Kubernetes accepts them and ignores them.
 - **It can't stop agents going around it.** Your tools must accept calls only from the

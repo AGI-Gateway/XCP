@@ -295,6 +295,20 @@ SETTINGS: tuple[Setting, ...] = (
             "SQLite file for spending totals, approvals and retry answers. Unset, "
             "a restart forgets them; the production profile requires it with "
             "XCP_POLICY. It holds call arguments and tool answers, so protect it."),
+    Setting("XCP_SHARED_STATE", R.GATEWAY, "",
+            "Redis address (rediss://…) that lets several gateways count as one: "
+            "retries, budgets, approvals, rate and concurrency limits, sessions, "
+            "revocations and standing. Set it on the verifiers too. Calls stop if it "
+            "cannot be reached.", secret=True),
+    Setting("XCP_REPLICA_ID", R.GATEWAY, "",
+            "Names one replica in its journal, as GATEWAY_ID/REPLICA_ID. Replicas "
+            "share XCP_GATEWAY_ID and keep a journal each."),
+    Setting("XCP_HEADER_TIMEOUT", R.GATEWAY, "10",
+            "Seconds for a request's headers to arrive before the connection is "
+            "closed. Applies to every Python service."),
+    Setting("XCP_BODY_TIMEOUT", R.GATEWAY, "30",
+            "Seconds for a request's whole body to arrive before it gets a 408. "
+            "Applies to every Python service and to generated wrappers."),
     Setting("XCP_JOURNAL", R.GATEWAY, "",
             "File for the tamper-evident record of every decision and call. A call "
             "that cannot be recorded is not made. Required in production. Signed "

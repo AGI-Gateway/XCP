@@ -14,6 +14,8 @@ eth-utils>=4.0
 cryptography>=42.0
 PyJWT>=2.8
 prometheus-client>=0.20
+# Shared state for several gateways (XCP_SHARED_STATE). Used only when it is set.
+redis>=5.0
 
 # optional — on-chain verifier + contract tests:
 # web3>=7.0

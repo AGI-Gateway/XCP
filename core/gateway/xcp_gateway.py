@@ -91,12 +91,32 @@ else:
 # met, with no rate limit, is an open relay. Capacity follows authority: the
 # trust lattice already says how much a caller is trusted, so it also says how
 # much of this node's budget they may consume.
+# With XCP_SHARED_STATE several gateways count as one: trust/shared.py.
+_SHARED = None
+if os.getenv("XCP_SHARED_STATE", ""):
+    try:
+        import sys as _sys
+        _sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+        from trust.shared import Store as _Store
+        _SHARED = _Store(os.environ["XCP_SHARED_STATE"])
+        for _w in _SHARED.check():
+            print(f"[gateway] WARNING: {_w}", flush=True)
+    except Exception as _e:
+        # The address may hold a password, so it is not repeated here.
+        raise RuntimeError(
+            f"XCP_SHARED_STATE is set but unusable: {_e}\nRefusing to start: each "
+            "gateway would allow the full budget and limits by itself.") from None
+
 _LIMITS = None
 if os.getenv("XCP_RATE_LIMIT", "1") == "1":
     try:
         import sys as _sys
         _sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
         from trustfirewall.limits import RateLimiter
+        if _SHARED is not None:
+            from functools import partial as _partial
+            from trust.shared import SharedLimiter as _SharedLimiter
+            RateLimiter = _partial(_SharedLimiter, _SHARED)
         _LIMITS = RateLimiter(
             global_rate_per_min=int(os.getenv("XCP_GLOBAL_RATE", "120000")),
             global_concurrency=int(os.getenv("XCP_GLOBAL_CONCURRENCY", "256")),
@@ -308,9 +328,17 @@ from trust.brakes import (Brakes as _Brakes, Call as _Call, Charge as _Charge,
                           Replay as _Replay, Stop as _Stop, loop_from as _loop_from,
                           _is_error)
 from trust.tiers import AgentTier as _AT, HumanTier as _HT, resolve as _cell
-_BRAKES = _Brakes(path=os.getenv("XCP_BRAKES_DB", ""), audience=GATEWAY_ID,
-                  approvers=signers_from(os.getenv("XCP_APPROVERS", "")),
-                  loop=_loop_from(os.getenv("XCP_LOOP_LIMIT", "")))
+_brake_settings = dict(audience=GATEWAY_ID,
+                       approvers=signers_from(os.getenv("XCP_APPROVERS", "")),
+                       loop=_loop_from(os.getenv("XCP_LOOP_LIMIT", "")))
+if _SHARED is not None:
+    from trust.shared import SharedBrakes as _SharedBrakes, SharedStateDown as _SharedDown
+    _BRAKES = _SharedBrakes(_SHARED, import_from=os.getenv("XCP_BRAKES_DB", ""),
+                            **_brake_settings)
+else:
+    class _SharedDown(Exception):
+        """Never raised: nothing is shared."""
+    _BRAKES = _Brakes(path=os.getenv("XCP_BRAKES_DB", ""), **_brake_settings)
 if _POLICY is not None and not _BRAKES.saved:
     print("[gateway] WARNING: XCP_BRAKES_DB is not set; spending totals and "
           "approvals will be forgotten on restart.", flush=True)
@@ -408,7 +436,9 @@ _WATCH = _Watch()
 _ALERTS: Any = _deque(maxlen=500)
 _journal_path = os.getenv("XCP_JOURNAL", "")
 try:
-    _JOURNAL = (_Journal(_journal_path, gateway=GATEWAY_ID,
+    # Replicas are one gateway to approvers and judges, and keep a journal each.
+    _JOURNAL = (_Journal(_journal_path, gateway="/".join(
+                             x for x in (GATEWAY_ID, os.getenv("XCP_REPLICA_ID", "")) if x),
                          key=os.getenv("XCP_NODE_KEY", "")) if _journal_path else None)
 except Exception as _e:
     raise RuntimeError(f"XCP_JOURNAL is set but unusable: {_e}\nRefusing to start: "
@@ -647,7 +677,7 @@ async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
         _note(ctx, "call", scope=scope, target=target, args=args, call=started,
               undo=ctx.undo, approved=ctx.needs_approval or None)
     except Exception as e:                          # noqa: BLE001
-        _BRAKES.finish(started, call, status=503, sent=False)
+        _settle(started, call, status=503, sent=False)
         audit(ctx, "journal", f"STOPPED {scope}: {type(e).__name__}")
         return JSONResponse({"error": "XCP cannot record this call, so it was not "
                                       "made"}, status_code=503)
@@ -658,7 +688,7 @@ async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
     try:
         resp = await send()
     except BaseException:
-        _BRAKES.finish(started, call, status=500, known=False)
+        _settle(started, call, status=500, known=False)
         _ended(ctx, scope, target, started, status=500, outcome="unknown", t0=t0)
         raise
     outcome, code = getattr(resp, "outcome", ""), resp.status_code
@@ -666,15 +696,26 @@ async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
     known = outcome != "unknown" and code not in _MAYBE_DONE
     original = resp.body
     resp, rules = await _checked_result(ctx, scope, target, resp)
-    _BRAKES.finish(started, call, status=resp.status_code, body=resp.body,
-                   media_type=resp.media_type or "application/json",
-                   sent=sent, known=known,
-                   # Judged on what the tool said, not on what was done with it.
-                   failed=not sent or not known or code >= 500 or _is_error(original))
+    _settle(started, call, status=resp.status_code, body=resp.body,
+            media_type=resp.media_type or "application/json", sent=sent, known=known,
+            # Judged on what the tool said, not on what was done with it.
+            failed=not sent or not known or code >= 500 or _is_error(original))
     _ended(ctx, scope, target, started, status=code, result=original, flags=rules,
            outcome="done" if sent and known else "unknown" if sent else "not sent",
            t0=t0)
     return resp
+
+
+def _settle(call_id: str, call: "_Call", **how: Any) -> None:
+    """
+    Record how a call ended. Its answer still reaches the agent if shared state has
+    gone: the key stays taken and the budget stays charged, which are the safe ways
+    to be wrong.
+    """
+    try:
+        _BRAKES.finish(call_id, call, **how)
+    except _SharedDown as e:
+        print(f"[gateway] WARNING: the end of {call_id} was not recorded ({e})", flush=True)
 
 
 def _ended(ctx: "Ctx", scope: str, target: str, call_id: str, *, t0: float,
@@ -704,6 +745,10 @@ if _purposes_path:
         _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
         from trust.purpose import Register as _PurposeRegister
         from trust.standing import Reach as _Reach, Standing as _Standing
+        if _SHARED is not None:
+            from functools import partial as _partial
+            from trust.shared import SharedStanding as _SharedStanding
+            _Standing = _partial(_SharedStanding, store=_SHARED)
         _reach_path = os.getenv("XCP_REACH", "")
         # "a.b" + "c" and "a" + "b.c" would name the same target in two tiers.
         _dotted = [s for s in UPSTREAMS if "." in s]
@@ -717,7 +762,7 @@ if _purposes_path:
             reach=_Reach(json.loads(_pup.Path(_reach_path).read_text(
                 encoding="utf-8")) if _reach_path else None),
             path=os.getenv("XCP_STANDING_STATE", ""))
-        if not os.getenv("XCP_STANDING_STATE", ""):
+        if not os.getenv("XCP_STANDING_STATE", "") and _SHARED is None:
             print("[gateway] WARNING: XCP_STANDING_STATE is not set; kills and "
                   "judgments will be forgotten on restart.", flush=True)
     except Exception as _e:
@@ -740,6 +785,10 @@ except Exception as _e:
 if _STANDING is not None and _STANDING.judges and _OAUTH is None:
     print("[gateway] WARNING: judges are configured but OAuth is not, so no "
           "caller can prove itself and nobody will reach Heaven.", flush=True)
+if _STANDING is not None and not MANDATES_SIGNED:
+    print("[gateway] WARNING: XCP_PURPOSES is set and XCP_MANDATE_SIGNERS is not. "
+          "Hearth and Heaven need a signed mandate, so every call will be in Hell.",
+          flush=True)
 
 
 def _purpose_of(request: "Request") -> str:
@@ -773,7 +822,7 @@ def _standing_check(ctx: "Ctx", scope: str, request: "Request",
         return JSONResponse({"error": "XCP: an unverified session has no "
                                       "standing"}, status_code=403)
     o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope, targets,
-                        ctx.proven)
+                        ctx.proven, ctx.signed)
     ctx.standing, ctx.purpose = o.tier.value, o.purpose
     if o.refusal:
         record_decision(None, decision="block", reason=o.refusal, stream="standing",
@@ -835,6 +884,13 @@ if _PROFILE == "production":
         _missing.append("XCP_ADMIN_TOKEN must be set")
     if _JOURNAL is None:
         _missing.append("XCP_JOURNAL must be set, so every call leaves a record")
+    if (os.getenv("XCP_SHARED_STATE", "") and not os.getenv(
+            "XCP_SHARED_STATE", "").startswith(("rediss://", "unix://"))):
+        _missing.append("XCP_SHARED_STATE must use TLS (rediss://): it carries call "
+                        "arguments, answers and the kill switch")
+    if "ssl_cert_reqs" in os.getenv("XCP_SHARED_STATE", ""):
+        _missing.append("XCP_SHARED_STATE must not change ssl_cert_reqs; to trust your "
+                        "own CA add ?ssl_ca_certs=/path/ca.crt")
     if _POLICY is not None and not _BRAKES.saved:
         _missing.append("XCP_BRAKES_DB must be set with XCP_POLICY, or a restart "
                         "resets every spending total")
@@ -1045,6 +1101,13 @@ class BadRequest(ValueError):
     """The caller sent something that is not the document this endpoint takes."""
 
 
+@app.exception_handler(_SharedDown)
+async def _shared_state_down(request: Request, exc: Exception) -> JSONResponse:
+    """Without the shared counts no call can be held to them, so none is made."""
+    return JSONResponse({"error": f"XCP: {exc}; the call was not made"}, status_code=503,
+                        headers={"Retry-After": "2"})
+
+
 @app.exception_handler(BadRequest)
 async def _bad_request(request: Request, exc: BadRequest) -> JSONResponse:
     return JSONResponse({"error": str(exc)}, status_code=400)
@@ -1220,6 +1283,10 @@ class LocalRegistry:
         # Held apart from the bindings so the kill switch also works for sessions
         # an external verifier vouches for, which this node never bound.
         self._revoked: set[str] = set()
+        self._shared = None
+        if _SHARED is not None:
+            from trust.shared import Sessions
+            self._shared = Sessions(_SHARED)
 
     def bind(self, agent_id: int, footprint: str, mandate_root: str = "",
              rails: int = 0b0011, ttl: int = 7 * 86400,
@@ -1227,10 +1294,16 @@ class LocalRegistry:
         b = Binding(agent_id=agent_id, footprint=footprint,
                     mandate_root=mandate_root or "0x" + "00" * 32, rails=rails,
                     not_after=int(time.time()) + min(ttl, 7 * 86400), tier=tier)
-        self._b[footprint] = b
+        if self._shared is not None:
+            self._shared.put(footprint, vars(b), b.not_after - int(time.time()))
+        else:
+            self._b[footprint] = b
         return b
 
     def verify(self, footprint: str) -> Optional[Binding]:
+        if self._shared is not None:
+            d = self._shared.get(footprint)
+            return Binding(**d) if d else None
         return self._b.get(footprint)
 
     def revoke(self, footprint: str) -> bool:
@@ -1379,6 +1452,7 @@ class Ctx:
     binding: Binding | None = None
     purpose: str = ""
     standing: str = ""
+    signed: bool = False      # by someone this gateway trusts, for this agent and scope
     on_wire: bool = False     # the footprint is this connection's certificate
     grant: Any = None         # trust.oauth.Grant, when a bound token was shown
     # What policy decided the brakes must hold this call to.
@@ -1676,6 +1750,8 @@ async def _a2t(request: Request) -> Response:
     request.state.act = (scope, "", None)
     ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
                             ctx.binding, scope)
+    # Observe posture lets a call without a good mandate through, with a reason.
+    ctx.signed = MANDATES_SIGNED and ok and not why
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="a2t", decision="block")
         _m(M_DENY, scope=scope)
@@ -1779,6 +1855,8 @@ async def _a2a(request: Request) -> Response:
     request.state.act = (scope, "", None)
     ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
                             ctx.binding, scope)
+    # Observe posture lets a call without a good mandate through, with a reason.
+    ctx.signed = MANDATES_SIGNED and ok and not why
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="a2a", decision="block")
         _m(M_DENY, scope=scope)
@@ -2038,6 +2116,8 @@ async def _t2t(request: Request) -> Response:
     request.state.act = (scope, "", None)
     ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
                             ctx.binding, scope)
+    # Observe posture lets a call without a good mandate through, with a reason.
+    ctx.signed = MANDATES_SIGNED and ok and not why
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="t2t", decision="block")
         _m(M_DENY, scope=scope)
@@ -2273,6 +2353,8 @@ async def _relay(request: Request) -> Response:
     # mandate gate, argument firewall and limits.
     relayed = Ctx(agent_id=ticket.agent_id, chain_id=ticket.chain_id,
                   footprint=ticket.footprint, verified=True,
+                  # The origin, a verified peer, checked the mandate and signed this.
+                  signed=True,
                   binding=Binding(agent_id=ticket.agent_id,
                                   footprint=ticket.footprint,
                                   mandate_root="", rails=0,

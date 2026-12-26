@@ -21,7 +21,9 @@
  *     XCP_PORT=8099 node core/gateway-ts/gateway.mjs
  */
 import { createServer } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { trustFrom } from "./trust.mjs";
 
 const PORT = Number(process.env.XCP_PORT || 8080);
 const POSTURE = process.env.XCP_POSTURE || "enforce";
@@ -29,6 +31,10 @@ const GATEWAY_ID = process.env.XCP_GATEWAY_ID || "gw-node";
 const RATE_LIMIT = process.env.XCP_RATE_LIMIT !== "0";
 const ADMIN_TOKEN = process.env.XCP_ADMIN_TOKEN || "";
 const UPSTREAMS = JSON.parse(process.env.XCP_UPSTREAMS || "{}");
+
+// Signed mandates, the caller's certificate, and tiers. A mistake here stops the
+// start: a control that is configured and not working is worse than none.
+const TRUST = trustFrom();
 
 const PROTOCOL_VERSIONS = ["0.1", "0.2"];
 const PROTOCOL_CURRENT = "0.2";
@@ -136,7 +142,7 @@ function takeSlot(key, tier) {
 
 // ── identity and mandate ───────────────────────────────────────────────────
 
-function parseIdentity(header) {
+function parseIdentity(header, socket) {
   // XCP-Agent-Identity: <agentId>;<chainId>;<footprint>
   if (!header) return { ok: false, reason: "no identity header" };
   const parts = String(header).split(";");
@@ -154,6 +160,8 @@ function parseIdentity(header) {
   if (!/^0x[0-9a-f]{64}$/.test(footprint)) {
     return { ok: false, reason: "malformed certificate footprint" };
   }
+  const off = TRUST.offWire(socket, footprint);
+  if (off) return { ok: false, reason: off };
   const binding = verify(footprint);
   if (!binding) return { ok: false, reason: "footprint is not bound to any session" };
   if (Number(agentId) !== binding.agentId) {
@@ -171,7 +179,7 @@ function scopeCovered(scopes, wanted) {
   });
 }
 
-function checkMandate(header, wantedScope) {
+function checkMandate(header, wantedScope, footprint) {
   if (!header) return { ok: false, reason: "no mandate presented" };
   let m;
   try { m = JSON.parse(header); }
@@ -187,6 +195,11 @@ function checkMandate(header, wantedScope) {
     .filter((s) => typeof s === "string");
   if (!scopeCovered(scopes, wantedScope)) {
     return { ok: false, reason: `mandate does not cover ${wantedScope}` };
+  }
+  // Above: what the mandate says. Here: who said it, and to whom.
+  if (TRUST.signed) {
+    const why = TRUST.mandate(m, footprint, wantedScope);
+    if (why) return { ok: false, reason: why };
   }
   return { ok: true, mandate: m };
 }
@@ -254,7 +267,8 @@ function asObject(raw) {
 }
 
 function clientKey(req, binding) {
-  if (binding) return `${binding.tier}|${binding.agentId}`;
+  // With TLS the certificate was checked. The agent id is whatever the caller chose.
+  if (binding) return `${binding.tier}|${TRUST.tls ? binding.footprint : binding.agentId}`;
   return `|${req.socket.remoteAddress || "anon"}`;
 }
 
@@ -267,7 +281,8 @@ function audit(msg) {
 
 // Nothing a caller sends may end the process: an exception that escapes an async
 // handler does exactly that in Node.
-const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) => {
+const options = { connectionsCheckingInterval: 5_000 };
+const listener = (req, res) => {
   handle(req, res).catch((e) => {
     if (!(e instanceof TooLarge)) audit(`ERROR ${e.name}: ${e.message}`);
     if (res.headersSent) return res.destroy();
@@ -276,7 +291,9 @@ const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) =
     }
     return send(res, 500, { error: "internal error" });
   });
-});
+};
+const server = TRUST.tls ? createTlsServer({ ...options, ...TRUST.tls }, listener)
+                         : createServer(options, listener);
 
 async function handle(req, res) {
   const path = req.url.split("?")[0];
@@ -315,6 +332,11 @@ async function handle(req, res) {
     if (!body.footprint || !body.agentId) {
       return send(res, 400, { error: "agentId and footprint are required" }, vHeaders);
     }
+    const off = TRUST.offWire(req.socket, body.footprint);
+    if (off) return send(res, 403, { error: off }, vHeaders);
+    // A certificate your CA signed makes the agent registered (A1). It says nothing
+    // of a company or a person, whatever the caller claims.
+    if (TRUST.tls) body.tier = /^A[12]xH/.test(body.tier) ? "A1xH0" : "A0xH0";
     const b = bind({
       agentId: Number(body.agentId), chainId: Number(body.chainId || 8453),
       footprint: String(body.footprint), tier: body.tier,
@@ -354,7 +376,7 @@ async function handle(req, res) {
     // Identity first, so the caller's tier decides their allowance. But the
     // limiter runs whether or not they are verified: rejecting with 401 still
     // costs a lookup, so an unauthenticated flood must be metered too.
-    const ident = parseIdentity(req.headers["xcp-agent-identity"]);
+    const ident = parseIdentity(req.headers["xcp-agent-identity"], req.socket);
     const tier = ident.ok ? ident.binding.tier : "";
     const key = clientKey(req, ident.ok ? ident.binding : null);
     const pre = meter(key, tier, "tools/call", 0);
@@ -394,11 +416,28 @@ async function governed(req, res, { stream, ident, tier, vHeaders }) {
                 : stream === "a2a" ? `a2a:delegate/${body.peerDid || ""}`
                 : `t2t:chain/${body.src || ""}->${body.dst || ""}`;
 
-    const mand = checkMandate(req.headers["xcp-mandate"], scope);
+    const footprint = ident.footprint || "";
+    const purpose = String(req.headers["xcp-purpose"] || "").trim();
+    const mand = checkMandate(req.headers["xcp-mandate"], scope, footprint);
     if (!mand.ok && POSTURE === "enforce") {
+      TRUST.standing?.conflict(footprint, purpose, scope, mand.reason);
       audit(`${stream} BLOCKED ${scope} (${mand.reason})`);
       return send(res, 403, { error: "XCP: action not covered by the mandate",
                               reason: mand.reason, scope }, vHeaders);
+    }
+
+    if (TRUST.standing) {
+      const place = TRUST.standing.admit({
+        footprint, purpose, scope, onWire: ident.ok, signed: TRUST.signed && mand.ok,
+        targets: stream === "a2t" ? [`tool:${body.server}.${tool}`]
+               : stream === "a2a" ? [`agent:${body.peerDid || ""}`]
+               : [`tool:${body.src || ""}`, `tool:${body.dst || ""}`],
+      });
+      if (place.refusal) {
+        audit(`${stream} ${place.tier} STOPPED ${scope} (${place.refusal})`);
+        return send(res, 403, { error: "XCP standing stopped this action",
+                                tier: place.tier, reason: place.refusal }, vHeaders);
+      }
     }
 
     const upstream = Object.hasOwn(UPSTREAMS, body.server) && UPSTREAMS[body.server];
@@ -432,5 +471,6 @@ server.headersTimeout = 10_000;
 
 server.listen(PORT, "127.0.0.1", () => {
   audit(`node gateway listening on 127.0.0.1:${PORT} posture=${POSTURE}`);
+  for (const w of TRUST.warnings) audit(`WARNING: ${w}`);
   if (!ADMIN_TOKEN) audit("/admin/* is DISABLED: set XCP_ADMIN_TOKEN to enable it.");
 });
