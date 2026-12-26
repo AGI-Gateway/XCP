@@ -1,0 +1,26 @@
+name: trial-install
+# The production chart on a real, throwaway Kubernetes cluster.
+on:
+  push:
+    branches: [main, 'trial/**']
+    paths: &paths ['deploy/helm/**', 'Dockerfile', 'entrypoint.sh', 'requirements.txt',
+                   'core/gateway/**', 'telemetry/**', 'trust/**', 'scripts/trial*',
+                   '.github/workflows/trial-install.yml']
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    name: Install, use and restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: scripts/trial-install.sh
