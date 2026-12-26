@@ -240,9 +240,9 @@ def _policy_check(ctx: "Ctx", action: str, args: dict):
 # stands behind it and which laws it cites. The register is held by the operator
 # and signed by a person, so an agent can name a purpose and cannot write one.
 #
-# trust.standing turns that into three tiers of traffic: Hell (unproven), Hearth
-# (serves a signed purpose) and Heaven (granted by every judge). They set how
-# fast a workflow moves, never what it may do.
+# trust.standing turns that into three tiers: Hell (penitent), Hearth (serves a
+# signed purpose) and Heaven (granted by every judge). A workflow may serve its
+# own tier or any below it. Reach narrows what a mandate allows; it adds nothing.
 _STANDING = None
 _purposes_path = os.getenv("XCP_PURPOSES", "")
 if _purposes_path:
@@ -250,13 +250,19 @@ if _purposes_path:
         import sys as _pus, pathlib as _pup
         _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
         from trust.purpose import Register as _PurposeRegister
-        from trust.standing import Rates as _Rates, Standing as _Standing
+        from trust.standing import Reach as _Reach, Standing as _Standing
+        _reach_path = os.getenv("XCP_REACH", "")
+        # "a.b" + "c" and "a" + "b.c" would name the same target in two tiers.
+        _dotted = [s for s in UPSTREAMS if "." in s]
+        if _dotted:
+            raise ValueError(f"server names may not contain '.': {_dotted}")
         _STANDING = _Standing(
             _PurposeRegister.load(
                 json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
                 os.getenv("XCP_PURPOSE_SIGNERS", "").split(",")),
             judges=os.getenv("XCP_JUDGES", "").split(","), audience=GATEWAY_ID,
-            rates=_Rates.parse(os.getenv("XCP_STANDING_RATES", "")),
+            reach=_Reach(json.loads(_pup.Path(_reach_path).read_text(
+                encoding="utf-8")) if _reach_path else None),
             path=os.getenv("XCP_STANDING_STATE", ""))
         if not os.getenv("XCP_STANDING_STATE", ""):
             print("[gateway] WARNING: XCP_STANDING_STATE is not set; kills and "
@@ -284,19 +290,20 @@ def _conflict(ctx: "Ctx", request: "Request", scope: str, why: str) -> None:
         audit(ctx, "standing", f"CONFLICT {scope}: {why} -> {effect}")
 
 
-def _standing_check(ctx: "Ctx", scope: str, request: "Request"):
+def _standing_check(ctx: "Ctx", scope: str, request: "Request",
+                    targets: list[str]):
     """
     Place an authorized call in its tier. Returns a response to stop it, or None.
 
-    Runs after every authorization check, so standing can slow or stop a call
-    and can never be the reason one was permitted.
+    Runs after every authorization check, so standing can stop a call and can
+    never be the reason one was permitted. `targets` is what the call acts on.
     """
     if _STANDING is None:
         return None
     if not ctx.verified:
         return JSONResponse({"error": "XCP: an unverified session has no "
                                       "standing"}, status_code=403)
-    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope)
+    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope, targets)
     ctx.standing, ctx.purpose = o.tier.value, o.purpose
     if o.refusal:
         record_decision(None, decision="block", reason=o.refusal, stream="standing",
@@ -304,9 +311,6 @@ def _standing_check(ctx: "Ctx", scope: str, request: "Request"):
         audit(ctx, "standing", f"{o.tier.value} STOPPED {scope}: {o.refusal}")
         body = {"error": "XCP standing stopped this action",
                 "tier": o.tier.value, "reason": o.refusal}
-        if o.retry_after:
-            return JSONResponse(body, status_code=429,
-                                headers={"Retry-After": str(o.retry_after)})
         return JSONResponse(body, status_code=403)
     audit(ctx, "standing", f"{o.tier.value} {scope} "
                            f"{o.purpose or 'no purpose: ' + o.note}")
@@ -1025,7 +1029,8 @@ async def a2t_call(request: Request) -> Response:
             audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
             _conflict(ctx, request, scope, "argument firewall blocked this call")
             return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
-    denied = _standing_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request,
+                             [f"tool:{server}.{tool}"])
     if denied is not None:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
@@ -1094,7 +1099,8 @@ async def a2a_delegate(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _standing_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request,
+                             [f"agent:{peer}"])
     if denied is not None:
         _m(M_REQ, stream="a2a", decision="block")
         return denied
@@ -1313,7 +1319,8 @@ async def t2t_pipe(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _standing_check(ctx, scope, request)
+    denied = _standing_check(ctx, scope, request,
+                             [f"tool:{src}", f"tool:{dst}"])
     if denied is not None:
         _m(M_REQ, stream="t2t", decision="block")
         return denied
@@ -1531,7 +1538,8 @@ async def tool_relay(request: Request) -> Response:
         return limited
     # The register is this node's own: a peer can say which purpose a call serves
     # and cannot vouch for one this node was never given.
-    denied = _standing_check(relayed, f"mcp:tools/{tool}", request)
+    denied = _standing_check(relayed, f"mcp:tools/{tool}", request,
+                             [f"tool:{server}.{tool}"])
     if denied is not None:
         return denied
     return await _route_mcp(server, tool, task.get("arguments") or {}, relayed,

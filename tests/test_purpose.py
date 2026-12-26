@@ -50,6 +50,7 @@ class Clock:
 def standing(rec=None, **kw):
     kw.setdefault("judges", PANEL)
     kw.setdefault("audience", "gw")
+    kw.setdefault("reach", S.Reach(REACH))
     return S.Standing(P.Register.load([P.sign(rec or record(), KEY)], [HUMAN]), **kw)
 
 
@@ -65,6 +66,10 @@ def case(verdict, votes, clock=time.time, pid="invoice-triage", audience="gw",
 GOOD, STRAY, UNLAWFUL = ("mcp:tools/invoice.read", "mcp:tools/payroll.read",
                          "mcp:tools/marketing.send")
 PID = "invoice-triage"
+LOW, MID, HIGH = "tool:s.low", "tool:s.unlisted", "tool:s.high"
+REACH = {"tool:s.*": "hell", MID: "hearth", HIGH: "heaven", "tool:s.vault": "heaven",
+         "agent:bob": "hearth", "agent:eve": "hell",
+         "tool:a": "hearth", "tool:b": "hearth", "tool:z": "hell"}
 
 
 @pytest.fixture
@@ -187,6 +192,18 @@ def test_a_relayed_call_takes_its_standing_from_this_node(gw, monkeypatch):
     assert told(gw)["standing"] == "hell"
 
 
+def test_the_gateway_applies_reach_to_every_path(gw):
+    assert gw(tool="vault", pid=None).status_code == 403
+    refused(gw(tool="invoice.read", pid=None,
+               body={"server": "s", "tool": "unlisted"}), "above the reach of hell")
+    refused(gw(path="/v1/a2a/delegate", body={"peerDid": "bob"}, pid=None),
+            "agent:bob stands in hearth")
+    assert gw(path="/v1/a2a/delegate", body={"peerDid": "eve"}, pid=None).status_code == 200
+    refused(gw(path="/v1/t2t/pipe", body={"src": "a", "dst": "z"}, pid=None),
+            "tool:a stands in hearth")
+    assert gw(pid=None).status_code == 200, "none of that was a conflict"
+
+
 def test_a_suspension_stops_the_work_even_if_the_agent_drops_the_purpose(gw):
     url, body = "/admin/purpose/suspend", {"purpose": PID, "reason": "3% misfiled"}
     assert gw.client.post(url, json=body).status_code == 401
@@ -223,21 +240,48 @@ def test_without_a_register_nothing_changes(gw, monkeypatch):
 
 # ── the tiers themselves ──
 
-def test_each_tier_has_its_own_speed():
+def test_each_tier_serves_its_own_and_below_and_never_above():
     c = Clock()
-    s = standing(record(reviewAfterCalls=1000), clock=c, rates=S.Rates(2, 3, 5))
-    hell = [s.admit(FP, "", STRAY) for _ in range(3)]
-    assert [bool(o.refusal) for o in hell] == [False, False, True]
-    assert hell[2].retry_after > 0
-    # All of Hell shares a pool, so many agents cannot add up to a crowd.
-    assert not s.admit(FP2, "", STRAY).refusal
-    assert s.admit("0x" + "ef" * 32, "", STRAY).refusal
-    hearth = [s.admit(FP, PID, GOOD).refusal for _ in range(6)]
-    assert [bool(x) for x in hearth] == [False] * 5 + [True]
+    s = standing(clock=c)
+    can = lambda pid, scope: [not s.admit(FP, pid, scope, [t]).refusal
+                              for t in (LOW, MID, HIGH)]
+    assert can("", STRAY) == [True, False, False]
+    assert can(PID, GOOD) == [True, True, False]
     s.judge(case("heaven", 3, c))
-    assert not any(s.admit(FP, PID, GOOD).refusal for _ in range(500))
-    c.t += 61
-    assert not s.admit(FP, "", STRAY).refusal, "being slow is not being killed"
+    assert can(PID, GOOD) == [True, True, True]
+
+
+def test_reaching_too_high_is_refused_without_being_a_conflict():
+    s = standing()
+    assert "above the reach of hell" in s.admit(FP, "", STRAY, [HIGH]).refusal
+    assert not s.admit(FP, "", STRAY, [LOW]).refusal
+
+
+def test_no_tier_has_a_speed_limit_of_its_own():
+    s = standing(record(reviewAfterCalls=1000))
+    assert not any(s.admit(FP, p, x, [LOW]).refusal
+                   for p, x in ((PID, GOOD), ("", STRAY)) for _ in range(500))
+
+
+def test_a_tool_chain_may_flow_down_but_not_up():
+    c = Clock()
+    s = standing(clock=c)
+    s.judge(case("heaven", 3, c))
+    assert not s.admit(FP, PID, GOOD, [HIGH, LOW]).refusal
+    assert not s.admit(FP, PID, GOOD, [MID, MID]).refusal
+    assert "may not serve" in s.admit(FP, PID, GOOD, [LOW, HIGH]).refusal
+
+
+def test_targets_nobody_placed_are_hearth_and_the_closest_entry_wins():
+    assert S.Reach().tier_of("tool:x.y") is S.Tier.HEARTH
+    r = S.Reach({"tool:*": "hell", "tool:s.*": "hearth", "tool:s.v": "heaven",
+                 "tool:s.v*": "hell"})
+    assert [r.tier_of(t).value for t in
+            ("tool:q.q", "tool:s.a", "tool:s.v", "tool:s.vx", "agent:a")] == [
+            "hell", "hearth", "heaven", "hell", "hearth"]
+    for bad in ({"s.v": "hell"}, {"tool:*.v": "hell"}, {"tool:s": "limbo"}, ["x"]):
+        with pytest.raises(S.StandingError):
+            S.Reach(bad)
 
 
 def test_a_law_binds_every_tier_and_cannot_be_dodged():
@@ -246,21 +290,21 @@ def test_a_law_binds_every_tier_and_cannot_be_dodged():
         s = standing(clock=c)
         if grant:
             s.judge(case("heaven", 3, c))
-        assert "GDPR" in s.admit(FP, PID, UNLAWFUL).refusal
+        assert "GDPR" in s.admit(FP, PID, UNLAWFUL, [LOW]).refusal
         assert s.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
-    assert "GDPR" in s.admit(FP, "", UNLAWFUL).refusal
-    assert "killed" in s.admit(FP, "", STRAY).refusal
+    assert "GDPR" in s.admit(FP, "", UNLAWFUL, [LOW]).refusal
+    assert "killed" in s.admit(FP, "", STRAY, [LOW]).refusal
 
 
 def test_overdue_and_expired_purposes_fall_to_hell():
     c = Clock()
     s = standing(clock=c)
-    tiers = [s.admit(FP, PID, GOOD).tier.value for _ in range(4)]
+    tiers = [s.admit(FP, PID, GOOD, [LOW]).tier.value for _ in range(4)]
     assert tiers == ["hearth"] * 3 + ["hell"]
     s = standing(clock=c)
     s.judge(case("heaven", 3, c))
     c.t += 7200
-    assert s.admit(FP, PID, GOOD).tier is S.Tier.HELL
+    assert s.admit(FP, PID, GOOD, [LOW]).tier is S.Tier.HELL
 
 
 def test_hearth_is_downgraded_only_by_consensus_and_restored_the_same_way():
@@ -310,11 +354,11 @@ def test_heaven_is_bound_to_the_exact_record_and_state_survives_restart(tmp_path
     s.conflict(FP2, "", STRAY, "mandate")
     again = standing(rec, path=f, clock=c)
     assert again.tier_of(FP, PID, GOOD)[0] is S.Tier.HEAVEN
-    assert "killed" in again.admit(FP2, "", STRAY).refusal
+    assert "killed" in again.admit(FP2, "", STRAY, [LOW]).refusal
     edited = standing({**rec, "statement": "Something else."}, path=f, clock=c)
     assert edited.tier_of(FP, PID, GOOD)[0] is S.Tier.HEARTH
     s.suspend(PID, "stop")
-    assert "stop" in standing(rec, path=f).admit(FP, PID, GOOD).refusal
+    assert "stop" in standing(rec, path=f).admit(FP, PID, GOOD, [LOW]).refusal
     open(f, "w").write("{")
     with pytest.raises(S.StandingError, match="unreadable"):
         standing(rec, path=f)
@@ -328,7 +372,7 @@ def test_a_kill_is_lifted_only_by_consensus():
     with pytest.raises(S.StandingError, match="needs 2"):
         s.judge(case("release", 1, c, pid=""))
     s.judge(case("release", 2, c, pid=""))
-    assert not s.admit(FP, "", STRAY).refusal
+    assert not s.admit(FP, "", STRAY, [LOW]).refusal
 
 
 def test_a_panel_must_be_independent_and_a_real_consensus():
@@ -338,9 +382,6 @@ def test_a_panel_must_be_independent_and_a_real_consensus():
         standing(judges=[*PANEL, HUMAN])
     with pytest.raises(S.StandingError, match="no judges"):
         standing(judges=[]).judge(case("heaven", 3))
-    for bad in ("0,1,2", "9,5,20", "9,10,5", "x", "1,2"):
-        with pytest.raises(S.StandingError):
-            S.Rates.parse(bad)
 
 
 def test_judges_vote_from_the_command_line(tmp_path, monkeypatch):
@@ -405,6 +446,10 @@ def test_the_gateway_refuses_to_start_on_a_bad_register(tmp_path):
     assert bad.returncode and "Refusing to start" in bad.stderr
     f.write_text(json.dumps([P.sign(record(), KEY)]))
     assert run().returncode == 0
+    env["XCP_UPSTREAMS"] = '{"a.b": "http://x"}'
+    assert "may not contain" in run().stderr
+    env["XCP_UPSTREAMS"], env["XCP_REACH"] = "{}", str(tmp_path / "missing.json")
+    assert "Refusing to start" in run().stderr
 
 
 def test_the_command_line_round_trip(tmp_path, capsys, monkeypatch):

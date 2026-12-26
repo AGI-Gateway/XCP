@@ -265,8 +265,8 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_PURPOSES", R.GATEWAY, "",
             "Path to a register of signed purpose records. Setting it turns on "
             "the three tiers of standing: a call that serves a purpose signed for "
-            "that agent travels in Hearth, anything else in Hell, which is slow "
-            "and killed on its first conflict. The gateway REFUSES TO START if "
+            "that agent stands in Hearth, anything else in Hell, which reaches "
+            "only Hell and is killed on its first conflict. The gateway REFUSES TO START if "
             "the register cannot be loaded."),
     Setting("XCP_JUDGES", R.GATEWAY, "",
             "Comma-separated addresses of at least three judges, none of whom "
@@ -278,9 +278,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_STANDING_STATE", R.GATEWAY, "",
             "File that keeps kills, judgments and suspensions across restarts. "
             "Unset, a restart forgets them."),
-    Setting("XCP_STANDING_RATES", R.GATEWAY, "",
-            "Calls per minute as hell,hell pool,hearth. Default 10,60,120. The "
-            "kill switch in Hell has no setting."),
+    Setting("XCP_REACH", R.GATEWAY, "",
+            "Path to a JSON file placing tools and agents in hell, hearth or "
+            "heaven. A workflow may serve its own tier or any below it. Targets "
+            "not listed stand in hearth, so unset, Hell can reach nothing."),
     Setting("XCP_PURPOSE_SIGNERS", R.GATEWAY, "",
             "Comma-separated addresses of the people whose signature makes a "
             "purpose valid. Required with XCP_PURPOSES."),

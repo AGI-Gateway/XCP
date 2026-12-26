@@ -106,18 +106,20 @@ economic power only when the rules are backed by five things outside the agent.
 
 ### Three tiers of trust
 
-Commandments don't only refuse. They decide how freely work may move. With
-`XCP_PURPOSES` set, every workflow travels in one of three tiers:
+Commandments don't only refuse. They decide how far work may reach. With
+`XCP_PURPOSES` set, every workflow stands in one of three tiers, and so does every
+tool and agent it might act on. **A workflow can serve its own tier or any below
+it, never one above.**
 
-| Tier | Who is in it | Speed | How standing changes |
+| Tier | Who is in it | Can reach | How standing changes |
 |---|---|---|---|
-| **Hell** (unproven) | Work that serves no signed purpose. Suspicious by default. | 10 calls a minute per agent, from a pool of 60 shared by all of Hell | The first conflict kills all of that agent's Hell traffic. No setting turns this off. Two thirds of the judges can release it. |
-| **Hearth** (purgatory) | Work that serves a purpose a trusted person signed | 120 calls a minute per workflow | Conflicts are recorded. Two thirds of the judges can downgrade it to Hell or restore it. |
-| **Heaven** (plenary) | Work every judge voted to free | No tier limit | Bound to the agent's fingerprint and the exact purpose. One conflict returns it to Hearth, and only a new unanimous vote restores it. |
+| **Heaven** (plenary) | Work every judge voted to free | Heaven, Hearth and Hell | Bound to the agent's fingerprint and the exact purpose. One conflict returns it to Hearth, and only a new unanimous vote restores it. |
+| **Hearth** (purgatory) | Work that serves a purpose a trusted person signed | Hearth and Hell | Conflicts are recorded. Two thirds of the judges can downgrade it to Hell or restore it. |
+| **Hell** (penitent) | Work that serves no signed purpose. Suspicious by default. | Hell only | The first conflict kills all of that agent's Hell traffic. No setting turns this off. Two thirds of the judges can release it. |
 
 A conflict is a call refused by the mandate, the policy, the argument firewall or
-a law the purpose cites. **Standing is speed, not permission:** Heaven passes the
-same checks as Hell, and a person can stop it at any time.
+a law the purpose cites. **Reach only narrows:** Heaven passes the same checks as
+Hell, and a person can stop it at any time.
 [How it works, and what it doesn't prove](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md).
 
 ### How each commandment maps to XCP
@@ -130,7 +132,7 @@ Every row also leaves something only a person can judge.
 | | Commandment | XCP foundation | Status |
 |---|---|---|---|
 | 1 | Hidden master | Session identity, sponsor-signed mandates and a named root principal in delegation chains. Conflicts of interest are not detected. | Partial |
-| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md). Work that serves none runs in Hell. Each metric must state what it stands for, and a person can suspend the work. XCP cannot tell whether the agent sincerely pursues its purpose. | Partial |
+| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md). Work that serves none stands in Hell and can reach only Hell. Each metric must state what it stands for, and a person can suspend the work. XCP cannot tell whether the agent sincerely pursues its purpose. | Partial |
 | 3 | Human's name | Every tool call is checked against the mandate's scope and expiry. Telling people they face an AI is the application's duty (COV-03). | Partial |
 | 4 | The pause | Revocation, plus policy that refuses acts marked `[irreversible]`. There is no way yet to record a human's approval, so those acts stay refused. | Partial |
 | 5 | Those before you | The same record cites the organisation, jurisdiction and laws behind the agent. Scopes a cited law forbids are refused in every tier, and the tool is told who is behind the call. Whether people end up more capable is for people to judge. | Partial |

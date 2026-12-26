@@ -4,8 +4,8 @@ trust.purpose — why an agent is acting, for whom, and under which laws.
 A mandate says what an agent MAY do. It does not say what the work is FOR, and
 an agent that keeps to its scopes while optimising the wrong thing breaks
 nothing a scope check can see. This module makes the purpose a signed record
-that a person issues. A call that serves one earns a faster tier; a call that
-serves none is treated as unproven. trust.standing decides what that means.
+that a person issues. A call that serves one earns a wider reach; a call that
+serves none is treated as penitent. trust.standing decides what that means.
 
 A record states three things:
 

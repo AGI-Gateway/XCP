@@ -2,8 +2,8 @@
 
 A mandate says what an agent may do. A **purpose record** says what the work is
 for, who stands behind it, and which laws it cites. A person signs it and the
-operator holds it. Work that serves a signed purpose moves faster than work that
-doesn't.
+operator holds it. Work that serves a signed purpose reaches further than work
+that doesn't.
 
 This supports the
 [charter](https://github.com/AGI-Gateway/XCP#the-xcp-charter), commandments 2 and
@@ -11,21 +11,25 @@ This supports the
 
 ## The tiers
 
-| | Hell (unproven) | Hearth (purgatory) | Heaven (plenary) |
+| | Hell (penitent) | Hearth (purgatory) | Heaven (plenary) |
 |---|---|---|---|
 | **Gets in** | By default | A valid signed purpose that covers the call | Every judge votes for it |
-| **Speed** | 10 a minute per agent, 60 for all of Hell | 120 a minute per workflow | No tier limit |
+| **Can reach** | Hell | Hearth, Hell | Heaven, Hearth, Hell |
 | **On a conflict** | All of that agent's Hell traffic is killed | Recorded for the judges | Returns to Hearth |
 | **Moves by** | Two thirds of judges to release a kill | Two thirds of judges to downgrade or restore | A new unanimous vote |
 
 A **workflow** is one agent working on one purpose. A **conflict** is a call
 refused by the mandate, the policy, the argument firewall or a cited law.
 
-- **Standing is speed, not permission.** Every tier passes the same checks first.
-- **Some calls are still refused everywhere:** those a cited law forbids, and
-  those under a purpose a person suspended. Leaving out `XCP-Purpose` doesn't
-  avoid either.
-- **The ordinary rate limiter still applies**, Heaven included.
+- **Each tier can serve equal tiers or below.** In a tool chain that also holds
+  between the tools: a Hell tool's output can't be piped into a Hearth one, even
+  by a Heaven agent.
+- **Reaching too high is refused, but isn't a conflict.** It doesn't kill.
+- **Reach only narrows.** Every tier passes the same checks first.
+- **Some calls are refused everywhere:** those a cited law forbids, and those
+  under a purpose a person suspended. Leaving out `XCP-Purpose` doesn't avoid
+  either.
+- **Tiers set no speed.** The ordinary rate limiter treats all three alike.
 - **A kill stays in Hell.** It never reaches the agent's Hearth or Heaven work,
   so one bad call sent in another agent's name can't stop trusted work.
 - **Purposes that expire or are overdue for review fall to Hell.** Heaven skips
@@ -44,17 +48,34 @@ XCP_JUDGES=0xA,0xB,0xC XCP_STANDING_STATE=/var/lib/xcp/standing.json …   # gat
 
 Keep the signing key with the person who sets the purpose. An agent that holds
 it can write its own purposes. Judges must be at least three, and none may sign
-purposes. `XCP_STANDING_RATES` changes the speeds; nothing changes the kill switch.
+purposes. No setting changes the kill switch.
 
 Agents then name the purpose on each call: `XCP-Purpose: invoice-triage`.
+
+## Place tools and agents
+
+Point `XCP_REACH` at a file that says where each target stands:
+
+```json
+{
+  "tool:search.*": "hell",
+  "tool:ledger.read": "hearth",
+  "tool:ledger.pay": "heaven",
+  "agent:did:web:partner.example": "hearth"
+}
+```
+
+Tools are written `tool:server.tool`, so server names can't contain a dot. The most
+specific entry wins. **Anything not listed stands in Hearth**, so without this file
+Hell can reach nothing and Heaven reaches no further than Hearth would.
 
 ## What the record holds
 
 | Field | Meaning | At the gateway |
 |---|---|---|
 | `statement`, `beneficiaries` | What the work is for and who it helps | Must be present |
-| `agents` | Certificate footprints allowed to act for it | Others travel in Hell |
-| `scopes` | What the purpose needs; `*` alone is not accepted | Anything else travels in Hell, even with a wider mandate |
+| `agents` | Certificate footprints allowed to act for it | Others stand in Hell |
+| `scopes` | What the purpose needs; `*` alone is not accepted | Anything else stands in Hell, even with a wider mandate |
 | `metrics` | Each number optimised, what it stands for, and when to stop trusting it | Must be complete; the stop condition is for people to watch |
 | `background.organisation`, `jurisdiction`, `accountable` | Who is behind the agent | Sent upstream |
 | `background.laws` | Each law cited, why it applies, and scopes it `forbids` | Forbidden scopes are refused, even if also listed in `scopes` |
@@ -102,6 +123,8 @@ and can't be reused after the workflow's standing changes.
 - Each gateway keeps its own standing. Replicas don't share kills, votes or
   counts, and without `XCP_STANDING_STATE` a restart forgets them. Call counts
   always restart from zero.
+- **That what comes back is safe.** A Heaven workflow may call a Hell tool, and
+  should treat its answer as untrusted.
 - A kill stops the next call, not one already sent to a tool.
 - A relayed call is checked against the serving gateway's own register, so both
-  gateways need the record. Without it, the call travels in Hell there.
+  gateways need the record. Without it, the call stands in Hell there.

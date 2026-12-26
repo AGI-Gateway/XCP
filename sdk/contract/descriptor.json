@@ -487,7 +487,7 @@
       },
       {
         "default": "",
-        "description": "Path to a register of signed purpose records. Setting it turns on the three tiers of standing: a call that serves a purpose signed for that agent travels in Hearth, anything else in Hell, which is slow and killed on its first conflict. The gateway REFUSES TO START if the register cannot be loaded.",
+        "description": "Path to a register of signed purpose records. Setting it turns on the three tiers of standing: a call that serves a purpose signed for that agent stands in Hearth, anything else in Hell, which reaches only Hell and is killed on its first conflict. The gateway REFUSES TO START if the register cannot be loaded.",
         "name": "XCP_PURPOSES",
         "required": false,
         "role": "gateway",
@@ -520,6 +520,15 @@
         "role": "gateway",
         "secret": false,
         "unsafe": true
+      },
+      {
+        "default": "",
+        "description": "Path to a JSON file placing tools and agents in hell, hearth or heaven. A workflow may serve its own tier or any below it. Targets not listed stand in hearth, so unset, Hell can reach nothing.",
+        "name": "XCP_REACH",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
       },
       {
         "default": "",
@@ -599,15 +608,6 @@
         "name": "XCP_SERVER_NAME",
         "required": false,
         "role": "server",
-        "secret": false,
-        "unsafe": false
-      },
-      {
-        "default": "",
-        "description": "Calls per minute as hell,hell pool,hearth. Default 10,60,120. The kill switch in Hell has no setting.",
-        "name": "XCP_STANDING_RATES",
-        "required": false,
-        "role": "gateway",
         "secret": false,
         "unsafe": false
       },

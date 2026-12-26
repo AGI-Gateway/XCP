@@ -1,19 +1,28 @@
 """
 trust.standing — three tiers of workflow, and how work moves between them.
 
-    HELL     unproven. Suspicious by default, slow, killed on its first conflict.
-    HEARTH   purgatory. Aligned with the charter through a signed purpose, faster,
-             and downgraded only by a consensus of judges.
-    HEAVEN   plenary. Granted by every judge, no standing limit on speed, and lost
-             the moment the agent's fingerprint is involved in a conflict.
+    HELL     penitent. Suspicious by default, killed on its first conflict.
+    HEARTH   purgatory. Aligned with the charter through a signed purpose, and
+             downgraded only by a consensus of judges.
+    HEAVEN   plenary. Granted by every judge, and lost the moment the agent's
+             fingerprint is involved in a conflict.
 
 A workflow is one agent (its certificate footprint) working on one purpose. A
 call that serves no signed purpose of that agent is that agent's Hell traffic.
 
-STANDING IS SPEED, NOT PERMISSION
----------------------------------
-Every tier passes the same mandate, policy and argument checks first. Heaven
-cannot reach anything Hell could not; it gets there without queueing. A person's
+STANDING IS REACH
+-----------------
+Tools and agents are placed in the same three tiers by the operator. A workflow
+may serve its own tier or any below it, never one above:
+
+    Hell -> Hell        Hearth -> Hearth, Hell        Heaven -> all three
+
+In a tool chain the source must also stand at or above the destination, so a
+trusted agent cannot carry a Hell tool's output up into a Heaven one. A target
+nobody placed is Hearth: out of reach for the penitent, and not presumed sacred.
+
+Reach only narrows. Every tier passes the same mandate, policy and argument
+checks first, and Heaven grants nothing the mandate did not. A person's
 suspension and a cited law stop a call in every tier, Heaven included, because
 the charter's fourth commandment has no exception for the trusted.
 
@@ -23,6 +32,8 @@ A call the mandate, the policy, the argument firewall or a cited law refused.
 In Hell it kills all of that agent's Hell traffic at once. There is no setting
 that turns this off. In Hearth it is recorded for the judges. In Heaven it
 returns the workflow to Hearth, and a fresh unanimous vote is needed to go back.
+Trying a target above one's tier is refused and is not a conflict: an agent has
+to be able to learn where its reach ends.
 
 A kill stops at Hell on purpose. The request that caused it only NAMES a
 footprint, so a kill that reached an agent's Hearth or Heaven work would let an
@@ -46,7 +57,6 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections import OrderedDict, deque
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Iterable, Optional
@@ -69,61 +79,64 @@ class Tier(str, Enum):
     HEAVEN = "heaven"
 
 
-@dataclass(frozen=True)
-class Rates:
-    """Calls per minute. Heaven has none; the ordinary rate limiter still applies."""
-    hell: int = 10            # one agent's Hell traffic
-    hell_pool: int = 60       # all Hell traffic together, so it cannot crowd out the rest
-    hearth: int = 120         # one Hearth workflow
+RANK = {Tier.HELL: 0, Tier.HEARTH: 1, Tier.HEAVEN: 2}
 
-    @staticmethod
-    def parse(text: str) -> "Rates":
-        if not text.strip():
-            return Rates()
-        try:
-            hell, pool, hearth = (int(x) for x in text.split(","))
-            r = Rates(hell, pool, hearth)
-        except (TypeError, ValueError):
-            raise StandingError("XCP_STANDING_RATES must be three whole numbers: "
-                                "hell,hell pool,hearth")
-        if not 0 < r.hell <= r.hell_pool or r.hell > r.hearth:
-            raise StandingError("XCP_STANDING_RATES must keep hell above zero and no "
-                                "faster than the hell pool or hearth")
-        return r
+
+class Reach:
+    """
+    Which tier each target stands in. Names look like `tool:server.tool` and
+    `agent:did…`; a trailing * matches a prefix and the most specific entry wins.
+    """
+    DEFAULT = Tier.HEARTH
+
+    def __init__(self, places: Any = None) -> None:
+        self._places: dict[str, Tier] = {}
+        if places is None:
+            return
+        if not isinstance(places, dict):
+            raise StandingError("the reach list must map targets to tiers")
+        for name, tier in places.items():
+            if not name.startswith(("tool:", "agent:")) or "*" in name[:-1]:
+                raise StandingError(f"reach target {name!r} must start with tool: "
+                                    "or agent:, with * only at the end")
+            try:
+                self._places[name] = Tier(tier)
+            except ValueError:
+                raise StandingError(f"{name}: {tier!r} is not hell, hearth or heaven")
+
+    def tier_of(self, target: str) -> Tier:
+        best, found = (-1, False), self.DEFAULT
+        for name, tier in self._places.items():
+            wild = name.endswith("*")
+            stem = name[:-1] if wild else name
+            if target.startswith(stem) if wild else target == stem:
+                if (len(stem), not wild) > best:
+                    best, found = (len(stem), not wild), tier
+        return found
+
+    def refusal(self, tier: Tier, targets: list[str]) -> str:
+        """Why this tier may not serve these targets in this order, or ''."""
+        at = [(t, self.tier_of(t)) for t in targets]
+        for name, stands in at:
+            if RANK[stands] > RANK[tier]:
+                return (f"{name} stands in {stands.value}, above the reach of "
+                        f"{tier.value}")
+        for (src, a), (dst, b) in zip(at, at[1:]):
+            if RANK[b] > RANK[a]:
+                return (f"{src} stands in {a.value} and may not serve {dst} in "
+                        f"{b.value}")
+        return ""
+
+    def to_dict(self) -> dict[str, str]:
+        return {k: v.value for k, v in self._places.items()}
 
 
 @dataclass
 class Outcome:
     tier: Tier
     refusal: str = ""
-    retry_after: int = 0      # set only when the call may be tried again
     purpose: str = ""
     note: str = ""
-
-
-class _Windows:
-    """Sliding one-minute counts, bounded in memory."""
-
-    def __init__(self, clock: Callable[[], float], keep: int = 10_000) -> None:
-        self._w: OrderedDict[str, deque] = OrderedDict()
-        self._clock, self._keep = clock, keep
-
-    def take(self, wants: list[tuple[str, int]]) -> int:
-        """Take one from every window, or none. Returns seconds to wait, or 0."""
-        now, held = self._clock(), []
-        for key, rate in wants:
-            q = self._w.setdefault(key, deque())
-            self._w.move_to_end(key)
-            while q and q[0] <= now - 60:
-                q.popleft()
-            if len(q) >= rate:
-                return max(1, int(q[0] + 60 - now) + 1)
-            held.append(q)
-        for q in held:
-            q.append(now)
-        while len(self._w) > self._keep:
-            self._w.popitem(last=False)
-        return 0
 
 
 def _message(case: dict[str, Any]):
@@ -145,9 +158,10 @@ def vote(case: dict[str, Any], private_key: str) -> dict[str, Any]:
 
 class Standing:
     def __init__(self, register: Register, *, judges: Iterable[str] = (),
-                 audience: str = "", rates: Rates = Rates(), path: str = "",
+                 audience: str = "", reach: Optional[Reach] = None, path: str = "",
                  clock: Callable[[], float] = time.time) -> None:
-        self.register, self.audience, self.rates = register, audience, rates
+        self.register, self.audience = register, audience
+        self.reach = reach or Reach()
         self.judges = {j.strip().lower() for j in judges if j.strip()}
         if self.judges and len(self.judges) < MIN_JUDGES:
             raise StandingError(f"XCP_JUDGES needs at least {MIN_JUDGES} judges; "
@@ -157,7 +171,6 @@ class Standing:
             raise StandingError("a judge may not judge purposes they signed: "
                                 + ", ".join(sorted(both)))
         self._clock, self._path = clock, path
-        self._windows = _Windows(clock)
         self._s: dict[str, Any] = {"killed": {}, "downgraded": {}, "heaven": {},
                                    "suspended": {}, "changed": {}, "conflicts": {}}
         if path and os.path.exists(path):
@@ -218,8 +231,12 @@ class Standing:
             return Tier.HELL, "purpose is due for human review"
         return Tier.HEARTH, ""
 
-    def admit(self, fp: str, pid: str, scope: str) -> Outcome:
-        """Decide one call that every authorization check has already allowed."""
+    def admit(self, fp: str, pid: str, scope: str,
+              targets: list[str]) -> Outcome:
+        """
+        Decide one call that every authorization check has already allowed.
+        `targets` is what the call acts on, in the order data flows.
+        """
         fp = fp.lower()
         stop = self.register.stopped(fp, pid, scope)
         tier, why = self.tier_of(fp, pid, scope)
@@ -232,15 +249,9 @@ class Standing:
             reason = f"{scope} is forbidden under {cite}"
             self.conflict(fp, pid, scope, reason)
             return Outcome(tier, reason)
-        if tier is Tier.HELL:
-            wait = self._windows.take([("hell:" + fp, self.rates.hell),
-                                       ("hell", self.rates.hell_pool)])
-        elif tier is Tier.HEARTH:
-            wait = self._windows.take([(self._key(fp, pid), self.rates.hearth)])
-        else:
-            wait = 0
-        if wait:
-            return Outcome(tier, f"{tier.value} traffic is at its limit", wait)
+        beyond = self.reach.refusal(tier, targets)
+        if beyond:
+            return Outcome(tier, beyond + (f" ({why})" if why else ""))
         if tier is Tier.HELL:
             return Outcome(tier, note=why)
         if tier is Tier.HEARTH:       # Heaven has no call count to review
@@ -350,6 +361,7 @@ class Standing:
                               "why": why, "calls": e.calls,
                               "conflicts": self._s["conflicts"].get(k, [])})
         return {"workflows": flows, "killed": dict(self._s["killed"]),
+                "reach": self.reach.to_dict(),
                 "judges": len(self.judges), "saved": bool(self._path)}
 
 

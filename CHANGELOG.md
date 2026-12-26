@@ -15,11 +15,13 @@ First public release. Everything below is new.
 ### Purpose and the three tiers
 
 - **`XCP_PURPOSES`** turns on standing. A call that serves a purpose a trusted
-  person signed travels in **Hearth**. Anything else travels in **Hell**: slow,
-  and killed on its first conflict with a mandate, policy, argument check or
-  cited law. **Heaven** needs every judge's signature, has no standing limit,
-  and is lost on a conflict. Standing sets speed and never grants permission.
-  See [docs/purpose.md](docs/purpose.md) for what this does not prove.
+  person signed stands in **Hearth**. Anything else stands in **Hell**, and is
+  killed on its first conflict with a mandate, policy, argument check or cited
+  law. **Heaven** needs every judge's signature and is lost on a conflict.
+- **`XCP_REACH`** places tools and agents in the same tiers. A workflow can serve
+  its own tier or any below it, never one above. Reach narrows a mandate and adds
+  nothing to it. See [docs/purpose.md](docs/purpose.md) for what this does not
+  prove.
 
 ### Private federation — reachability and trust anchoring
 
