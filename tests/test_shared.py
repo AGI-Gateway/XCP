@@ -453,6 +453,8 @@ def test_two_gateways_are_one_to_an_agent(url, server, tmp_path):
             # Strangers here use up their allowance first. It must not stop this.
             while httpx.post(one + "/v1/session/close").status_code != 429:
                 pass
+            assert httpx.post(one + "/admin/revoke", json={"footprint": A},
+                              headers={"authorization": "Bearer guess"}).status_code == 429
             r = httpx.post(one + "/admin/revoke", json={"footprint": A[2:].upper()},
                            headers={"authorization": "Bearer t"})
             assert r.json()["permanent"] is True

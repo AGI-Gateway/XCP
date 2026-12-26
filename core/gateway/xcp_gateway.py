@@ -2445,6 +2445,21 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                     status_code=r.status_code)
 
 
+def _admin_limit(request: "Request"):
+    """
+    An allowance of its own for whoever holds the admin token. Metered as a stranger,
+    the kill switch could be used up by strangers at the same address.
+    """
+    if _LIMITS is None:
+        return None
+    d = _LIMITS.check(agent_key="admin", tier="A1xH0", method="tools/call")
+    if d.allowed:
+        return None
+    record_limit(d.limit)
+    return JSONResponse({"error": f"XCP rate limit: {d.reason}", "limit": d.limit},
+                        status_code=429, headers={"Retry-After": str(max(1, d.retry_after))})
+
+
 @app.post("/admin/revoke")
 async def admin_revoke(request: Request) -> JSONResponse:
     """
@@ -2453,11 +2468,15 @@ async def admin_revoke(request: Request) -> JSONResponse:
     """
     if not _admin_ok(request):
         _fed_audit("admin/revoke refused (no valid admin token)")
+        limited = _limit(Ctx(), "tools/call", request=request)
+        if limited is not None:             # so the token cannot be guessed at speed
+            return limited
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
-    # Not metered: the allowance here would be the one strangers at this address
-    # share, and they must not be able to use up the kill switch.
+    limited = _admin_limit(request)
+    if limited is not None:
+        return limited
     body = _obj(await request.body())
     fp = body.get("footprint", "")
     if not isinstance(fp, str):
@@ -2477,9 +2496,15 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
     """Stop every agent working under one purpose, on a person's say-so."""
     if not _admin_ok(request):
         _fed_audit("admin/purpose/suspend refused (no valid admin token)")
+        limited = _limit(Ctx(), "tools/call", request=request)
+        if limited is not None:             # so the token cannot be guessed at speed
+            return limited
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    limited = _admin_limit(request)
+    if limited is not None:
+        return limited
     body = _obj(await request.body())
     pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
     if not reason:
