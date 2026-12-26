@@ -12,6 +12,12 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Security review pack
+
+- **A reviewer's starting point** in [docs/review-pack.md](docs/review-pack.md): the
+  promises, where each is enforced, the scan results, and the adversarial, red-team and
+  penetration scenarios as regression tests in `tests/test_adversarial.py`.
+
 ### The paved lane
 
 - **Fixed:** a revoked agent could open a new session after the gateway restarted.
