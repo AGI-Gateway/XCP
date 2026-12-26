@@ -78,13 +78,21 @@ only named clients in and only named destinations out.
 After changing `tools.json` or `policy.txt`, update the ConfigMap and restart the gateway:
 `kubectl rollout restart deployment/xcp-gateway`.
 
+## Try it first
+
+`scripts/trial-install.sh` installs this chart on a throwaway cluster on your machine and
+uses it: an agent calls a tool, a pod nobody named is kept out, and the gateway restarts
+with its journal intact. GitHub runs it whenever the chart or the gateway changes. It
+needs Docker, `kind`, `kubectl` and `helm`. It doesn't replace a trial on your own
+cluster, whose network plugin, storage and certificates will differ.
+
 ## What it doesn't do
 
 - **It can't tell what a tool does.** A server that keeps its definition and changes its
   behaviour passes. So does one that shows the gateway one list and others another.
 - **A changed tool can run for up to `XCP_TOOL_PINS_TTL`** before the gateway notices.
 - **One gateway, no failover.** Budgets and the journal live on one volume, so upgrades
-  stop calls for a few seconds. A second replica would double every budget.
+  stop calls for a few seconds, and agents must open a new session afterwards. A second replica would double every budget.
 - **The network rules need a cluster plugin that supports NetworkPolicy.** Without one,
   Kubernetes accepts them and ignores them.
 - **It can't stop agents going around it.** Your tools must accept calls only from the

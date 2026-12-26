@@ -14,13 +14,15 @@ First public release. Everything below is new.
 
 ### The paved lane
 
+- **Fixed:** a revoked agent could open a new session after the gateway restarted.
+  Revocations are now kept in `XCP_BRAKES_DB`.
 - **Approved tools.** A person signs each tool's full definition. A tool that isn't on
   the list, or that changed since, is refused (`XCP_TOOL_PINS`). Agents can read the
   approved text from `GET /v1/tools`. See [docs/production.md](docs/production.md).
 - **Audit export.** `ROLE=shipper` sends the journal to a security tool as JSON or
   Splunk events. It retries until each record is accepted.
 - **A locked-down Helm mode**, `production.enabled`. It won't render with a control
-  missing. All pods stop mounting a Kubernetes token, and gateway volumes are writable
+  missing. `scripts/trial-install.sh` tries it on a throwaway cluster. All pods stop mounting a Kubernetes token, and gateway volumes are writable
   by the image's user.
 
 ### Tracing and the journal

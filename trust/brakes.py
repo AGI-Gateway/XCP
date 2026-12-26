@@ -144,6 +144,7 @@ CREATE INDEX IF NOT EXISTS spend_by_account ON spend (agent, account, currency, 
 CREATE TABLE IF NOT EXISTS calls (
   id TEXT PRIMARY KEY, agent TEXT, scope TEXT, target TEXT, approval TEXT,
   undo TEXT, state TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS revoked (agent TEXT PRIMARY KEY, at INTEGER);
 """
 
 
@@ -191,6 +192,18 @@ class Brakes:
             db.execute("DELETE FROM approvals WHERE expires <= ?", (self._now(),))
             db.execute("DELETE FROM calls WHERE at <= ?", (self._now() - 30 * DAY,))
         self._pruned = self._now()
+
+    # ── the kill switch ──
+    def revoke(self, agent: str) -> None:
+        """For good: never pruned, so a restart does not let the agent back in."""
+        with self._tx() as db:
+            db.execute("INSERT OR IGNORE INTO revoked VALUES (?,?)",
+                       (agent.lower(), self._now()))
+
+    def is_revoked(self, agent: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM revoked WHERE agent=?",
+                                    (agent.lower(),)).fetchone() is not None
 
     # ── approvals ──
     def approval(self, agent: str, scope: str, target: str, arguments: Any) -> dict:

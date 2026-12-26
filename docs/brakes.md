@@ -69,6 +69,10 @@ approved or have an undo.
 | `XCP_APPROVERS` | Addresses that may approve. Never an agent's own. |
 | `XCP_LOOP_LIMIT` | `calls,seconds`. Default `20,60`. |
 
+The same file remembers revoked agents, so `POST /admin/revoke` outlasts a restart. The
+answer says `"permanent": true` when it does. There is no undo: to let that agent back
+in, give it a new certificate.
+
 ## What it doesn't do
 
 - **It doesn't roll anything back.** `undo` records which action would; a person or
