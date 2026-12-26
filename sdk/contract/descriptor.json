@@ -343,6 +343,15 @@
       },
       {
         "default": "",
+        "description": "File for the tamper-evident record of every decision and call. A call that cannot be recorded is not made. Required in production. Signed checkpoints need XCP_NODE_KEY.",
+        "name": "XCP_JOURNAL",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "Comma-separated addresses of at least three judges, none of whom signs purposes. Two thirds can downgrade or restore a workflow; all of them are needed to grant Heaven. Unset, nobody can do either.",
         "name": "XCP_JUDGES",
         "required": false,
@@ -747,6 +756,15 @@
         "unsafe": false
       },
       {
+        "default": "mark",
+        "description": "What to do with a tool result that reads like instructions: `mark` warns the agent beside the result, `withhold` hides the result.",
+        "name": "XCP_TOOL_RESULTS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "{}",
         "description": "JSON map of name to MCP url, e.g. {\"research\":\"https://.../mcp\"}. Empty means every a2t call 404s.",
         "name": "XCP_UPSTREAMS",
@@ -906,6 +924,12 @@
     },
     {
       "group": "admin",
+      "handler": "admin_alerts",
+      "method": "GET",
+      "path": "/admin/alerts"
+    },
+    {
+      "group": "admin",
       "handler": "admin_approvals",
       "method": "GET",
       "path": "/admin/approvals"
@@ -915,6 +939,12 @@
       "handler": "admin_brakes",
       "method": "GET",
       "path": "/admin/brakes"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_checkpoint",
+      "method": "GET",
+      "path": "/admin/journal/checkpoint"
     },
     {
       "group": "admin",

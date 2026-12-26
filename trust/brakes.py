@@ -334,7 +334,7 @@ class Brakes:
 
     def finish(self, cid: str, call: Call, *, status: int, body: bytes = b"",
                media_type: str = "application/json", sent: bool = True,
-               known: bool = True) -> None:
+               known: bool = True, failed: Optional[bool] = None) -> None:
         """
         Record how it ended. `sent=False`: it never reached the tool, so it is
         given back. `known=False`: it may have happened, so it is not.
@@ -355,8 +355,8 @@ class Brakes:
                                "WHERE agent=? AND key=?",
                                (state, status, body if len(body) <= MAX_ANSWER else None,
                                 media_type, call.agent, call.key))
-        self._note_failure(call, failed=not sent or not known or status >= 500
-                           or _is_error(body))
+        self._note_failure(call, failed=failed if failed is not None else (
+            not sent or not known or status >= 500 or _is_error(body)))
 
     # ── loops ──
     def _looping(self, call: Call) -> Optional[Stop]:

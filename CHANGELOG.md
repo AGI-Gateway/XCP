@@ -12,6 +12,17 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Tracing and the journal
+
+- **One trace per workflow.** The gateway keeps the caller's W3C `traceparent` and
+  passes it to tools and other gateways. See [docs/tracing.md](docs/tracing.md).
+- **A tamper-evident journal** of every call, refusal and result. A call that can't be
+  recorded isn't made. **The production profile requires `XCP_JOURNAL`.**
+- **Suspicious tool results are marked**, or withheld with `XCP_TOOL_RESULTS=withhold`.
+- **Alerts** when an agent strays from its signed purpose or its usual behaviour. They
+  never stop a call.
+- **Fixed:** a long run of blank lines could hang `xcpsec`'s content scanner.
+
 ### The brakes
 
 - **Approvals.** Policy already refused irreversible calls for want of a person's

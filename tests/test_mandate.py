@@ -303,11 +303,12 @@ def test_the_kill_switch_reaches_sessions_the_verifier_vouches_for(gw, monkeypat
     assert gw.post("/v1/session/open", json={"footprint": A, "agentId": 7}).status_code == 403
 
 
-def test_production_refuses_to_start_when_anyone_can_sign():
+def test_production_refuses_to_start_when_anyone_can_sign(tmp_path):
     import os
     env = {**os.environ, "XCP_PROFILE": "production", "XCP_POSTURE": "enforce",
            "XCP_SECURITY": "1", "XCP_ADMIN_TOKEN": "t", "XCP_REGISTRAR": "mtls",
            "XCP_CLIENT_CA_BUNDLE": "ca.pem", "XCP_VERIFY_URL": "",
+           "XCP_JOURNAL": str(tmp_path / "j"),
            "PYTHONPATH": str(ROOT)}
     run = lambda **k: subprocess.run([sys.executable, "-c",
                                       "import core.gateway.xcp_gateway"], cwd=ROOT,

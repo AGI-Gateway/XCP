@@ -245,7 +245,8 @@ _PROD_ENV = dict(
     XCP_PROFILE="production", XCP_POSTURE="enforce",
     XCP_VERIFY_URL="http://127.0.0.1:8599", XCP_SECURITY="1",
     XCP_RATE_LIMIT="1", XCP_LIMIT_FAIL_OPEN="0",
-    XCP_ADMIN_TOKEN="production-profile-test-token")
+    XCP_ADMIN_TOKEN="production-profile-test-token",
+    XCP_JOURNAL=os.path.join(tempfile.mkdtemp(), "journal.jsonl"))
 
 
 def _boots(**overrides) -> tuple[bool, str]:

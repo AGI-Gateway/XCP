@@ -196,7 +196,7 @@ CONTROLS: list[Control] = [
     C(F.GDPR, "Art. 5(1)(c) — data minimisation",
       "Adequate, relevant and limited to what is necessary.",
       COV.IMPLEMENTED, "privacy.retention",
-      "Nine declared classes; anything unlisted should not be stored. "
+      "Every stored field belongs to a declared class; anything unlisted should not be stored. "
       "Entitlements held for one day.",
       "The classes constrain what XCP itself stores. An application built on "
       "top can still collect more, and the argument digests in a call chain are "
