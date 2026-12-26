@@ -29,7 +29,7 @@ jobs:
         # nobody could act on. The step above still makes the claim that is
         # actually true: the lattice, discovery and CLI layer needs nothing.
         run: |
-          pip install -r requirements.txt
+          pip install -r requirements.txt pytest
           python tests/test_providers.py
           python tests/test_federation.py
           python tests/test_identity.py
