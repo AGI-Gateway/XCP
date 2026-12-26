@@ -107,13 +107,13 @@ helm install xcp deploy/helm -f deploy/helm/values-production.yaml -f "$D/values
 kubectl get pods,pvc,networkpolicy
 
 say "An agent uses it"
-job() { # name labels
+job() { # name labels [mode]
   { printf 'apiVersion: batch/v1\nkind: Job\nmetadata: {name: %s}\nspec:\n  backoffLimit: 0\n  template:\n' "$1"
-    pod "$1" default "$2" agent agent Never; } | kubectl apply -f - >/dev/null
+    pod "$1" default "$2" agent "${3:-agent}" Never; } | kubectl apply -f - >/dev/null
 }
 job friend 'xcp-client: "yes"'
-kubectl wait --for=condition=complete job/friend --timeout=90s || { kubectl logs job/friend; exit 1; }
-kubectl logs job/friend
+finish() { kubectl wait --for=condition=complete "job/$1" --timeout=90s || { kubectl logs "job/$1"; exit 1; }; kubectl logs "job/$1"; }
+finish friend
 
 say "A pod nobody named cannot connect"
 job stranger 'who: stranger'
@@ -149,7 +149,9 @@ print(dict(k))
 assert {"call", "result", "refusal"} <= set(k) and not {"journal-altered", "journal-replaced"} & set(k)
 PY
 
-say "The journal survives a restart and still matches what was sent"
+say "The journal and a revocation survive a restart"
+job revoke 'xcp-client: "yes"' revoke
+finish revoke
 kubectl rollout restart deploy/xcp-gateway
 kubectl rollout status deploy/xcp-gateway --timeout=180s
 python -c "
@@ -159,5 +161,7 @@ import json, sys
 from telemetry.journal import verify
 bad = verify('/var/lib/xcp/journal.jsonl', json.load(sys.stdin))
 print(bad or 'ok   intact'); sys.exit(bool(bad))" < "$D/last.json"
+job revoked 'xcp-client: "yes"' revoked
+finish revoked
 
 say "The trial install works"

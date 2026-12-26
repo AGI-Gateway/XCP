@@ -447,6 +447,30 @@ def test_a_runaway_agent_is_stopped(gw):
     assert len(gw.up.sent) == 20
 
 
+def test_a_revoked_agent_stays_out_after_a_restart(tmp_path, monkeypatch):
+    import core.gateway.xcp_gateway as g
+    from fastapi.testclient import TestClient
+    db = str(tmp_path / "b.db")
+    fp = "0x" + "Ab" * 32
+    for k, v in {"_ADMIN_TOKEN": "adm", "_LIMITS": None, "VERIFY_URL": "",
+                 "registry": g.LocalRegistry(), "_BRAKES": B.Brakes(path=db)}.items():
+        monkeypatch.setattr(g, k, v)
+    c = TestClient(g.app)
+    r = c.post("/admin/revoke", json={"footprint": fp}, headers={"authorization": "Bearer adm"})
+    assert r.json()["permanent"] is True
+    # A new process: nothing in memory, the same file.
+    monkeypatch.setattr(g, "registry", g.LocalRegistry())
+    monkeypatch.setattr(g, "_BRAKES", B.Brakes(path=db, clock=lambda: time.time() + 99 * B.DAY))
+    g.registry.bind(7, fp.lower(), tier="A2xH2")
+    assert g.verify_session(fp.lower(), 7)[0] is False
+    r = c.post("/v1/session/open", json={"footprint": fp.lower(), "agentId": 7})
+    assert r.status_code == 403, r.text
+    # Without a file, the answer says it will not last.
+    monkeypatch.setattr(g, "_BRAKES", B.Brakes())
+    r = c.post("/admin/revoke", json={"footprint": fp}, headers={"authorization": "Bearer adm"})
+    assert r.json() == {"revoked": True, "footprint": fp, "permanent": False}
+
+
 def test_production_with_a_policy_needs_somewhere_to_remember(tmp_path):
     (tmp_path / "p").write_text("* MAY mcp:tools/x\n")
     env = {**os.environ, "XCP_PROFILE": "production", "XCP_POSTURE": "enforce",

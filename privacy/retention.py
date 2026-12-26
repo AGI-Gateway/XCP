@@ -172,7 +172,8 @@ CLASSES: dict[str, DataClass] = {c.id: c for c in [
         subject=Subject.HUMAN, basis=Basis.CONTRACT,
         retention_seconds=30 * DAY, erasable_on_request=True,
         note="Arguments and answers go after 24 hours. The list of approved, paid "
-             "or undoable calls, which holds neither, goes after 30 days."),
+             "or undoable calls, which holds neither, goes after 30 days. Footprints of "
+             "revoked agents stay, or the kill switch would wear off."),
     DataClass(
         id="settlement_receipt",
         description="Proof-of-delivery and transport receipts that resulted in "

@@ -14,6 +14,8 @@ First public release. Everything below is new.
 
 ### The paved lane
 
+- **Fixed:** a revoked agent could open a new session after the gateway restarted.
+  Revocations are now kept in `XCP_BRAKES_DB`.
 - **Approved tools.** A person signs each tool's full definition. A tool that isn't on
   the list, or that changed since, is refused (`XCP_TOOL_PINS`). Agents can read the
   approved text from `GET /v1/tools`. See [docs/production.md](docs/production.md).

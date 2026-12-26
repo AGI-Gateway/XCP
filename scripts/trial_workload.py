@@ -3,7 +3,7 @@ trial_workload.py — the pieces around a trial install, for scripts/trial-insta
 
     prepare DIR IMAGE DIGEST   keys, certificates, signed tools and Helm values
     desk                       a tool server on 9001 and a security tool on 8443
-    agent                      calls the gateway the way an agent would, and checks it
+    agent|revoke|revoked       calls the gateway the way an agent would, and checks it
 
 Everything it makes is thrown away with the cluster. Not for real use.
 """
@@ -135,11 +135,18 @@ def agent() -> None:
               f"{r.text[:160]}", flush=True)
         if r.status_code != code:
             raise SystemExit(1)
+    opened = lambda: c.post("/v1/session/open", json={
+        "footprint": me["footprint"], "agentId": 7, "tier": "A1xH0"})
+    if sys.argv[1] == "revoke":
+        return expect("a person revokes the agent", c.post(
+            "/admin/revoke", json={"footprint": me["footprint"]},
+            headers={"Authorization": f"Bearer {os.environ['TOKEN']}"}), 200)
+    if sys.argv[1] == "revoked":
+        return expect("it is still shut out after the restart", opened(), 403)
     call = lambda tool: c.post("/v1/a2t/call", headers=h, json={
         "server": "crm", "tool": tool, "arguments": {"id": "42"}})
     expect("a call before a session is refused", call("read"), 401)
-    expect("a certificate opens a session", c.post("/v1/session/open", json={
-        "footprint": me["footprint"], "agentId": 7, "tier": "A1xH0"}), 200)
+    expect("a certificate opens a session", opened(), 200)
     expect("an approved tool runs", call("read"), 200)
     expect("an unapproved tool is refused", call("delete"), 403)
     expect("no admin access without the token", c.get("/admin/alerts"), 401)
@@ -149,4 +156,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
     else:
-        {"desk": desk, "agent": agent}[sys.argv[1]]()
+        {"desk": desk}.get(sys.argv[1], agent)()

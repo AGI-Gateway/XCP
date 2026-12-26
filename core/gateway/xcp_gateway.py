@@ -1180,7 +1180,10 @@ class LocalRegistry:
         return True
 
     def is_revoked(self, footprint: str) -> bool:
-        return footprint.lower() in self._revoked
+        # The database is asked too, for revocations made before a restart or by
+        # another worker.
+        return (footprint.lower() in self._revoked
+                or (_BRAKES.saved and _BRAKES.is_revoked(footprint)))
 
 
 registry = LocalRegistry()
@@ -2282,7 +2285,10 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
 
 @app.post("/admin/revoke")
 async def admin_revoke(request: Request) -> JSONResponse:
-    """Kill switch: this node refuses the footprint from now until it restarts."""
+    """
+    Kill switch: this node refuses the footprint from now on. `permanent` is false
+    when nothing is saved (XCP_BRAKES_DB) and a restart would forget it.
+    """
     if not _admin_ok(request):
         _fed_audit("admin/revoke refused (no valid admin token)")
         return JSONResponse(
@@ -2293,8 +2299,14 @@ async def admin_revoke(request: Request) -> JSONResponse:
         return limited
     body = await request.json()
     fp = body.get("footprint", "")
-    ok = registry.revoke(fp)
-    return JSONResponse({"revoked": ok, "footprint": fp})
+    ok, kept = registry.revoke(fp), False
+    if ok and _BRAKES.saved:
+        try:
+            _BRAKES.revoke(fp)
+            kept = True
+        except Exception as e:                      # noqa: BLE001
+            print(f"[gateway] WARNING: revocation not saved ({e})", flush=True)
+    return JSONResponse({"revoked": ok, "footprint": fp, "permanent": kept})
 
 
 @app.post("/admin/purpose/suspend")
