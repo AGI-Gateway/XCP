@@ -201,9 +201,15 @@ def _safe_fetch(url: str, fetcher: Optional[Callable[[str], str]] = None) -> str
     if fetcher is not None:
         body = fetcher(url)
     else:
-        import urllib.request
-        with urllib.request.urlopen(url, timeout=20) as r:
-            body = r.read(MAX_DOCUMENT_BYTES + 1).decode("utf-8", "replace")
+        try:
+            from security.xcpsec.argfirewall import guarded_urlopen as fetch
+        except ImportError:
+            from urllib.request import urlopen as fetch
+        try:
+            with fetch(url, timeout=20) as r:
+                body = r.read(MAX_DOCUMENT_BYTES + 1).decode("utf-8", "replace")
+        except PermissionError as e:
+            raise IngestError(f"SSRF guard refused a redirect from {url}: {e}")
     if len(body.encode("utf-8", "ignore")) > MAX_DOCUMENT_BYTES:
         raise IngestError(f"{url}: document exceeds {MAX_DOCUMENT_BYTES} bytes")
     return body

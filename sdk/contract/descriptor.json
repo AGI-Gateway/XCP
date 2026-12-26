@@ -871,6 +871,24 @@
         "role": "gateway",
         "secret": false,
         "unsafe": false
+      },
+      {
+        "default": "64",
+        "description": "Calls a wrapper process may have waiting on the upstream at once, for all agents together.",
+        "name": "XCP_WRAPPER_MAX_IN_FLIGHT",
+        "required": false,
+        "role": "wrapper",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "16",
+        "description": "Calls one agent may have waiting on the upstream at once, in each wrapper process.",
+        "name": "XCP_WRAPPER_MAX_PER_AGENT",
+        "required": false,
+        "role": "wrapper",
+        "secret": false,
+        "unsafe": false
       }
     ]
   },

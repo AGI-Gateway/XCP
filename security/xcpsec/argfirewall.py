@@ -256,7 +256,24 @@ def ssrf_guard(url: str) -> None:
         raise PermissionError(f"SSRF guard: {v.reason()}")
 
 
+def guarded_urlopen(url: str, timeout: float):
+    """
+    urlopen with the guard run on every hop. Checking only the first URL is
+    bypassed by any public host that redirects to an internal one.
+    """
+    import urllib.request
+
+    class Checked(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            ssrf_guard(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    ssrf_guard(url)
+    return urllib.request.build_opener(Checked).open(url, timeout=timeout)
+
+
 __all__ = [
+    "guarded_urlopen",
     "ArgumentFirewall", "ArgSpec", "Verdict", "Finding", "Severity",
     "safe_run", "safe_shlex", "ssrf_guard",
 ]

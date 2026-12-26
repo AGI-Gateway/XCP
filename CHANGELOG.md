@@ -12,6 +12,24 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Hardening from a second test pass
+
+- Request bodies are capped before they are read (1 MiB; 16 MiB where tool arguments
+  travel). Larger requests get 413.
+- The per-tier concurrency limit is now applied to calls in flight. An agent exceeding
+  it gets 429.
+- A revoked footprint stays revoked however it is spelled, and an on-chain verifier no
+  longer truncates a long footprint onto another session.
+- Malformed requests get 400, not 500.
+- Specification fetches check every redirect hop.
+- The Node gateways survive any request body, mandate or URL; before, one request
+  could end the process. They now cap calls in flight and answer 413 when a body is
+  too large.
+- **Regenerate wrappers made with `xcp wrap`.** A specification could write code into
+  its own wrapper, and a path value could reach a different endpoint. New wrappers
+  also cap request size and calls in flight (`XCP_WRAPPER_MAX_PER_AGENT`,
+  `XCP_WRAPPER_MAX_IN_FLIGHT`). A path value containing `/` is now sent as `%2F`.
+
 ### Security review pack
 
 - **A reviewer's starting point** in [docs/review-pack.md](docs/review-pack.md): the

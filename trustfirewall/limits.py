@@ -283,6 +283,27 @@ class RateLimiter:
     def hold(self, *, agent_key: str, tier: str = "") -> "_Hold":
         return _Hold(self, f"{tier}|{agent_key or 'anonymous'}")
 
+    def try_hold(self, *, agent_key: str, tier: str = "") -> "Optional[_Hold]":
+        """
+        Take a slot if one is free, else None. The test and the take are one step,
+        so two requests cannot both see the last free slot. Release with __exit__.
+        """
+        key = f"{tier}|{agent_key or 'anonymous'}"
+        a = self.allowance(tier)
+        with self._lock:
+            b = self._buckets.get(key)
+            if b is None:
+                b = self._buckets[key] = _Bucket(a.burst)
+                self._buckets.move_to_end(key)
+                self._evict()
+            if (b.inflight >= a.concurrency
+                    or self._global_inflight >= self._global.concurrency):
+                self._count("concurrency")
+                return None
+            b.inflight += 1
+            self._global_inflight += 1
+        return _Hold(self, key)
+
     def _acquire(self, key: str) -> None:
         with self._lock:
             b = self._buckets.get(key)

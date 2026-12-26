@@ -181,6 +181,8 @@ before restarting.
 | setting | default | |
 |---|---|---|
 | `XCP_SEAL_PRIVATE` `#` | `—` | X25519 private key for sealed credentials. Without it a sealed wrapper refuses to start, because regenerating silently invalidates every credential already sealed to it. |
+| `XCP_WRAPPER_MAX_PER_AGENT` | `16` | Calls one agent may have waiting on the upstream at once, per wrapper process. |
+| `XCP_WRAPPER_MAX_IN_FLIGHT` | `64` | Calls a wrapper process may have waiting on the upstream at once, for all agents. |
 | `XCP_SEAL_PREVIOUS` `#` | `—` | Comma-separated previous sealing keys, accepted during a rotation so in-flight requests do not break. |
 | `XCP_SEAL_EPHEMERAL` **!** | `0` | Accept a throwaway sealing key. Every restart invalidates every sealed credential; local testing only. |
 | `UPSTREAM_CREDENTIAL` `#` | `—` | Fallback upstream credential when no vault backend is configured. Prefer a vault:// reference. |

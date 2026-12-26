@@ -52,9 +52,11 @@ Run on the current tree. Reproduce with the commands shown.
   vulnerabilities.
 - **Static analysis** — `bandit` across the Python packages: no high-severity
   findings. The medium findings are `urllib` fetch sites in the CLI, triage and
-  connector-loading code; each already runs behind the egress guard
-  (`security/xcpsec/egress.py`) or operates on operator-supplied input, and none is on
-  the request path.
+  connector-loading code, none on the request path. The two that fetch third-party
+  specifications (`connectors/sources.py`, `xcp wrap`) check every redirect hop; the
+  rest call node addresses the operator supplies and are not guarded. The guard
+  resolves a name before the fetch resolves it again, so DNS rebinding between the two
+  is not prevented on these two paths.
 - **Secrets** — `detect-secrets` and a history scan: no live credentials. The matches
   are template placeholders (`connectors/catalog/*.yaml`), test fixtures, and the
   documented dev-only keys called out in `SECURITY.md`.
@@ -70,8 +72,8 @@ delete scopes. It must be rotated; it is not used by any code here.
 A first pass took the view of each foothold a reviewer cares about. The scenarios are
 encoded as regression tests in `tests/test_adversarial.py` — each asserts the attack
 is **refused** — and the live-gateway equivalents are in `tests/test_lane.py`,
-`tests/test_oauth.py` and `tests/test_private_federation.py`. Each defence was also
-mutation-checked: removing it makes a test fail.
+`tests/test_oauth.py` and `tests/test_private_federation.py`. A sample of the defences
+was mutation-checked (removed, to confirm a test fails); not every row below was.
 
 | Foothold | What was attempted | Outcome |
 |---|---|---|
@@ -85,6 +87,23 @@ mutation-checked: removing it makes a test fail.
 
 Nothing in this pass produced an escalation. That is a statement about this code and
 these tests, not a clean bill of health: the review is what establishes that.
+
+### Second pass: driving the running apps
+
+Sending hostile requests to the gateway and verifier found gaps the first pass missed.
+Each is fixed, with a test in `tests/test_hardening.py`.
+
+| Gap | Effect before the fix |
+|---|---|
+| No size cap before reading a body | Anyone on the port could make a node buffer any amount; a 40 MB footprint opened a session |
+| Concurrency limits defined but never applied | Slow calls could pile up without limit |
+| Revocation compared raw strings, the chain read truncated to 32 bytes | With an on-chain verifier, a revoked agent could respell its footprint and pass |
+| Malformed or wrongly typed input | 500 errors |
+| Redirects not re-checked on specification fetches | A public host could send the fetch to an internal address |
+| Node gateways did not handle `null` or a malformed URL | One unauthenticated request ended the process |
+| Node gateways and generated wrappers had no concurrency limit, and incomplete size limits | As for the Python gateway |
+| Specification text pasted into generated wrappers | A hostile API specification could run code on the machine that ran its wrapper |
+| Path values pasted unescaped by generated wrappers | A call allowed to one endpoint could reach another with the same credential |
 
 ## What XCP does not defend against
 
@@ -102,6 +121,11 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
   doubles budgets and splits the journal.
 - **It stops new calls, not work already sent upstream.** A kill switch blocks the
   next call; it cannot recall one in flight.
+- **A slow upload to a Python service is bounded in size, not in time.** Put a proxy
+  with timeouts in front. The Node gateways give a request 30 seconds to arrive.
+- **Limits are counted per process.** Two workers or two replicas allow twice as many
+  calls at once.
+- **Wrappers generated before this change do not have its fixes.** Generate them again.
 - **The reference Node gateways do not verify mandate signatures**; the Python gateway
   is the enforcement reference.
 - **Not tested against a live Entra tenant.** Certificate-bound tokens are exercised
@@ -113,6 +137,7 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
 pip install -r requirements.txt
 make test                                   # the whole suite
 python tests/test_adversarial.py            # the scenarios above
+python tests/test_hardening.py              # the second pass
 pip install pip-audit bandit detect-secrets
 pip-audit -r requirements.txt
 bandit -r core trust telemetry protocol policy trustfirewall federation security/xcpsec

@@ -175,6 +175,25 @@ def try_parse(header: Optional[str]) -> tuple[Optional[AgentIdentityHeader], str
         return None, str(e)
 
 
+_HEX = frozenset("0123456789abcdef")
+
+
+def revocation_key(footprint: str) -> str:
+    """
+    One name for every spelling a chain read treats as the same session.
+
+    For comparing against a revocation list only: the footprint itself stays
+    verbatim (rule 4). A hex footprint is read on-chain as bytes32, so case, the
+    0x prefix and leading zeros do not change which session it is.
+    """
+    s = footprint.lower()
+    digits = s[2:] if s.startswith("0x") else s
+    digits = "".join(digits.split())                # bytes.fromhex skips spaces
+    if digits and set(digits) <= _HEX and len(digits) <= 64:
+        return "0x" + digits.rjust(64, "0")
+    return s
+
+
 def format_identity(agent_id: int, chain_id: int, footprint: str) -> str:
     """
     Build the header. Refuses to emit what this module would refuse to read,

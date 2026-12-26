@@ -52,6 +52,7 @@ jobs:
           helm lint deploy/helm
           XCP_REQUIRE_HELM=1 python tests/test_lane.py
           python tests/test_adversarial.py
+          python tests/test_hardening.py
           python tests/test_security_audit.py
           python tests/test_version.py
           python tests/test_performance.py

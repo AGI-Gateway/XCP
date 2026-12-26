@@ -545,7 +545,11 @@ def cmd_wrap(args: argparse.Namespace) -> int:
     except PermissionError as e:
         bad(str(e)); return 1
     try:
-        with urllib.request.urlopen(spec_url, timeout=45) as r:
+        from security.xcpsec.argfirewall import guarded_urlopen as fetch
+    except ImportError:
+        fetch = urllib.request.urlopen
+    try:
+        with fetch(spec_url, timeout=45) as r:
             raw = r.read(16 * 1024 * 1024).decode("utf-8", "replace")
     except Exception as e:
         bad(f"could not fetch the spec: {e}")

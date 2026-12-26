@@ -111,6 +111,29 @@ function meter(key, tier, method, bodyBytes) {
   return { allowed: true };
 }
 
+// ── calls in flight ────────────────────────────────────────────────────────
+// A rate limit does not stop slow calls piling up. Entries are deleted at zero,
+// so this table is never larger than MAX_IN_FLIGHT.
+const MAX_IN_FLIGHT = 256;
+const inFlight = new Map();
+let totalInFlight = 0;
+
+function takeSlot(key, tier) {
+  if (!RATE_LIMIT) return () => {};
+  const n = inFlight.get(key) || 0;
+  if (n >= allowanceFor(tier).conc || totalInFlight >= MAX_IN_FLIGHT) return null;
+  inFlight.set(key, n + 1);
+  totalInFlight += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    totalInFlight -= 1;
+    const left = inFlight.get(key) - 1;
+    if (left > 0) inFlight.set(key, left); else inFlight.delete(key);
+  };
+}
+
 // ── identity and mandate ───────────────────────────────────────────────────
 
 function parseIdentity(header) {
@@ -153,11 +176,15 @@ function checkMandate(header, wantedScope) {
   let m;
   try { m = JSON.parse(header); }
   catch { return { ok: false, reason: "mandate is not valid JSON" }; }
+  if (m === null || typeof m !== "object") {
+    return { ok: false, reason: "mandate is not a JSON object" };
+  }
   const notAfter = Number(m.notAfter || 0);
   if (!notAfter || notAfter < Math.floor(Date.now() / 1000)) {
     return { ok: false, reason: "mandate has expired" };
   }
-  const scopes = Array.isArray(m.mandateScope) ? m.mandateScope : [];
+  const scopes = (Array.isArray(m.mandateScope) ? m.mandateScope : [])
+    .filter((s) => typeof s === "string");
   if (!scopeCovered(scopes, wantedScope)) {
     return { ok: false, reason: `mandate does not cover ${wantedScope}` };
   }
@@ -198,17 +225,32 @@ function adminOk(req) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+class TooLarge extends Error {}
+
+// What is over the cap is discarded, not kept, and the socket stays open long
+// enough for the caller to be told why. REQUEST_TIMEOUT bounds how long it can send.
 function readBody(req, cap) {
   return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
+    const refuse = () => reject(new TooLarge(`request body exceeds ${cap} bytes`));
+    if (Number(req.headers["content-length"]) > cap) { req.resume(); return refuse(); }
+    let size = 0, chunks = [];
     req.on("data", (c) => {
       size += c.length;
-      if (size > cap) { reject(new Error("body too large")); req.destroy(); return; }
+      if (size > cap) { chunks = []; refuse(); return; }
       chunks.push(c);
     });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
+    req.on("close", () => reject(new Error("the caller went away")));
   });
+}
+
+// A request body as a JSON object, or null. `null` and `[1]` are valid JSON and
+// neither is a document this gateway takes.
+function asObject(raw) {
+  let v;
+  try { v = JSON.parse(raw.toString() || "{}"); } catch { return null; }
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? v : null;
 }
 
 function clientKey(req, binding) {
@@ -223,9 +265,21 @@ function audit(msg) {
 
 // ── routes ─────────────────────────────────────────────────────────────────
 
-const server = createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  const path = url.pathname;
+// Nothing a caller sends may end the process: an exception that escapes an async
+// handler does exactly that in Node.
+const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) => {
+  handle(req, res).catch((e) => {
+    if (!(e instanceof TooLarge)) audit(`ERROR ${e.name}: ${e.message}`);
+    if (res.headersSent) return res.destroy();
+    if (e instanceof TooLarge) {
+      return send(res, 413, { error: e.message }, { Connection: "close" });
+    }
+    return send(res, 500, { error: "internal error" });
+  });
+});
+
+async function handle(req, res) {
+  const path = req.url.split("?")[0];
 
   if (path === "/health" && req.method === "GET") {
     return send(res, 200, {
@@ -256,9 +310,8 @@ const server = createServer(async (req, res) => {
       return send(res, 429, { error: `XCP rate limit: ${m.reason}`, limit: m.limit },
                   { "Retry-After": String(Math.max(1, m.retryAfter)), ...vHeaders });
     }
-    let body;
-    try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); }
-    catch { return send(res, 400, { error: "invalid request body" }, vHeaders); }
+    const body = asObject(await readBody(req, 64 * 1024));
+    if (!body) return send(res, 400, { error: "invalid request body" }, vHeaders);
     if (!body.footprint || !body.agentId) {
       return send(res, 400, { error: "agentId and footprint are required" }, vHeaders);
     }
@@ -275,8 +328,7 @@ const server = createServer(async (req, res) => {
   }
 
   if (path === "/v1/session/close" && req.method === "POST") {
-    let body = {};
-    try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch {}
+    const body = asObject(await readBody(req, 64 * 1024)) || {};
     const b = bindings.get(String(body.footprint || "").toLowerCase());
     if (b) b.revoked = true;
     return send(res, 200, { closed: true }, vHeaders);
@@ -289,8 +341,7 @@ const server = createServer(async (req, res) => {
         error: "administrative endpoints require a bearer token; set " +
                "XCP_ADMIN_TOKEN on the gateway" }, vHeaders);
     }
-    let body = {};
-    try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch {}
+    const body = asObject(await readBody(req, 64 * 1024)) || {};
     const b = bindings.get(String(body.footprint || "").toLowerCase());
     if (b) b.revoked = true;
     return send(res, 200, { revoked: Boolean(b) }, vHeaders);
@@ -318,16 +369,25 @@ const server = createServer(async (req, res) => {
                                      `Route through an XCP gateway.` }, vHeaders);
     }
 
-    const cap = allowanceFor(tier).body;
-    let raw;
-    try { raw = await readBody(req, cap); }
-    catch {
-      return send(res, 413, { error: `request body exceeds ${cap} bytes for ` +
-                                     `tier ${tier || "anonymous"}` }, vHeaders);
+    // Held from before the body is read until the upstream has answered, so a slow
+    // upload and a slow tool both count.
+    const release = takeSlot(key, tier);
+    if (!release) {
+      return send(res, 429, { error: "XCP rate limit: too many calls in flight",
+                              limit: "concurrency" },
+                  { "Retry-After": "1", ...vHeaders });
     }
-    let body;
-    try { body = JSON.parse(raw.toString() || "{}"); }
-    catch { return send(res, 400, { error: "invalid request body" }, vHeaders); }
+    try {
+      return await governed(req, res, { stream, ident, tier, vHeaders });
+    } finally { release(); }
+  }
+
+  return send(res, 404, { error: "no such endpoint" }, vHeaders);
+}
+
+async function governed(req, res, { stream, ident, tier, vHeaders }) {
+    const body = asObject(await readBody(req, allowanceFor(tier).body));
+    if (!body) return send(res, 400, { error: "invalid request body" }, vHeaders);
 
     const tool = String(body.tool || "");
     const scope = stream === "a2t" ? `mcp:tools/${tool}`
@@ -341,7 +401,7 @@ const server = createServer(async (req, res) => {
                               reason: mand.reason, scope }, vHeaders);
     }
 
-    const upstream = UPSTREAMS[body.server];
+    const upstream = Object.hasOwn(UPSTREAMS, body.server) && UPSTREAMS[body.server];
     if (!upstream) {
       return send(res, 404, { error: `no upstream configured for ` +
                                      `${JSON.stringify(body.server || null)}` }, vHeaders);
@@ -349,6 +409,7 @@ const server = createServer(async (req, res) => {
     try {
       const r = await fetch(upstream, {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),    // a hung tool must give its slot back
         headers: {
           "Content-Type": "application/json",
           "Mcp-Method": "tools/call", "Mcp-Name": tool,
@@ -364,10 +425,10 @@ const server = createServer(async (req, res) => {
     } catch (e) {
       return send(res, 502, { error: "upstream unavailable" }, vHeaders);
     }
-  }
+}
 
-  return send(res, 404, { error: "no such endpoint" }, vHeaders);
-});
+server.requestTimeout = 30_000;         // a whole request must arrive in this time
+server.headersTimeout = 10_000;
 
 server.listen(PORT, "127.0.0.1", () => {
   audit(`node gateway listening on 127.0.0.1:${PORT} posture=${POSTURE}`);
