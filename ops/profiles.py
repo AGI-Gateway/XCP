@@ -221,6 +221,9 @@ ENFORCE = Profile(
         "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
                           "approvals and retry answers. Required with "
                           "XCP_POLICY. It holds call arguments: protect it."),
+        "XCP_TOOL_PINS": ("path to the signed list of approved tools. Unset, any "
+                          "tool a server offers can be called."),
+        "XCP_TOOL_APPROVERS": "addresses that may approve tools",
         "XCP_JOURNAL": ("a file on a persistent volume for the tamper-evident "
                         "record of every call. Required: a call that cannot be "
                         "recorded is not made."),
@@ -283,6 +286,9 @@ PRIVATE_FEDERATION = Profile(
         "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
                           "approvals and retry answers. Required with "
                           "XCP_POLICY. It holds call arguments: protect it."),
+        "XCP_TOOL_PINS": ("path to the signed list of approved tools. Unset, any "
+                          "tool a server offers can be called."),
+        "XCP_TOOL_APPROVERS": "addresses that may approve tools",
         "XCP_JOURNAL": ("a file on a persistent volume for the tamper-evident "
                         "record of every call. Required: a call that cannot be "
                         "recorded is not made."),

@@ -94,7 +94,8 @@ def test_helm_and_compose_agree_with_the_image_contract():
 
     for f in ("gateway", "verifier"):
         t = (ROOT / "deploy" / "helm" / "templates" / f"{f}.yaml").read_text()
-        assert t.count("env:") == 1, f"{f}.yaml has duplicate env keys"
+        assert t.count(" env:") == t.count(" image:"), \
+            f"{f}.yaml has duplicate env keys"
         assert f'value: "{f}"' in t, f"{f}.yaml does not set ROLE"
 
 

@@ -1,0 +1,37 @@
+# The locked-down deployment, ready to fill in. Every line marked CHANGE is yours.
+#
+#   helm install xcp deploy/helm -f values-production.yaml
+#
+# If a control is missing the chart says which and installs nothing.
+# See docs/production.md.
+
+image:
+  digest: ""                       # CHANGE: sha256:… from the release page
+
+gateway:
+  replicas: 1                      # budgets and the journal live in one gateway
+  upstreams: {}                    # CHANGE: {crm: https://crm.internal/mcp}
+
+authority:
+  mandateSigners: []               # CHANGE: who may give agents permission
+  adminTokenSecretName: xcp-admin  # kubectl create secret generic xcp-admin --from-literal=token=…
+
+verifier:
+  enabled: false                   # your own CA vouches for agents; no blockchain
+
+mtls:
+  enabled: true
+  secretName: xcp-tls              # ca.crt (signs agents), tls.crt, tls.key
+
+production:
+  enabled: true
+  filesConfigMap: xcp-files        # policy.txt, tools.json
+  toolApprovers: []                # CHANGE
+  approvers: []                    # CHANGE if your policy asks for approvals
+  nodeKeySecretName: xcp-node      # kubectl create secret generic xcp-node --from-literal=key=0x…
+  siem:
+    url: ""                        # CHANGE
+    tokenSecretName: xcp-siem
+  network:
+    clients: []                    # CHANGE: [{namespaceSelector: {matchLabels: {team: agents}}}]
+    destinations: []               # CHANGE: [{to: [{ipBlock: {cidr: 10.20.0.0/16}}], ports: [{port: 443}]}]

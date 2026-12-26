@@ -67,6 +67,8 @@ trust:
   agent: registry           # free | registry | company
   human: enterprise         # public | general_sso | enterprise
 
+# Mounts the certificates. The gateway ends TLS with them only when
+# production.enabled is true; otherwise put something that does in front of it.
 mtls:
   enabled: true
   secretName: xcp-tls   # must contain ca.crt, tls.crt, tls.key
@@ -94,9 +96,42 @@ privateFederation:
   peerCaSecretName: ""        # e.g. xcp-internal-roots
   peerCaKey: ca.pem           # key within that secret
 
+# The locked-down deployment. Start from values-production.yaml, and see
+# docs/production.md. With enabled: true the chart does not render until every
+# control below is set, and the gateway does not start unless it can enforce them.
+production:
+  enabled: false
+  # What vouches for an agent: mtls (your own CA), oidc or chain.
+  registrar: mtls
+  # ConfigMap with policy.txt, tools.json (signed) and, if you list
+  # purposeSigners, purposes.json (signed).
+  filesConfigMap: ""
+  toolApprovers: []         # addresses that may approve tools
+  approvers: []             # addresses that may approve single calls
+  purposeSigners: []        # addresses that may sign purposes
+  toolResults: withhold     # withhold | mark, for results that read like instructions
+  nodeKeySecretName: ""     # signs journal checkpoints
+  nodeKeyKey: key
+  storage:
+    size: 10Gi
+    className: ""           # empty uses the cluster's default
+  siem:
+    url: ""                 # https address of your security tool or collector
+    format: json            # json | splunk
+    tokenSecretName: ""
+    tokenKey: token
+    caInTlsSecret: false    # true when ca.crt in the mtls secret also signs the url
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {cpu: 200m, memory: 128Mi}
+  network:
+    clients: []             # NetworkPolicy peers that may connect
+    destinations: []        # NetworkPolicy egress rules: your tools and siem.url
+
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 10001
+  fsGroup: 10001            # so the gateway can write its volume
   seccompProfile: {type: RuntimeDefault}
 containerSecurityContext:
   allowPrivilegeEscalation: false

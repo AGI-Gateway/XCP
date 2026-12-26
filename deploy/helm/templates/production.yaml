@@ -1,0 +1,69 @@
+{{- $p := .Values.production }}
+{{- if $p.enabled }}
+# What the gateway must not forget: the journal, budgets, approvals and standing.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-gateway-state
+  # Uninstalling the chart must not delete the audit record.
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if $p.storage.className }}
+  storageClassName: {{ $p.storage.className | quote }}
+  {{- end }}
+  resources: {requests: {storage: {{ $p.storage.size | quote }}}}
+---
+# Only named clients reach the gateway, and it reaches only named destinations.
+# Your cluster's network plugin has to support NetworkPolicy, or these do nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gateway
+spec:
+  podSelector: {matchLabels: {app: {{ .Release.Name }}-gateway}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: {{- toYaml $p.network.clients | nindent 8 }}
+      ports: [{port: 8080, protocol: TCP}]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- if .Values.verifier.enabled }}
+    - to: [{podSelector: {matchLabels: {app: {{ .Release.Name }}-verifier}}}]
+      ports: [{port: 8500, protocol: TCP}]
+    {{- end }}
+    {{- if .Values.server.enabled }}
+    - to: [{podSelector: {matchLabels: {app: {{ .Release.Name }}-server}}}]
+      ports: [{port: 9001, protocol: TCP}]
+    {{- end }}
+    {{- toYaml $p.network.destinations | nindent 4 }}
+{{- if .Values.server.enabled }}
+---
+# The tool server answers the gateway and nobody else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-server
+spec:
+  podSelector: {matchLabels: {app: {{ .Release.Name }}-server}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: {{ .Release.Name }}-gateway}}}]
+      ports: [{port: 9001, protocol: TCP}]
+  egress: []
+{{- end }}
+{{- if .Values.verifier.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-verifier
+spec:
+  podSelector: {matchLabels: {app: {{ .Release.Name }}-verifier}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: {{ .Release.Name }}-gateway}}}]
+      ports: [{port: 8500, protocol: TCP}]
+{{- end }}
+{{- end }}

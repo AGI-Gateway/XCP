@@ -39,6 +39,7 @@ test: ## run every test suite
 	@echo "── mandates ──"           && $(PY) tests/test_mandate.py
 	@echo "── brakes ──"             && $(PY) tests/test_brakes.py
 	@echo "── tracing ──"            && $(PY) tests/test_trace.py
+	@echo "── paved lane ──"         && $(PY) tests/test_lane.py
 	@echo "── oauth ──"              && $(PY) tests/test_oauth.py
 	@echo "── auth tiers ──"         && $(PY) tests/test_authtier.py
 	@echo "── purpose ──"            && $(PY) tests/test_purpose.py

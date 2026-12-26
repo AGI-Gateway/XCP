@@ -48,6 +48,9 @@ jobs:
           python tests/test_mandate.py
           python tests/test_brakes.py
           python tests/test_trace.py
+          # GitHub's runner ships helm. Fail, not skip, if that ever stops.
+          helm lint deploy/helm
+          XCP_REQUIRE_HELM=1 python tests/test_lane.py
           python tests/test_security_audit.py
           python tests/test_version.py
           python tests/test_performance.py

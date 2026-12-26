@@ -1,3 +1,21 @@
+{{- $p := .Values.production }}
+{{- if $p.enabled }}
+{{- /* A production gateway that is missing a control must not render. */}}
+{{- if ne (int .Values.gateway.replicas) 1 }}{{ fail "production needs gateway.replicas: 1. Budgets, approvals and the journal are kept by one gateway" }}{{ end }}
+{{- if ne .Values.gateway.posture "enforce" }}{{ fail "production needs gateway.posture: enforce" }}{{ end }}
+{{- if ne (toString .Values.gateway.security) "1" }}{{ fail "production needs gateway.security: \"1\"" }}{{ end }}
+{{- if or (not .Values.gateway.rateLimit) .Values.gateway.limitFailOpen }}{{ fail "production needs gateway.rateLimit: true and gateway.limitFailOpen: false" }}{{ end }}
+{{- if not .Values.mtls.enabled }}{{ fail "production needs mtls.enabled: true. The TLS handshake is what proves who is calling" }}{{ end }}
+{{- if not .Values.image.digest }}{{ fail "production needs image.digest. A tag can be moved to other code" }}{{ end }}
+{{- if not .Values.authority.mandateSigners }}{{ fail "production needs authority.mandateSigners, who may give agents permission" }}{{ end }}
+{{- if not .Values.authority.adminTokenSecretName }}{{ fail "production needs authority.adminTokenSecretName. Without it there is no kill switch" }}{{ end }}
+{{- if not $p.filesConfigMap }}{{ fail "production needs production.filesConfigMap, holding policy.txt and tools.json" }}{{ end }}
+{{- if not $p.toolApprovers }}{{ fail "production needs production.toolApprovers, who may approve tools" }}{{ end }}
+{{- if not $p.nodeKeySecretName }}{{ fail "production needs production.nodeKeySecretName, which signs journal checkpoints" }}{{ end }}
+{{- if not $p.siem.url }}{{ fail "production needs production.siem.url, so records also exist where this cluster cannot change them" }}{{ end }}
+{{- if not $p.network.clients }}{{ fail "production needs production.network.clients, who may connect to the gateway" }}{{ end }}
+{{- if not $p.network.destinations }}{{ fail "production needs production.network.destinations, what the gateway may connect to" }}{{ end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,11 +23,16 @@ metadata:
   labels: {app: {{ .Release.Name }}-gateway}
 spec:
   replicas: {{ .Values.gateway.replicas }}
+  {{- if $p.enabled }}
+  # Two gateways must never share the volume, not even during an upgrade.
+  strategy: {type: Recreate}
+  {{- end }}
   selector: {matchLabels: {app: {{ .Release.Name }}-gateway}}
   template:
     metadata:
       labels: {app: {{ .Release.Name }}-gateway}
     spec:
+      automountServiceAccountToken: false
       securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: gateway
@@ -70,6 +93,31 @@ spec:
             {{- if .Values.verifier.enabled }}
             - {name: XCP_VERIFY_URL, value: "http://{{ .Release.Name }}-verifier:{{ .Values.verifier.service.port }}"}
             {{- end }}
+            {{- if $p.enabled }}
+            # The gateway refuses to start if this profile cannot be enforced.
+            - {name: XCP_PROFILE, value: "production"}
+            - {name: XCP_GATEWAY_ID, value: {{ printf "%s.%s" .Release.Name .Release.Namespace | quote }}}
+            - {name: XCP_REGISTRAR, value: {{ $p.registrar | quote }}}
+            - {name: XCP_TLS_CERT, value: "/etc/xcp/tls/tls.crt"}
+            - {name: XCP_TLS_KEY, value: "/etc/xcp/tls/tls.key"}
+            - {name: XCP_CLIENT_CA_BUNDLE, value: "/etc/xcp/tls/ca.crt"}
+            - {name: XCP_POLICY, value: "/etc/xcp/files/policy.txt"}
+            - {name: XCP_TOOL_PINS, value: "/etc/xcp/files/tools.json"}
+            - {name: XCP_TOOL_APPROVERS, value: {{ join "," $p.toolApprovers | quote }}}
+            - {name: XCP_TOOL_RESULTS, value: {{ $p.toolResults | quote }}}
+            {{- if $p.approvers }}
+            - {name: XCP_APPROVERS, value: {{ join "," $p.approvers | quote }}}
+            {{- end }}
+            {{- if $p.purposeSigners }}
+            - {name: XCP_PURPOSES, value: "/etc/xcp/files/purposes.json"}
+            - {name: XCP_PURPOSE_SIGNERS, value: {{ join "," $p.purposeSigners | quote }}}
+            {{- end }}
+            - {name: XCP_JOURNAL, value: "/var/lib/xcp/journal.jsonl"}
+            - {name: XCP_BRAKES_DB, value: "/var/lib/xcp/brakes.db"}
+            - {name: XCP_STANDING_STATE, value: "/var/lib/xcp/standing.json"}
+            - name: XCP_NODE_KEY
+              valueFrom: {secretKeyRef: {name: {{ $p.nodeKeySecretName }}, key: {{ $p.nodeKeyKey }}}}
+            {{- end }}
             {{- if .Values.privateFederation.enabled }}
             {{- if .Values.privateFederation.peerCidrs }}
             - {name: XCP_PRIVATE_PEER_CIDRS, value: {{ join "," .Values.privateFederation.peerCidrs | quote }}}
@@ -78,10 +126,14 @@ spec:
             - {name: XCP_PEER_CA_BUNDLE, value: "/etc/xcp/peer-ca/{{ .Values.privateFederation.peerCaKey }}"}
             {{- end }}
             {{- end }}
-          readinessProbe: {httpGet: {path: /health, port: http}, initialDelaySeconds: 3}
-          livenessProbe:  {httpGet: {path: /health, port: http}, initialDelaySeconds: 10}
+          readinessProbe: {httpGet: {path: /health, port: http{{ if $p.enabled }}, scheme: HTTPS{{ end }}}, initialDelaySeconds: 3}
+          livenessProbe:  {httpGet: {path: /health, port: http{{ if $p.enabled }}, scheme: HTTPS{{ end }}}, initialDelaySeconds: 10}
           resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
           volumeMounts:
+            {{- if $p.enabled }}
+            - {name: state, mountPath: /var/lib/xcp}
+            - {name: files, mountPath: /etc/xcp/files, readOnly: true}
+            {{- end }}
             {{- if .Values.mtls.enabled }}
             - {name: tls, mountPath: /etc/xcp/tls, readOnly: true}
             {{- end }}
@@ -91,7 +143,37 @@ spec:
             # connect to this gateway, the other who may be a peer.
             - {name: peer-ca, mountPath: /etc/xcp/peer-ca, readOnly: true}
             {{- end }}
+        {{- if $p.enabled }}
+        # Copies the journal to the security team's tool. Outside the gateway, so a
+        # slow collector cannot slow a call.
+        - name: shipper
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            - {name: ROLE, value: "shipper"}
+            - {name: XCP_JOURNAL, value: "/var/lib/xcp/journal.jsonl"}
+            - {name: XCP_SIEM_URL, value: {{ $p.siem.url | quote }}}
+            - {name: XCP_SIEM_FORMAT, value: {{ $p.siem.format | quote }}}
+            {{- if $p.siem.caInTlsSecret }}
+            - {name: XCP_SIEM_CA, value: "/etc/xcp/tls/ca.crt"}
+            {{- end }}
+            {{- if $p.siem.tokenSecretName }}
+            - name: XCP_SIEM_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ $p.siem.tokenSecretName }}, key: {{ $p.siem.tokenKey }}}}
+            {{- end }}
+          resources: {{- toYaml $p.siem.resources | nindent 12 }}
+          volumeMounts:
+            - {name: state, mountPath: /var/lib/xcp}
+            {{- if $p.siem.caInTlsSecret }}
+            - {name: tls, mountPath: /etc/xcp/tls/ca.crt, subPath: ca.crt, readOnly: true}
+            {{- end }}
+        {{- end }}
       volumes:
+        {{- if $p.enabled }}
+        - {name: state, persistentVolumeClaim: {claimName: {{ .Release.Name }}-gateway-state}}
+        - {name: files, configMap: {name: {{ $p.filesConfigMap }}}}
+        {{- end }}
         {{- if .Values.mtls.enabled }}
         - {name: tls, secret: {secretName: {{ .Values.mtls.secretName }}}}
         {{- end }}

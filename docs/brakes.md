@@ -77,6 +77,6 @@ approved or have an undo.
   the one the tool uses.
 - **Gateways don't share totals.** Workers on one machine do. With two replicas an
   agent could spend its budget twice, so run one replica where budgets matter. The
-  Helm chart defaults to two.
+  Helm chart defaults to two, and to one in [production mode](production.md).
 - **It doesn't tell anyone a call is waiting.** Poll `/admin/approvals`.
 - **Loop counts reset on restart**, and each worker keeps its own.

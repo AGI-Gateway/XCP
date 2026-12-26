@@ -10,6 +10,7 @@ spec:
     metadata:
       labels: {app: {{ .Release.Name }}-verifier}
     spec:
+      automountServiceAccountToken: false
       securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: verifier

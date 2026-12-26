@@ -12,6 +12,17 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### The paved lane
+
+- **Approved tools.** A person signs each tool's full definition. A tool that isn't on
+  the list, or that changed since, is refused (`XCP_TOOL_PINS`). Agents can read the
+  approved text from `GET /v1/tools`. See [docs/production.md](docs/production.md).
+- **Audit export.** `ROLE=shipper` sends the journal to a security tool as JSON or
+  Splunk events. It retries until each record is accepted.
+- **A locked-down Helm mode**, `production.enabled`. It won't render with a control
+  missing. All pods stop mounting a Kubernetes token, and gateway volumes are writable
+  by the image's user.
+
 ### Tracing and the journal
 
 - **One trace per workflow.** The gateway keeps the caller's W3C `traceparent` and

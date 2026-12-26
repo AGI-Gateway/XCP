@@ -70,7 +70,8 @@ def _link(rec: dict[str, Any]) -> str:
 def _parse(line: bytes) -> Optional[dict[str, Any]]:
     try:
         rec = json.loads(line)
-        return rec if isinstance(rec, dict) and _link(rec) == rec["hash"] else None
+        return rec if (isinstance(rec, dict) and _link(rec) == rec["hash"]
+                       and type(rec["seq"]) is int) else None
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -195,6 +196,8 @@ def verify(path: str, checkpoint: Optional[dict[str, Any]] = None,
     if torn:
         problems.append("the last line is incomplete or altered")
     if checkpoint:
+        # A shipped record says where the chain stood just as well.
+        checkpoint = {**checkpoint, "head": checkpoint.get("head") or checkpoint.get("hash")}
         if signer:
             from eth_account import Account
             try:
@@ -220,7 +223,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("verify", help="check that nothing was changed or removed")
     v.add_argument("file")
-    v.add_argument("--checkpoint", help="a saved GET /admin/journal/checkpoint")
+    v.add_argument("--checkpoint", help="a saved GET /admin/journal/checkpoint, or "
+                   "any one record from your security tool")
     v.add_argument("--signer", default="", help="address the checkpoint must be from")
     s = sub.add_parser("show", help="print one workflow, one agent or the alerts")
     s.add_argument("file")
