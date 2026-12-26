@@ -20,7 +20,7 @@ First public release. Everything below is new.
 - **Audit export.** `ROLE=shipper` sends the journal to a security tool as JSON or
   Splunk events. It retries until each record is accepted.
 - **A locked-down Helm mode**, `production.enabled`. It won't render with a control
-  missing. All pods stop mounting a Kubernetes token, and gateway volumes are writable
+  missing. `scripts/trial-install.sh` tries it on a throwaway cluster. All pods stop mounting a Kubernetes token, and gateway volumes are writable
   by the image's user.
 
 ### Tracing and the journal
