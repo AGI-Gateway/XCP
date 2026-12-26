@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # OAuth app default. A GitHub App token lasts 8 hours and would be Hearth.
+  token_lifetime: never
+  lifetime_source: https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types
+  lifetime_checked: "2026-12-26"
   scopes: [repo, read:org, workflow]
   secrets:
     client_id: vault://env/connectors/github#client_id

@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # Vendor community, not reference docs.
+  token_lifetime: 14400
+  lifetime_source: https://community.dropbox.com/en/discussion/554402/is-dropbox-access-tokenwill-expire-after-some-time
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/dropbox#client_id

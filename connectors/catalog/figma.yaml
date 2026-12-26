@@ -17,6 +17,9 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  token_lifetime: 7776000
+  lifetime_source: https://developers.figma.com/docs/rest-api/oauth-apps/
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/figma#client_id

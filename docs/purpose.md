@@ -69,6 +69,10 @@ Tools are written `tool:server.tool`, so server names can't contain a dot. The m
 specific entry wins. **Anything not listed stands in Hearth**, so without this file
 Hell can reach nothing and Heaven reaches no further than Hearth would.
 
+To place catalog servers by how they authenticate, run
+`xcp catalog --reach github,notion`. See
+[tiers by authentication](https://github.com/AGI-Gateway/XCP/blob/main/connectors/README.md#tiers-by-authentication).
+
 ## What the record holds
 
 | Field | Meaning | At the gateway |

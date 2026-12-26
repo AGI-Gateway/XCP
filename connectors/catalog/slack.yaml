@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # With token rotation on, 12 hours, which would be Hearth.
+  token_lifetime: never
+  lifetime_source: https://docs.slack.dev/authentication/using-token-rotation/
+  lifetime_checked: "2026-12-26"
   scopes: [channels:read, chat:write, search:read]
   secrets:
     client_id: vault://env/connectors/slack#client_id

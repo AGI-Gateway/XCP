@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # Exactly at the one-day limit. Client-credentials tokens last 30 days.
+  token_lifetime: 86400
+  lifetime_source: https://linear.app/developers/oauth-2-0-authentication
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/linear#client_id

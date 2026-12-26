@@ -171,6 +171,43 @@ Only **158 of 9,576** entries are reachable endpoints, and they cluster in
 ecosystem today: a handful of hosted services and a very long tail of packages.
 `ecommerce` has none at all.
 
+## Tiers by authentication
+
+`xcp catalog --auth-tiers` places every entry in one of the
+[three tiers](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md) by how
+it authenticates:
+
+| Tier | Method | Curated | Wrappable | Routable | Installable |
+|---|---|---:|---:|---:|---:|
+| **Heaven** | OAuth token bound to the client's certificate (mTLS) | 0 | 0 | 0 | 0 |
+| **Hearth** | OAuth bearer token that expires within a day | 15 | 955 | 0 | 0 |
+| **Hell** | API key, password, or a token that lasts longer than a day | 6 | 623 | 0 | 0 |
+| *Undetermined* | No evidence either way | 0 | 950 | 158 | 6,869 |
+
+- **OAuth alone doesn't earn Hearth.** GitHub OAuth-app and Slack tokens don't
+  expire by default, Figma's last 90 days, and Square's and Sentry's 30. They stand
+  in Hell with Stripe's API key until you configure short-lived tokens.
+- **Confirmed or declared.** Of the 15 curated Hearth entries, 12 have a documented
+  short lifetime. The other three, and all 955 wrappable ones, declare OAuth without
+  saying how long a token lasts.
+- **The weakest accepted method counts** where a spec lists several.
+- **Undetermined is never guessed.** The gateway treats it as Hearth.
+
+Curated evidence is in each `connectors/catalog/*.yaml` file. Wrappable entries come
+from their published OpenAPI documents. To ask the 158 live servers, run
+`python scripts/build-auth-tiers.py --probe` from a network that can reach them.
+
+### Use it on a gateway
+
+```bash
+xcp catalog --reach github,notion,stripe=payments > reach.json   # then XCP_REACH=reach.json
+```
+
+**A tier grades the credential, not the danger.** Hell is the tier penitent agents
+*can* reach, so an API-key server placed there is open to the least trusted callers.
+`--reach` therefore keeps money, cloud and security servers in Hearth even when their
+credential is weak. `--open-sensitive` turns that off.
+
 ## The curated core — 21 verified services
 
 Every row links to the vendor's own MCP or API documentation. Tools listed are

@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # From the API example; the MCP server may differ.
+  token_lifetime: 2592000
+  lifetime_source: https://docs.sentry.io/api/auth/
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/sentry#client_id

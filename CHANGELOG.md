@@ -12,6 +12,13 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Tiers by authentication
+
+- **`xcp catalog --auth-tiers`** places every catalog entry in Hell, Hearth or
+  Heaven by how it authenticates, and `--reach` prints the matching `XCP_REACH`
+  list. Curated connectors now record how long their tokens last and where that is
+  documented. No entry qualifies for Heaven, and 7,977 are undetermined.
+
 ### Purpose and the three tiers
 
 - **`XCP_PURPOSES`** turns on standing. A call that serves a purpose a trusted

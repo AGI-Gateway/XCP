@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_client_creds
+  # No figure given.
+  token_lifetime: short
+  lifetime_source: https://aws.amazon.com/blogs/security/introducing-oauth-support-for-aws-mcp-server/
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/aws#client_id

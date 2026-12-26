@@ -17,6 +17,9 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  token_lifetime: 3600
+  lifetime_source: https://developers.asana.com/docs/integrating-with-asanas-mcp-server
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/asana#client_id
