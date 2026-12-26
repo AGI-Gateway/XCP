@@ -30,6 +30,7 @@ jobs:
         # actually true: the lattice, discovery and CLI layer needs nothing.
         run: |
           pip install -r requirements.txt pytest
+          npm ci --ignore-scripts --prefix core/gateway-ts
           python tests/test_providers.py
           python tests/test_federation.py
           python tests/test_identity.py
@@ -153,6 +154,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
+      - run: npm ci --ignore-scripts --prefix core/gateway-ts
       - name: Conformance against an independent implementation
         run: |
           XCP_PORT=8840 XCP_UPSTREAMS='{"research":"http://127.0.0.1:9999/mcp"}' \

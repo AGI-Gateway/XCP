@@ -67,7 +67,18 @@ stays closed.
 
 With `XCP_REGISTRAR=oidc`, the same token also opens sessions in production. A
 signed-in person's Entra token raises the human tier to H2. An app-only token leaves
-it at H0.
+it at H0, and the Entra preview issues only app-only tokens so far.
+
+## Check it against the real thing
+
+```bash
+python -m trust.oauth check                                      # your settings
+python -m trust.oauth check --token-file token.txt --cert agent.pem   # and a token
+```
+
+The first asks your identity provider for its issuer and keys and compares them with what
+this gateway expects. The second judges a real token exactly as the gateway would, and says
+which check fails. It never prints the token.
 
 ## Call it
 
@@ -88,8 +99,9 @@ the gateway and is never passed to the tool.
 
 ## What it doesn't do
 
-- **It hasn't been run against a live Entra tenant.** The tests use tokens built to
-  Entra's documented format, over real TLS connections with real certificates.
+- **No bound token from a live Entra tenant has been tried.** A weekly job compares the
+  issuer and keys with Microsoft's live service. The tokens in the tests are built to
+  Entra's documented format. If you have the preview, please run the check above.
 - **It doesn't check revocation at the issuer.** A revoked token works until it
   expires, and tokens lasting longer than a day are refused. To stop a workflow at
   once, suspend its purpose or revoke its session.

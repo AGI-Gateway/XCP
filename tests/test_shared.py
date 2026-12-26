@@ -460,7 +460,7 @@ def test_two_gateways_are_one_to_an_agent(url, server, tmp_path):
             assert r.json()["permanent"] is True
             import redis
             db = redis.Redis(port=server.port)
-            db.delete(*db.keys("{xcp}:rate:*"))
+            db.delete("-", *db.keys("{xcp}:rate:*"))
             assert go(two).status_code == 401
             assert httpx.post(two + "/v1/session/open", json={
                 "footprint": A, "agentId": 7}).status_code == 403
@@ -612,24 +612,26 @@ def test_one_address_cannot_hold_every_connection():
 def test_nor_on_a_node_gateway(script):
     from test_hardening import NODE, node_gateway
     if not NODE:
-        pytest.skip("node is not installed")
+        pytest.skip("node, or `npm ci` in core/gateway-ts, is missing")
     with node_gateway(script, **LIMITS) as (base, _):
         time.sleep(0.3)
         check_connection_limits(base)
 
 
-def test_nor_over_tls(tmp_path):
+@contextlib.contextmanager
+def over_tls(tmp_path, **env):
     import ssl
+    log = open(tmp_path / "log", "w+")
     import test_oauth as T
     ca = T.cert("ca", ca=True)
     T.write(tmp_path, "ca", ca), T.write(tmp_path, "server", T.cert("localhost", ca))
     port = free()
     p = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "core.gateway.xcp_gateway:app", "--port", str(port),
-         "--http", "core.gateway.tls:PeerCertProtocol", "--ssl-certfile",
-         str(tmp_path / "server.pem"), "--ssl-keyfile", str(tmp_path / "server.key"),
-         "--ssl-ca-certs", str(tmp_path / "ca.pem"), "--ssl-cert-reqs", "1"], cwd=ROOT,
-        env={**os.environ, **LIMITS}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ["sh", str(ROOT / "entrypoint.sh")], cwd=ROOT, stdout=log, stderr=log,
+        env={**os.environ, **LIMITS, "ROLE": "gateway", "HOST": "127.0.0.1", "PORT": str(port),
+             "PYTHONPATH": str(ROOT), "XCP_TLS_CERT": str(tmp_path / "server.pem"),
+             "XCP_TLS_KEY": str(tmp_path / "server.key"),
+             "XCP_CLIENT_CA_BUNDLE": str(tmp_path / "ca.pem"), **env})
     ctx = ssl.create_default_context(cafile=str(tmp_path / "ca.pem"))
     try:
         for _ in range(200):
@@ -638,10 +640,272 @@ def test_nor_over_tls(tmp_path):
                 break
             time.sleep(0.05)
         time.sleep(0.5)
-        check_connection_limits(f"x:{port}", ctx)
+        yield f"https://localhost:{port}", ctx
     finally:
         p.kill()
         p.wait()
+    log.seek(0)
+    assert "Traceback" not in (said := log.read()), said[-2000:]
+
+
+def test_nor_over_tls(tmp_path):
+    with over_tls(tmp_path) as (base, ctx):
+        check_connection_limits(base, ctx)
+
+
+def test_a_stalled_handshake_counts_and_is_cut_off(tmp_path):
+    with over_tls(tmp_path, XCP_HEADER_TIMEOUT="2") as (base, ctx):
+        port = int(base.rsplit(":", 1)[1])
+        for first in (b"", b"\x16\x03\x01\x02\x00\x01"):       # silence; half a hello
+            stalled = []
+            for _ in range(4):
+                c = socket.create_connection(("127.0.0.1", port), 5)
+                c.sendall(first) if first else None
+                stalled.append(c)
+            time.sleep(0.3)
+            with pytest.raises(OSError):                # this address has its four
+                ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), 5),
+                                server_hostname="localhost")
+            time.sleep(2.2)
+            for c in stalled:
+                c.settimeout(1)
+                with contextlib.suppress(ConnectionResetError):
+                    while c.recv(100):
+                        pass
+                c.close()
+            assert httpx.get(base + "/health", verify=ctx).status_code == 200
+
+
+def test_tls_survives_every_kind_of_hello(tmp_path):
+    with over_tls(tmp_path, XCP_MAX_CONNECTIONS_PER_ADDRESS="50",
+                  XCP_MAX_CONNECTIONS="50") as (base, ctx):
+        port = int(base.rsplit(":", 1)[1])
+        for i in range(60):                             # more than there are places
+            c = socket.create_connection(("127.0.0.1", port), 5)
+            if i % 3:
+                c.sendall(b"GET / HTTP/1.1\r\n\r\n" if i % 3 == 1 else os.urandom(300))
+            c.close()
+        time.sleep(0.5)                                 # long enough to notice they left
+        # The request in the same breath as the end of the handshake, many at once.
+        def ask(i):
+            with ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), 5),
+                                 server_hostname="localhost") as s:
+                s.sendall(b"GET /health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                got = b""
+                while part := s.recv(65536):
+                    got += part
+                return got.startswith(b"HTTP/1.1 200") and got.rstrip().endswith(b"}")
+        with ThreadPoolExecutor(20) as pool:
+            assert all(pool.map(ask, range(200)))
+        big = httpx.post(base + "/v1/a2t/call", verify=ctx, content=b"{" + b" " * 3_000_000)
+        assert big.status_code in (400, 401, 413, 429)
+        with httpx.Client(verify=ctx) as c:
+            assert {c.get(base + "/health").status_code for _ in range(20)} == {200}
+
+
+def test_a_request_in_the_same_packet_as_the_handshakes_end(tmp_path):
+    import ssl
+    with over_tls(tmp_path) as (base, ctx):
+        for _ in range(20):
+            with socket.create_connection(("127.0.0.1", int(base.rsplit(":", 1)[1])), 5) as c:
+                into, out = ssl.MemoryBIO(), ssl.MemoryBIO()
+                tls = ctx.wrap_bio(into, out, server_hostname="localhost")
+                while True:
+                    try:
+                        tls.do_handshake()
+                        break
+                    except ssl.SSLWantReadError:
+                        c.sendall(out.read())
+                        into.write(c.recv(65536))
+                tls.write(b"GET /health HTTP/1.1\r\nHost: x\r\n\r\n")
+                c.sendall(out.read())                   # both at once
+                got = b""
+                while b"200 OK" not in got:
+                    into.write(c.recv(65536))           # times out if the request was lost
+                    with contextlib.suppress(ssl.SSLWantReadError):
+                        got += tls.read(65536)
+
+
+# ── Node gateways and wrappers count together too ──────────────────────────
+def test_node_runs_the_same_scripts():
+    import re
+    from trust import shared as SH
+    js = (ROOT / "core/gateway-ts/state.mjs").read_text()
+    now = re.search(r"const NOW = `(.*?)`;", js, re.S)[1]
+    for name, py in (("RATE", SH._RATE), ("HOLD", SH._HOLD)):
+        assert now + re.search(rf"const {name} = NOW \+ `(.*?)`;", js, re.S)[1] == py
+    assert f"LEASE = {SH.LEASE};" in js
+
+
+def needs_node():
+    from test_hardening import NODE
+    if not NODE:
+        pytest.skip("node, or `npm ci` in core/gateway-ts, is missing")
+
+
+def test_node_gateways_share_one_allowance_with_each_other_and_python(url):
+    needs_node()
+    from test_hardening import node_call, node_gateway, slow_tool
+    ts, second = "core/gateway-ts/gateway.mjs", "impl/node/server.mjs"
+    fp = {"footprint": "0x" + "ab" * 32}
+    with slow_tool(0.4) as (up, seen):
+        env = {"XCP_SHARED_STATE": url, "XCP_UPSTREAMS": json.dumps({"s": up}),
+               "XCP_ADMIN_TOKEN": "t"}
+        with node_gateway(ts, **env) as (one, _), node_gateway(ts, **env) as (two, _), \
+                node_gateway(second, **env) as (three, _):
+            assert httpx.post(one + "/v1/session/open", json={
+                **fp, "agentId": 1, "tier": "A0xH1"}).status_code == 200
+            call = lambda b: httpx.post(b + "/v1/a2t/call", **node_call())  # noqa: E731
+            with ThreadPoolExecutor(10) as pool:
+                codes = sorted(r.status_code for r in pool.map(call, [one, two] * 5))
+            assert seen["peak"] == 4 and codes == [200] * 4 + [429] * 6, codes
+            assert call(three).status_code == 502, "the third knows the session"
+            # A0xH1 holds 150 units and a call costs 5. The Python limiter sees what is left.
+            lim = SharedLimiter(Store(url))
+            ask = lambda: lim.check(agent_key="1", tier="A0xH1", method="tools/call")  # noqa: E731
+            left = 0
+            while ask().allowed:
+                left += 1
+            assert 14 <= left <= 21, left
+            assert call(two).status_code == 429
+            import redis
+            db = redis.from_url(url)
+            db.delete("-", *db.keys("{xcp}:rate:*"))
+            r = httpx.post(three + "/admin/revoke", json=fp,
+                           headers={"authorization": "Bearer t"})
+            assert r.json()["permanent"] is True
+            for b in (one, two, three):
+                db.delete("-", *db.keys("{xcp}:rate:*"))     # strangers share one of these too
+                assert call(b).status_code == 401
+                assert httpx.post(b + "/v1/session/open", json={
+                    **fp, "agentId": 1}).status_code == 403
+            assert SharedBrakes(Store(url)).is_revoked(fp["footprint"]), "Python's list too"
+
+
+@pytest.mark.parametrize("script", ["core/gateway-ts/gateway.mjs", "impl/node/server.mjs"])
+def test_a_node_gateway_stops_without_redis_and_comes_back(script, server, url):
+    needs_node()
+    from test_hardening import node_call, node_gateway
+    opened = {"footprint": "0x" + "ab" * 32, "agentId": 1, "tier": "A1xH1"}
+    with node_gateway(script, XCP_SHARED_STATE=url) as (base, proc):
+        assert httpx.post(base + "/v1/session/open", json=opened).status_code == 200
+        ok = httpx.post(base + "/v1/a2t/call", **node_call()).status_code
+        server.stop()
+        try:
+            for _ in range(3):
+                r = httpx.post(base + "/v1/a2t/call", **node_call())
+                assert r.status_code == 503 and "not made" in r.text
+            assert httpx.get(base + "/health").status_code == 200
+        finally:
+            server.start()
+        time.sleep(1.1)
+        assert httpx.post(base + "/v1/a2t/call", **node_call()).status_code == ok
+        assert proc.poll() is None
+
+
+def test_a_redis_that_freezes_does_not_freeze_a_node_gateway(server, url):
+    needs_node()
+    import signal
+    from test_hardening import node_call, node_gateway
+    with node_gateway("core/gateway-ts/gateway.mjs", XCP_SHARED_STATE=url) as (base, _):
+        assert httpx.post(base + "/v1/a2t/call", **node_call()).status_code == 401
+        server.proc.send_signal(signal.SIGSTOP)
+        try:
+            with ThreadPoolExecutor(3) as pool:
+                rs = list(pool.map(lambda _: httpx.post(
+                    base + "/v1/a2t/call", timeout=4, **node_call()), range(3)))
+            assert [r.status_code for r in rs] == [503] * 3
+        finally:
+            server.proc.send_signal(signal.SIGCONT)
+
+
+def test_a_node_gateway_reaches_redis_over_tls_with_a_password(tmp_path):
+    needs_node()
+    import test_oauth as T
+    from test_hardening import node_gateway
+    if not REDIS:
+        pytest.skip("redis-server is not installed")
+    ca, port = T.cert("ca", ca=True), free()
+    T.write(tmp_path, "ca", ca), T.write(tmp_path, "server", T.cert("localhost", ca))
+    T.write(tmp_path, "other", T.cert("other", ca=True))
+    r = Redis(tmp_path, "--tls-port", str(port), "--tls-cert-file", str(tmp_path / "server.pem"),
+              "--tls-key-file", str(tmp_path / "server.key"), "--tls-ca-cert-file",
+              str(tmp_path / "ca.pem"), "--tls-auth-clients", "no")
+    import redis
+    redis.Redis(port=r.port).config_set("requirepass", "p@ss/word")
+    at = lambda pw, ca: f"rediss://:{pw}@localhost:{port}/2?ssl_ca_certs={tmp_path / ca}"  # noqa: E731
+    script = "core/gateway-ts/gateway.mjs"
+    try:
+        with node_gateway(script, XCP_SHARED_STATE=at("p%40ss%2Fword", "ca.pem")) as (base, _):
+            assert httpx.post(base + "/v1/session/open", json={
+                "footprint": "0x" + "ab" * 32, "agentId": 1}).status_code == 200
+        for bad in (at("wrong", "ca.pem"), at("p%40ss%2Fword", "other.pem"),
+                    at("p%40ss%2Fword", "ca.pem") + "&ssl_cert_reqs=none"):
+            with node_gateway(script, XCP_SHARED_STATE=bad) as (_, proc):
+                assert proc.wait(5), "it started anyway"
+    finally:
+        r.stop()
+
+
+def test_node_obeys_what_the_judges_and_people_decided(url, pair):
+    needs_node()
+    import subprocess as sp
+    from test_hardening import NODE
+    one = pair()
+    rec = P.sign(TP.record(), TP.KEY)
+    script = f"""
+      import {{ readFileSync, writeFileSync }} from "node:fs";
+      import {{ sharedFrom }} from "{ROOT}/core/gateway-ts/state.mjs";
+      import {{ standingFrom }} from "{ROOT}/core/gateway-ts/trust.mjs";
+      const s = standingFrom([{json.dumps(rec)}], {json.dumps(TP.REACH)}, ["{TP.HUMAN.lower()}"]);
+      s.shared = await sharedFrom();
+      const go = (purpose, target) => s.admit({{footprint: "{TP.FP}", purpose, scope: "{TP.GOOD}",
+        targets: [target], signed: true, onWire: true}});
+      console.log(JSON.stringify([await go("{TP.PID}", "{TP.MID}"), await go("", "{TP.LOW}")]));"""
+
+    def node():
+        r = sp.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
+                   env={**os.environ, "XCP_SHARED_STATE": url}, timeout=10)
+        assert not r.returncode, r.stderr
+        return json.loads(r.stdout)
+    assert [x["tier"] for x in node()] == ["hearth", "hell"] and not node()[1]["refusal"]
+    # Two calls there; the third here is the last before a person must look again.
+    assert one.admit(TP.FP, TP.PID, TP.GOOD, [TP.MID]).tier is S.Tier.HEARTH
+    assert "due for human review" in node()[0]["refusal"]
+    one.conflict(TP.FP, "", TP.GOOD, "refused here")
+    assert "refused here" in node()[1]["refusal"]
+    one.suspend(TP.PID, "on hold")
+    assert all("on hold" in x["refusal"] for x in node())
+
+
+def test_copies_of_a_wrapper_share_their_slots(url, server, monkeypatch):
+    import asyncio
+    from test_hardening import wrapped_call, wrapper
+
+    async def send(request):
+        await asyncio.sleep(0.3)
+        return httpx.Response(200, json={})
+    env = {"XCP_SHARED_STATE": url, "XCP_WRAPPER_MAX_PER_AGENT": "2",
+           "XCP_WRAPPER_MAX_IN_FLIGHT": "3"}
+
+    async def run():
+        apps = [wrapper(monkeypatch, send=send, **env)["app"] for _ in range(2)]
+        clients = [httpx.AsyncClient(transport=httpx.ASGITransport(app=a), base_url="http://x",
+                                     timeout=10) for a in apps]
+        go = lambda i, who: clients[i % 2].post("/mcp", **wrapped_call(who, id="a"))  # noqa: E731
+        first = await asyncio.gather(*[go(i, "1") for i in range(4)],
+                                     *[go(i, "2") for i in range(4)])
+        after = await go(0, "1")
+        server.stop()
+        try:
+            gone = await go(0, "1")
+        finally:
+            server.start()
+        return [r.status_code for r in first], after.status_code, gone
+    codes, after, gone = asyncio.run(run())
+    each = {codes[:4].count(200), codes[4:].count(200)}
+    assert each == {1, 2} and codes.count(429) == 5, codes      # two at most, three in all
+    assert after == 200 and gone.status_code == 503 and "not made" in gone.text
 
 
 def test_a_tool_server_takes_many_from_one_gateway():

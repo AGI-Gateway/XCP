@@ -4,6 +4,7 @@ An independent XCP gateway written against `docs/protocol.md` and the
 conformance clauses, **not** by porting the Python source.
 
 ```bash
+npm ci --ignore-scripts --prefix core/gateway-ts    # once
 XCP_UPSTREAMS='{"research":"https://your-mcp/mcp"}' node core/gateway-ts/gateway.mjs
 xcp conform http://127.0.0.1:8080
 ```
@@ -18,7 +19,7 @@ with ambitions.
 **Result: 15/15, conformant on core, stateless and security profiles.** The
 specification is implementable from the document.
 
-Dependency-free (`node:http` only), so it runs anywhere Node does and can be
+It uses Node's own modules and one library, [below](#its-one-dependency), so it can be
 audited in one sitting.
 
 ## What it implements
@@ -50,6 +51,18 @@ Set these and it checks what the Python gateway checks:
 It never grants Heaven, which takes the judges' votes and a bound OAuth token. A target
 placed in Heaven is refused here.
 
-The signature code is in `core/gateway-ts/trust.mjs`. It's tested against `eth_account`
-but hasn't been reviewed by anyone outside the project, and kills last until restart. Use
-the Python gateway to protect something that matters.
+With `XCP_SHARED_STATE` set, several Node gateways share limits, sessions, revocations and
+kills through Redis, as [the Python ones do](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md#run-several-gateways-as-one).
+They share one allowance and one list of revoked agents with the Python gateways too, and
+obey what your judges decide there. Sessions stay separate, and a kill made by a Node
+gateway isn't seen by the Python ones. Without it, kills and revocations last until restart.
+
+There's no policy, budget, approval or journal here. Use the Python gateway to protect
+something that matters.
+
+## Its one dependency
+
+Signatures are checked with [`@noble/curves`](https://github.com/paulmillr/noble-curves)
+**2.3.0**. Its authors say Trail of Bits audited that release in August 2026, all of it.
+Later releases came after the audit, so the version is exact and `package-lock.json` holds
+its fingerprint. Before changing it, read what the new version's README says was audited.

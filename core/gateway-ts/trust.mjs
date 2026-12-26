@@ -12,101 +12,16 @@
  *              the certificate, which only the Python gateway checks, so a target
  *              placed in Heaven is refused.
  *
- * Node has no keccak256 and cannot recover a signer, so both are below. They only
- * check public values: nothing here ever holds a private key, so the arithmetic
- * does not need to hide its timing. Do not sign with it.
+ * Node has no keccak256 and cannot recover a signer. Both come from @noble/curves,
+ * pinned to a release that was itself audited; README.md says which and why.
  */
 import { readFileSync } from "node:fs";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
 
-// ── keccak256 (the original padding, which is not SHA3-256's) ──────────────
-const M64 = (1n << 64n) - 1n;
-const ROUND = [], ROT = [];
-{
-  let r = 1n;                              // the LFSR that defines the constants
-  for (let i = 0; i < 24; i++) {
-    let c = 0n;
-    for (let j = 0; j < 7; j++) {
-      if (r & 1n) c |= 1n << ((1n << BigInt(j)) - 1n);
-      r = (r << 1n) ^ ((r >> 7n) * 0x171n);
-    }
-    ROUND.push(c);
-  }
-  let x = 1, y = 0;
-  for (let t = 0; t < 24; t++) {
-    ROT[x + 5 * y] = BigInt(((t + 1) * (t + 2) / 2) % 64);
-    [x, y] = [y, (2 * x + 3 * y) % 5];
-  }
-  ROT[0] = 0n;
-}
-const rotl = (v, n) => n ? ((v << n) | (v >> (64n - n))) & M64 : v;
-
-export function keccak256(data) {
-  const input = Buffer.from(data), rate = 136;
-  const padded = Buffer.alloc((Math.floor(input.length / rate) + 1) * rate);
-  input.copy(padded);
-  padded[input.length] ^= 0x01;
-  padded[padded.length - 1] ^= 0x80;
-  let s = new Array(25).fill(0n);
-  for (let off = 0; off < padded.length; off += rate) {
-    for (let i = 0; i < rate / 8; i++) s[i] ^= padded.readBigUInt64LE(off + 8 * i);
-    for (let round = 0; round < 24; round++) {
-      const c = [0, 1, 2, 3, 4].map((x) => s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20]);
-      const b = new Array(25);
-      for (let x = 0; x < 5; x++) {
-        const d = c[(x + 4) % 5] ^ rotl(c[(x + 1) % 5], 1n);
-        for (let y = 0; y < 5; y++) {
-          b[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(s[x + 5 * y] ^ d, ROT[x + 5 * y]);
-        }
-      }
-      for (let y = 0; y < 25; y += 5) {
-        for (let x = 0; x < 5; x++) {
-          s[y + x] = b[y + x] ^ ((b[y + (x + 1) % 5] ^ M64) & b[y + (x + 2) % 5]);
-        }
-      }
-      s[0] ^= ROUND[round];
-    }
-  }
-  const out = Buffer.alloc(32);
-  for (let i = 0; i < 4; i++) out.writeBigUInt64LE(s[i], 8 * i);
-  return out;
-}
-
+// ── hashes and signers ─────────────────────────────────────────────────────
+export const keccak256 = (data) => Buffer.from(keccak_256(new Uint8Array(Buffer.from(data))));
 export const digest = (data) => "0x" + keccak256(data).toString("hex");
-
-// ── recovering a signer (secp256k1) ────────────────────────────────────────
-const P = 2n ** 256n - 2n ** 32n - 977n;
-const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-const G = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,
-           0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n, 1n];
-const mod = (a, m = P) => { const r = a % m; return r < 0n ? r + m : r; };
-
-function pow(b, e, m) {
-  let r = 1n;
-  for (b = mod(b, m); e; e >>= 1n) { if (e & 1n) r = r * b % m; b = b * b % m; }
-  return r;
-}
-const inverse = (a, m) => pow(a, m - 2n, m);
-
-// Jacobian coordinates; z = 0 is the point at infinity.
-function double([x, y, z]) {
-  if (!y || !z) return [0n, 1n, 0n];
-  const yy = y * y % P, s = 4n * x * yy % P, m = 3n * x * x % P;
-  const nx = mod(m * m - 2n * s);
-  return [nx, mod(m * (s - nx) - 8n * yy * yy), 2n * y * z % P];
-}
-function add(p, q) {
-  if (!p[2]) return q;
-  if (!q[2]) return p;
-  const zp = p[2] * p[2] % P, zq = q[2] * q[2] % P;
-  const u1 = p[0] * zq % P, u2 = q[0] * zp % P;
-  const s1 = p[1] * zq % P * q[2] % P, s2 = q[1] * zp % P * p[2] % P;
-  if (u1 === u2) return s1 === s2 ? double(p) : [0n, 1n, 0n];
-  const h = mod(u2 - u1), r = mod(s2 - s1), hh = h * h % P, hhh = h * hh % P;
-  const v = u1 * hh % P, x = mod(r * r - hhh - 2n * v);
-  return [x, mod(r * (v - x) - s1 * hhh), h * p[2] % P * q[2] % P];
-}
-
-const num = (b) => BigInt("0x" + b.toString("hex"));
 const word = (n) => Buffer.from(n.toString(16).padStart(64, "0"), "hex");
 
 /** The address that signed this 32-byte hash, or null. */
@@ -114,25 +29,14 @@ export function recover(hash, signature) {
   const hex = String(signature).replace(/^0x/i, "");
   if (!/^[0-9a-fA-F]{130}$/.test(hex)) return null;
   const sig = Buffer.from(hex, "hex");
-  const r = num(sig.subarray(0, 32)), s = num(sig.subarray(32, 64));
   const v = sig[64] >= 27 ? sig[64] - 27 : sig[64];
-  if (v > 1 || !r || !s || r >= N || s >= N) return null;
-  const yy = (r * r % P * r + 7n) % P;
-  let y = pow(yy, (P + 1n) / 4n, P);
-  if (y * y % P !== yy) return null;       // r is not on the curve
-  if (Number(y & 1n) !== v) y = P - y;
-  const inv = inverse(r, N);
-  const a = mod(-num(hash) * inv, N), b = s * inv % N, R = [r, y, 1n], GR = add(G, R);
-  let q = [0n, 1n, 0n];
-  for (let i = 255n; i >= 0n; i--) {
-    q = double(q);
-    const pick = ((a >> i) & 1n ? 1 : 0) + ((b >> i) & 1n ? 2 : 0);
-    if (pick) q = add(q, pick === 1 ? G : pick === 2 ? R : GR);
-  }
-  if (!q[2]) return null;
-  const zi = inverse(q[2], P), z2 = zi * zi % P;
-  const pub = Buffer.concat([word(q[0] * z2 % P), word(q[1] * z2 % P * zi % P)]);
-  return "0x" + keccak256(pub).subarray(12).toString("hex");
+  if (v > 1) return null;
+  try {
+    const pub = secp256k1.Signature
+      .fromBytes(new Uint8Array([v, ...sig.subarray(0, 64)]), "recovered")
+      .recoverPublicKey(new Uint8Array(hash)).toBytes(false);
+    return "0x" + keccak256(pub.subarray(1)).subarray(12).toString("hex");
+  } catch { return null; }                 // r or s out of range, or not on the curve
 }
 
 /** The signer of a plain-text message (EIP-191). */
@@ -220,7 +124,7 @@ function loadPurposes(records, signers) {
     const { signature, ...body } = rec;
     const who = recoverText("XCP-Purpose-v1:" + digest(JSON.stringify(sorted(body))), signature);
     if (!who || !signers.has(who)) throw new Error(`${id}: not signed by a trusted signer`);
-    out.set(id, { rec, calls: 0 });
+    out.set(id, { rec, calls: 0, digest: digest(JSON.stringify(sorted(body))) });
   }
   return out;
 }
@@ -231,7 +135,8 @@ const RANK = { hell: 0, hearth: 1, heaven: 2 };
 class Standing {
   constructor(purposes, reach) {
     this.purposes = purposes;
-    this.killed = new Map();               // footprint -> why. Until restart.
+    this.shared = null;                    // state.mjs, when several gateways count as one
+    this.kills = new Map();                // footprint -> why. Until restart.
     if (reach === null || typeof reach !== "object" || Array.isArray(reach)) {
       throw new Error("XCP_REACH must map targets to tiers");
     }
@@ -255,14 +160,23 @@ class Standing {
     return found;
   }
 
+  /** What is known of this agent beyond the signed records. */
+  async known(footprint) {
+    if (this.shared) return this.shared.standing(footprint);
+    return { killed: this.kills.get(footprint) || "", suspended: {}, downgraded: {}, calls: null };
+  }
+
   /** Why this call does not serve the purpose it names, or "". */
-  unfit(footprint, id, scope) {
+  unfit(footprint, id, scope, known) {
     if (!id) return "no purpose stated";
     const e = this.purposes.get(id);
     if (!e || !e.rec.agents.includes(footprint)) return "purpose is not one this agent was given";
     if (e.rec.notAfter <= Date.now() / 1000) return "purpose has expired and needs a person to renew it";
     if (!e.rec.scopes.some((s) => covers(s, scope))) return `${scope} does not serve this purpose`;
-    if (e.calls >= e.rec.reviewAfterCalls) return "purpose is due for human review";
+    if (Object.hasOwn(known.suspended, id)) return `suspended by a person: ${known.suspended[id]}`;
+    if (Object.hasOwn(known.downgraded, `${footprint}|${id}`)) return "downgraded by the judges";
+    const calls = known.calls ? Number(known.calls.get(`${id}@${e.digest}`) || 0) : e.calls;
+    if (calls >= e.rec.reviewAfterCalls) return "purpose is due for human review";
     return "";
   }
 
@@ -281,24 +195,38 @@ class Standing {
   }
 
   /** A check refused this call. In Hell that ends the agent's Hell traffic. */
-  conflict(footprint, id, scope, why) {
-    if (this.unfit(footprint, id, scope) && !this.killed.has(footprint)) {
-      this.killed.set(footprint, why);
-    }
+  async conflict(footprint, id, scope, why, known = null) {
+    known ??= await this.known(footprint);
+    if (!this.unfit(footprint, id, scope, known) || known.killed) return;
+    if (this.shared) await this.shared.kill(footprint, why);
+    else this.kills.set(footprint, why);
   }
 
-  admit({ footprint, purpose, scope, targets, signed, onWire }) {
-    const unfit = this.unfit(footprint, purpose, scope);
+  /** The person's word on work this call belongs to, whichever purpose it names. */
+  stopped(footprint, id, scope, known) {
+    for (const [pid, why] of Object.entries(known.suspended)) {
+      const e = this.purposes.get(pid);
+      if (e?.rec.agents.includes(footprint)
+          && (pid === id || e.rec.scopes.some((s) => covers(s, scope)))) return why;
+    }
+    return "";
+  }
+
+  async admit({ footprint, purpose, scope, targets, signed, onWire }) {
+    const known = await this.known(footprint);
+    const unfit = this.unfit(footprint, purpose, scope, known);
     const why = !signed ? "the mandate is not signed by anyone this gateway trusts"
       : !onWire ? "the connection does not show the agent's certificate" : unfit;
     const tier = why ? "hell" : "hearth";
     const stop = (refusal) => ({ tier, refusal });
-    if (tier === "hell" && this.killed.has(footprint)) {
-      return stop(`killed after a conflict: ${this.killed.get(footprint)}`);
+    const halted = this.stopped(footprint, purpose, scope, known);
+    if (halted) return stop(`purpose suspended by a person: ${halted}`);
+    if (tier === "hell" && known.killed) {
+      return stop(`killed after a conflict: ${known.killed}`);
     }
     const cite = this.forbidden(footprint, purpose, scope);
     if (cite) {
-      this.conflict(footprint, purpose, scope, `${scope} is forbidden under ${cite}`);
+      await this.conflict(footprint, purpose, scope, `${scope} is forbidden under ${cite}`, known);
       return stop(`${scope} is forbidden under ${cite}`);
     }
     const at = targets.map((t) => [t, this.tierOf(t)]);
@@ -315,7 +243,10 @@ class Standing {
         return stop(`${at[i - 1][0]} stands in ${at[i - 1][1]} and may not serve ${at[i][0]}`);
       }
     }
-    if (tier === "hearth") this.purposes.get(purpose).calls += 1;
+    if (tier === "hearth") {
+      const e = this.purposes.get(purpose);
+      if (this.shared) await this.shared.spend(purpose, e.digest); else e.calls += 1;
+    }
     return { tier, refusal: "" };
   }
 }
@@ -358,6 +289,10 @@ export function addressOf(ip) {
     : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
   return all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
 }
+
+/** For tests: standing from signed records already read. */
+export const standingFrom = (records, reach, signers) =>
+  new Standing(loadPurposes(records, new Set(signers)), reach);
 
 // ── from the environment ───────────────────────────────────────────────────
 function addresses(env, name) {

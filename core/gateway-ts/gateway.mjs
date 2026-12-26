@@ -14,8 +14,8 @@
  * clauses, not by porting Python. Where the two disagree, the disagreement is
  * the finding.
  *
- * Deliberately dependency-free (node:http only), so it can be run anywhere
- * Node exists and audited in one sitting.
+ * One dependency, for signatures (see README.md), so it can be audited in one
+ * sitting. Install it once with `npm ci --ignore-scripts` in this directory.
  *
  *     node core/gateway-ts/gateway.mjs            # port 8080
  *     XCP_PORT=8099 node core/gateway-ts/gateway.mjs
@@ -23,6 +23,7 @@
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { SharedStateDown, sharedFrom } from "./state.mjs";
 import { limitConnections, trustFrom } from "./trust.mjs";
 
 const PORT = Number(process.env.XCP_PORT || 8080);
@@ -35,6 +36,16 @@ const UPSTREAMS = JSON.parse(process.env.XCP_UPSTREAMS || "{}");
 // Signed mandates, the caller's certificate, and tiers. A mistake here stops the
 // start: a control that is configured and not working is worse than none.
 const TRUST = trustFrom();
+// With XCP_SHARED_STATE several gateways count as one; see state.mjs.
+const SHARED = await sharedFrom();
+if (TRUST.standing) TRUST.standing.shared = SHARED;
+// Agents a person revoked. An agent must not be able to open its way back in.
+const revoked = new Set();
+const isRevoked = async (fp) => revoked.has(fp) || Boolean(await SHARED?.revoked(fp));
+async function revoke(fp) {
+  revoked.add(fp);
+  await SHARED?.revoke(fp);
+}
 
 const PROTOCOL_VERSIONS = ["0.1", "0.2"];
 const PROTOCOL_CURRENT = "0.2";
@@ -44,7 +55,7 @@ const FEATURES = ["session", "mandate", "stateless", "limits"];
 // Bindings are capped at seven days by the protocol, so expiry is not optional.
 const bindings = new Map();           // footprint -> binding
 
-function bind({ agentId, chainId, footprint, tier, mandateRoot, rails }) {
+async function bind({ agentId, chainId, footprint, tier, mandateRoot, rails }) {
   const b = {
     agentId, chainId, footprint,
     tier: tier || "A0xH0",
@@ -53,12 +64,15 @@ function bind({ agentId, chainId, footprint, tier, mandateRoot, rails }) {
     notAfter: Math.floor(Date.now() / 1000) + 7 * 86400,
     revoked: false,
   };
-  bindings.set(footprint.toLowerCase(), b);
+  if (SHARED) await SHARED.open(footprint.toLowerCase(), b, 7 * 86400);
+  else bindings.set(footprint.toLowerCase(), b);
   return b;
 }
 
-function verify(footprint) {
-  const b = bindings.get(String(footprint || "").toLowerCase());
+async function verify(footprint) {
+  const fp = String(footprint || "").toLowerCase();
+  if (await isRevoked(fp)) return null;
+  const b = SHARED ? await SHARED.session(fp) : bindings.get(fp);
   if (!b) return null;
   if (b.revoked) return null;
   if (b.notAfter < Math.floor(Date.now() / 1000)) return null;
@@ -87,13 +101,19 @@ const MAX_TRACKED = 50000;            // a limiter keyed on caller input must be
 
 function allowanceFor(tier) { return ALLOWANCES[tier] || ANONYMOUS; }
 
-function meter(key, tier, method, bodyBytes) {
+async function meter(key, tier, method, bodyBytes) {
   if (!RATE_LIMIT) return { allowed: true };
   const a = allowanceFor(tier);
   const cost = COST[method] ?? COST._default;
   if (bodyBytes > a.body) {
     return { allowed: false, limit: "body", retryAfter: 0,
              reason: `request body exceeds ${a.body} bytes for tier ${tier || "anonymous"}` };
+  }
+  if (SHARED) {
+    // The key begins with the tier; Python hashes the two apart.
+    const wait = await SHARED.rate(tier, key.slice(key.indexOf("|") + 1), a, cost);
+    return !wait ? { allowed: true } : { allowed: false, limit: "rate", retryAfter: wait,
+      reason: `rate limit for tier ${tier || "anonymous"} (${a.rate}/min)` };
   }
   const now = Date.now() / 1000;
   let b = buckets.get(key);
@@ -124,25 +144,34 @@ const MAX_IN_FLIGHT = 256;
 const inFlight = new Map();
 let totalInFlight = 0;
 
-function takeSlot(key, tier) {
+async function takeSlot(key, tier) {
   if (!RATE_LIMIT) return () => {};
-  const n = inFlight.get(key) || 0;
-  if (n >= allowanceFor(tier).conc || totalInFlight >= MAX_IN_FLIGHT) return null;
+  const n = inFlight.get(key) || 0, most = allowanceFor(tier).conc;
+  if (n >= most || totalInFlight >= MAX_IN_FLIGHT) return null;
+  // Taken here before asking elsewhere, so nothing slips in while we wait.
   inFlight.set(key, n + 1);
   totalInFlight += 1;
-  let held = true;
-  return () => {
+  let held = true, giveBack = () => {};
+  const release = () => {
     if (!held) return;
     held = false;
     totalInFlight -= 1;
     const left = inFlight.get(key) - 1;
     if (left > 0) inFlight.set(key, left); else inFlight.delete(key);
+    giveBack();
   };
+  if (!SHARED) return release;
+  try {
+    const lease = await SHARED.hold(tier, key, most);
+    if (lease) { giveBack = lease; return release; }
+  } catch (e) { release(); throw e; }
+  release();
+  return null;
 }
 
 // ── identity and mandate ───────────────────────────────────────────────────
 
-function parseIdentity(header, socket) {
+async function parseIdentity(header, socket) {
   // XCP-Agent-Identity: <agentId>;<chainId>;<footprint>
   if (!header) return { ok: false, reason: "no identity header" };
   const parts = String(header).split(";");
@@ -162,7 +191,7 @@ function parseIdentity(header, socket) {
   }
   const off = TRUST.offWire(socket, footprint);
   if (off) return { ok: false, reason: off };
-  const binding = verify(footprint);
+  const binding = await verify(footprint);
   if (!binding) return { ok: false, reason: "footprint is not bound to any session" };
   if (Number(agentId) !== binding.agentId) {
     return { ok: false, reason: "agent does not match the bound session" };
@@ -286,6 +315,10 @@ const listener = (req, res) => {
   handle(req, res).catch((e) => {
     if (!(e instanceof TooLarge)) audit(`ERROR ${e.name}: ${e.message}`);
     if (res.headersSent) return res.destroy();
+    if (e instanceof SharedStateDown) {
+      return send(res, 503, { error: `XCP: ${e.message}; the call was not made` },
+                  { "Retry-After": "2" });
+    }
     if (e instanceof TooLarge) {
       return send(res, 413, { error: e.message }, { Connection: "close" });
     }
@@ -322,7 +355,7 @@ async function handle(req, res) {
   const vHeaders = { "XCP-Version": neg.version };
 
   if (path === "/v1/session/open" && req.method === "POST") {
-    const m = meter(clientKey(req, null), "", "tools/list", 0);
+    const m = await meter(clientKey(req, null), "", "tools/list", 0);
     if (!m.allowed) {
       return send(res, 429, { error: `XCP rate limit: ${m.reason}`, limit: m.limit },
                   { "Retry-After": String(Math.max(1, m.retryAfter)), ...vHeaders });
@@ -337,7 +370,11 @@ async function handle(req, res) {
     // A certificate your CA signed makes the agent registered (A1). It says nothing
     // of a company or a person, whatever the caller claims.
     if (TRUST.tls) body.tier = /^A[12]xH/.test(body.tier) ? "A1xH0" : "A0xH0";
-    const b = bind({
+    if (await isRevoked(String(body.footprint).toLowerCase())) {
+      return send(res, 403, { error: "this session was revoked by a person and cannot be " +
+                                     "reopened by the agent" }, vHeaders);
+    }
+    const b = await bind({
       agentId: Number(body.agentId), chainId: Number(body.chainId || 8453),
       footprint: String(body.footprint), tier: body.tier,
       mandateRoot: body.mandateRoot, rails: body.rails,
@@ -351,8 +388,10 @@ async function handle(req, res) {
 
   if (path === "/v1/session/close" && req.method === "POST") {
     const body = asObject(await readBody(req, 64 * 1024)) || {};
-    const b = bindings.get(String(body.footprint || "").toLowerCase());
-    if (b) b.revoked = true;
+    const fp = String(body.footprint || "").toLowerCase();
+    const off = TRUST.offWire(req.socket, fp);
+    if (off) return send(res, 403, { error: off }, vHeaders);
+    if (SHARED) await SHARED.close(fp); else bindings.delete(fp);
     return send(res, 200, { closed: true }, vHeaders);
   }
 
@@ -364,9 +403,11 @@ async function handle(req, res) {
                "XCP_ADMIN_TOKEN on the gateway" }, vHeaders);
     }
     const body = asObject(await readBody(req, 64 * 1024)) || {};
-    const b = bindings.get(String(body.footprint || "").toLowerCase());
-    if (b) b.revoked = true;
-    return send(res, 200, { revoked: Boolean(b) }, vHeaders);
+    const fp = String(body.footprint || "").toLowerCase();
+    // Known or not: it may have a session at another gateway, or be about to open one.
+    const ok = /^0x[0-9a-f]{64}$/.test(fp);
+    if (ok) await revoke(fp);
+    return send(res, 200, { revoked: ok, permanent: ok && Boolean(SHARED) }, vHeaders);
   }
 
   if ((path === "/v1/a2t/call" || path === "/v1/a2a/delegate" ||
@@ -376,10 +417,10 @@ async function handle(req, res) {
     // Identity first, so the caller's tier decides their allowance. But the
     // limiter runs whether or not they are verified: rejecting with 401 still
     // costs a lookup, so an unauthenticated flood must be metered too.
-    const ident = parseIdentity(req.headers["xcp-agent-identity"], req.socket);
+    const ident = await parseIdentity(req.headers["xcp-agent-identity"], req.socket);
     const tier = ident.ok ? ident.binding.tier : "";
     const key = clientKey(req, ident.ok ? ident.binding : null);
-    const pre = meter(key, tier, "tools/call", 0);
+    const pre = await meter(key, tier, "tools/call", 0);
     if (!pre.allowed) {
       return send(res, 429, { error: `XCP rate limit: ${pre.reason}`, limit: pre.limit },
                   { "Retry-After": String(Math.max(1, pre.retryAfter)), ...vHeaders });
@@ -393,7 +434,7 @@ async function handle(req, res) {
 
     // Held from before the body is read until the upstream has answered, so a slow
     // upload and a slow tool both count.
-    const release = takeSlot(key, tier);
+    const release = await takeSlot(key, tier);
     if (!release) {
       return send(res, 429, { error: "XCP rate limit: too many calls in flight",
                               limit: "concurrency" },
@@ -420,14 +461,14 @@ async function governed(req, res, { stream, ident, tier, vHeaders }) {
     const purpose = String(req.headers["xcp-purpose"] || "").trim();
     const mand = checkMandate(req.headers["xcp-mandate"], scope, footprint);
     if (!mand.ok && POSTURE === "enforce") {
-      TRUST.standing?.conflict(footprint, purpose, scope, mand.reason);
+      await TRUST.standing?.conflict(footprint, purpose, scope, mand.reason);
       audit(`${stream} BLOCKED ${scope} (${mand.reason})`);
       return send(res, 403, { error: "XCP: action not covered by the mandate",
                               reason: mand.reason, scope }, vHeaders);
     }
 
     if (TRUST.standing) {
-      const place = TRUST.standing.admit({
+      const place = await TRUST.standing.admit({
         footprint, purpose, scope, onWire: ident.ok, signed: TRUST.signed && mand.ok,
         targets: stream === "a2t" ? [`tool:${body.server}.${tool}`]
                : stream === "a2a" ? [`agent:${body.peerDid || ""}`]

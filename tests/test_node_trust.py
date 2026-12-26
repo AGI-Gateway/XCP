@@ -1,8 +1,8 @@
 """
 Do the Node gateways believe the same signatures the Python gateway does?
 
-The hash and the signer recovery in core/gateway-ts/trust.mjs were written for this
-repository, so they are held to eth_account's answers over many inputs, good and
+They use a different library, and the message layouts in core/gateway-ts/trust.mjs were
+written here, so both are held to eth_account's answers over many inputs, good and
 spoiled. Then both gateways run, over TLS, with certificates.
 """
 from __future__ import annotations
@@ -35,10 +35,11 @@ from protocol.hashing import digest                 # noqa: E402
 from test_hardening import GATEWAYS, slow_tool      # noqa: E402
 from trust import purpose as P                      # noqa: E402
 
-NODE = shutil.which("node")
+# Their one dependency is installed with `npm ci` in core/gateway-ts.
+NODE = (ROOT / "core/gateway-ts/node_modules/@noble/curves").is_dir() and shutil.which("node")
 if not NODE and os.getenv("CI"):
-    raise SystemExit("node is not installed, so the Node gateways went untested")
-pytestmark = pytest.mark.skipif(not NODE, reason="node is not installed")
+    raise SystemExit("node, or `npm ci` in core/gateway-ts, is missing, so the Node gateways went untested")
+pytestmark = pytest.mark.skipif(not NODE, reason="node, or `npm ci` in core/gateway-ts, is missing")
 
 SPONSOR, STRANGER, HUMAN = ("0x" + d * 64 for d in "567")
 N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
@@ -64,6 +65,17 @@ def node(jobs):
                        capture_output=True, text=True)
     assert not r.returncode, r.stderr
     return json.loads(r.stdout)
+
+
+def test_the_cryptography_is_the_audited_release_and_nothing_else():
+    d = ROOT / "core/gateway-ts"
+    assert json.loads((d / "package.json").read_text())["dependencies"] == {
+        "@noble/curves": "2.3.0"}
+    lock = json.loads((d / "package-lock.json").read_text())["packages"]
+    assert {k: v["version"] for k, v in lock.items() if k} == {
+        "node_modules/@noble/curves": "2.3.0", "node_modules/@noble/hashes": "2.3.0"}
+    for v in list(lock.values())[1:]:
+        assert v["resolved"].startswith("https://registry.npmjs.org/") and v["integrity"]
 
 
 def test_the_hash_is_keccak256_at_every_length():

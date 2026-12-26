@@ -228,6 +228,74 @@ class Verifier:
                 "tls_client_certificate_bound_access_tokens": True}
 
 
+def check(env: Mapping[str, str], token: str = "", cert: bytes = b"",
+          get: Optional[Callable[[str], Any]] = None) -> list[tuple[bool, str]]:
+    """
+    Ask the identity provider itself whether these settings are right, and judge one
+    token as the gateway would. Returns (passed, what was checked) lines.
+    """
+    import httpx
+
+    def fetch(url: str) -> Any:
+        r = httpx.get(url, timeout=10, follow_redirects=False)
+        r.raise_for_status()
+        return r.json()
+    get = get or fetch
+    out: list[tuple[bool, str]] = []
+    try:
+        v = from_env(env)
+    except OAuthError as e:
+        return [(False, f"settings: {e}")]
+    if v is None:
+        return [(False, "settings: OAuth is not configured (set XCP_ENTRA_TENANT and "
+                        "XCP_OAUTH_AUDIENCE)")]
+    out.append((True, f"settings are complete; audience {v.audience}, role {v.role}"))
+    issuer = next((i for i in v.issuers if i.endswith("/v2.0")), v.issuer)
+    try:
+        doc = get(issuer.rstrip("/") + "/.well-known/openid-configuration")
+        out.append((doc.get("issuer") == issuer,
+                    f"the provider calls itself {doc.get('issuer')!r}; this gateway expects "
+                    f"{issuer!r}"))
+        source = v.keys._source
+        out.append((doc.get("jwks_uri") == source,
+                    f"it publishes its keys at {doc.get('jwks_uri')!r}; this gateway reads "
+                    f"{source!r}"))
+    except Exception as e:                              # noqa: BLE001
+        out.append((False, f"could not read the provider's description ({type(e).__name__})"))
+    n = len(v.keys._keys)
+    out.append((n > 0, f"{n} signing keys were read"))
+    if token:
+        try:
+            g = v.verify("Bearer " + token, cert or None)
+            out.append((True, f"the token is good: client {g.client or g.subject}, "
+                              f"{'a person' if g.human else 'an app'}"))
+            out.append((g.heaven, f"it {'carries' if g.heaven else 'does not carry'} the role "
+                                  f"{v.role}, which Heaven needs"))
+        except OAuthError as e:
+            out.append((False, f"the token would be refused: {e}"))
+    return out
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    import argparse
+    import ssl
+    ap = argparse.ArgumentParser(prog="python -m trust.oauth")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="test the gateway's OAuth settings against the real "
+                                     "identity provider, and a token if you have one")
+    c.add_argument("--token-file", help="a file holding one access token; it is never printed")
+    c.add_argument("--cert", help="the agent's certificate (PEM) the token is bound to")
+    a = ap.parse_args(argv)
+    token = Path(a.token_file).read_text().strip() if a.token_file else ""
+    cert = ssl.PEM_cert_to_DER_cert(Path(a.cert).read_text()) if a.cert else b""
+    lines = check(os.environ, token, cert)
+    for ok, what in lines:
+        print(("ok    " if ok else "FAIL  ") + what)
+    if not token:
+        print("note  no token was tried; add --token-file and --cert to try one")
+    return 0 if all(ok for ok, _ in lines) else 1
+
+
 def from_env(env: Optional[Mapping[str, str]] = None) -> Optional[Verifier]:
     """None when OAuth is not configured. Raises when it is half-configured."""
     env = os.environ if env is None else env
@@ -253,3 +321,7 @@ def from_env(env: Optional[Mapping[str, str]] = None) -> Optional[Verifier]:
         raise OAuthError("OAuth needs XCP_ENTRA_TENANT, or both XCP_OIDC_ISSUER "
                          "and XCP_OAUTH_JWKS")
     return Verifier(issuers={issuer}, audience=audience, role=role, keys=Keys(jwks))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

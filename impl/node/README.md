@@ -9,6 +9,7 @@ specification and the conformance clauses rather than by porting the Python. It
 implements the `core` and `security` profiles.
 
 ```bash
+npm ci --ignore-scripts --prefix ../../core/gateway-ts    # once
 node server.mjs                       # listens on 8080
 xcp conform http://127.0.0.1:8080 --profile core,security
 ```
@@ -38,6 +39,11 @@ Set these and it checks what the Python gateway checks:
 It never grants Heaven, which takes the judges' votes and a bound OAuth token. A target
 placed in Heaven is refused here.
 
-The signature code is in `core/gateway-ts/trust.mjs`. It's tested against `eth_account`
-but hasn't been reviewed by anyone outside the project, and kills last until restart. Use
-the Python gateway to protect something that matters.
+With `XCP_SHARED_STATE` set, several Node gateways share limits, sessions, revocations and
+kills through Redis, as [the Python ones do](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md#run-several-gateways-as-one).
+They share one allowance and one list of revoked agents with the Python gateways too, and
+obey what your judges decide there. Sessions stay separate, and a kill made by a Node
+gateway isn't seen by the Python ones. Without it, kills and revocations last until restart.
+
+There's no policy, budget, approval or journal here. Use the Python gateway to protect
+something that matters.

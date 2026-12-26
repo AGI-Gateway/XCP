@@ -159,6 +159,32 @@ def test_heaven_needs_the_role_and_a_person_needs_scp(v, world):
     assert not look(scope="openid").human
 
 
+def test_the_check_tells_right_settings_from_wrong_ones(world):
+    env = {"XCP_ENTRA_TENANT": TENANT, "XCP_OAUTH_AUDIENCE": AUD,
+           "XCP_OAUTH_JWKS": str(world["dir"] / "jwks.json")}
+    asked = []
+
+    def provider(**over):
+        def get(url):
+            asked.append(url)
+            return {"issuer": ISS, "jwks_uri": env["XCP_OAUTH_JWKS"], **over}
+        return get
+    run = lambda *a, **k: O.check(env, *a, get=provider(**k))  # noqa: E731
+    failed = lambda lines: [w for ok, w in lines if not ok]  # noqa: E731
+    assert not failed(run()) and not failed(run(token(world["a"]), world["a"]))
+    assert asked[0] == ISS + "/.well-known/openid-configuration"
+    assert "calls itself" in failed(run(issuer="https://evil.example"))[0]
+    assert "publishes its keys" in failed(run(jwks_uri="https://elsewhere"))[0]
+    assert "different certificate" in failed(run(token(world["a"]), world["b"]))[0]
+    assert "not bound" in failed(run(token(world["a"], drop=("cnf",)), world["a"]))[0]
+    assert "does not carry the role" in failed(run(token(world["a"], roles=[]), world["a"]))[0]
+    secret = token(world["a"])
+    assert secret not in str(run(secret, world["b"]))
+    assert "not configured" in failed(O.check({}))[0]
+    gone = O.check(env, get=lambda url: (_ for _ in ()).throw(OSError()))
+    assert "could not read" in failed(gone)[0]
+
+
 def test_half_a_configuration_is_refused():
     assert O.from_env({}) is None
     assert O.from_env({"XCP_OIDC_ISSUER": "https://i"}) is None

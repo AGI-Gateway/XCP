@@ -371,6 +371,17 @@ def _give_slot(caller: str) -> None:
     if not _in_flight[caller]:
         del _in_flight[caller]              # so the table cannot grow
 
+
+# With XCP_SHARED_STATE every copy of this wrapper counts together (pip install redis).
+# Give it a Redis user limited to ~{{xcp-wrapper}}:*, or a Redis of its own: whoever can
+# write to the gateways' can undo a revocation.
+{shared_slots}
+
+_SHARED = None
+if os.getenv("XCP_SHARED_STATE", ""):
+    _SHARED = SharedSlots(os.environ["XCP_SHARED_STATE"], {wrapper_name}, MAX_PER_AGENT,
+                          MAX_IN_FLIGHT)
+
 TOOLS: dict[str, dict[str, Any]] = {tools_literal}
 
 
@@ -536,7 +547,22 @@ async def mcp(request: Request) -> JSONResponse:
                 query[k] = v
         caller = ident.get("agentId") or (request.client.host if request.client
                                           else "anonymous")
-        if not _take_slot(caller):
+        lease = ""
+        if _take_slot(caller):
+            try:
+                lease = await _SHARED.take(caller) if _SHARED else "here"
+            except Exception:
+                _give_slot(caller)
+                return JSONResponse({{"jsonrpc": "2.0", "id": mid, "error": {{
+                    "code": -32004, "message": "shared state is unavailable; the call "
+                                               "was not made"}}}},
+                    status_code=503, headers={{"Retry-After": "2"}})
+            except BaseException:           # the caller went away while we asked
+                _give_slot(caller)
+                raise
+            if not lease:
+                _give_slot(caller)
+        if not lease:
             return JSONResponse({{"jsonrpc": "2.0", "id": mid, "error": {{
                 "code": -32003, "message": "too many calls in flight"}}}},
                 status_code=429, headers={{"Retry-After": "1"}})
@@ -552,6 +578,8 @@ async def mcp(request: Request) -> JSONResponse:
                 "code": -32603, "message": f"upstream error: {{type(e).__name__}}"}}}})
         finally:
             _give_slot(caller)
+            if _SHARED:
+                await _SHARED.give(caller, lease)
         return JSONResponse({{"jsonrpc": "2.0", "id": mid, "result": {{
             "content": [{{"type": "text", "text": _dump(payload)}}],
             "_xcp": {{"servedFor": ident.get("agentId"),
@@ -611,6 +639,12 @@ def _body_limit_source() -> str:
             + inspect.getsource(h.seconds) + "\n\n" + inspect.getsource(h.BodyLimit))
 
 
+def _shared_slots_source() -> str:
+    import inspect
+    from protocol import shared_slots as s
+    return f"_SLOTS = {s._SLOTS!r}\n\n\n" + inspect.getsource(s.SharedSlots)
+
+
 def generate(spec: WrapSpec, module_name: str = "",
              credential_source: str = "") -> str:
     """
@@ -651,7 +685,8 @@ def generate(spec: WrapSpec, module_name: str = "",
         auth_location=_lit(spec.auth_location), auth_name=_lit(spec.auth_name),
         secret_ref=_text(spec.secret_ref), secret_ref_lit=_lit(spec.secret_ref),
         version=_lit(spec.version or "0"), docs_url_text=_text(spec.docs_url or "-"),
-        body_limit=_body_limit_source(),
+        body_limit=_body_limit_source(), shared_slots=_shared_slots_source(),
+        wrapper_name=_lit(_slug(spec.id)),
         n_ops=len(spec.operations),
         module=module_name or f"mcp_{_slug(spec.id).replace('-', '_')}",
         tools_literal=json.dumps(tools, indent=4, sort_keys=True,

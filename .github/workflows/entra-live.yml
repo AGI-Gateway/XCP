@@ -1,0 +1,28 @@
+name: entra-live
+# Microsoft's real sign-in service, not a stand-in: that the issuer, key address and
+# keys this gateway expects are the ones it publishes. No secrets and no tenant of ours:
+# it reads the public pages of Microsoft's own tenant. A token still needs your tenant.
+on:
+  push:
+    branches: [main, 'trial/**']
+    paths: ['trust/oauth.py', '.github/workflows/entra-live.yml']
+  schedule: [{cron: '17 6 * * 1'}]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Settings match Microsoft Entra
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m trust.oauth check
+        env:
+          XCP_ENTRA_TENANT: 72f988bf-86f1-41af-91ab-2d7cd011db47
+          XCP_OAUTH_AUDIENCE: not-a-real-app
