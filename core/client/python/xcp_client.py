@@ -101,10 +101,12 @@ class Mandate:
     leaf: str = ""
     proof: list[str] = field(default_factory=list)
     signature: str = ""
+    agent: str = ""           # footprint of the certificate it was given to
 
     def to_header(self) -> str:
         return json.dumps({
             "mandateId": self.mandate_id, "delegator": self.delegator,
+            "agent": self.agent,
             "mandateScope": self.scope, "notAfter": self.not_after,
             "leaf": self.leaf, "proof": self.proof, "signature": self.signature,
         }, separators=(",", ":"))
@@ -306,44 +308,23 @@ class XCPClient:
 # Mandate signing (sponsor side)
 # --------------------------------------------------------------------------
 
-def sign_mandate(private_key: str, mandate_id: str, delegator: str,
+def sign_mandate(private_key: str, mandate_id: str, agent: str,
                  scope: list[str], not_after: int,
                  chain_id: int = DEFAULT_CHAIN_ID) -> Mandate:
     """
-    Produce a sponsor-signed mandate (EIP-712). The leaf is keccak of the
-    canonical fields; for a single-mandate tree the root equals the leaf.
+    Sign a mandate as the delegator. `agent` is the footprint of the certificate
+    the mandate is given to; nobody else can use it. The delegator is the address
+    of `private_key`, which belongs to the sponsor and never to the agent: a
+    gateway accepts only delegators its operator trusts.
     """
     if not _ETH:
         raise RuntimeError("eth-account required to sign mandates")
-    from eth_utils import keccak
-    canonical = json.dumps({"mandateId": mandate_id, "delegator": delegator,
-                            "scope": scope, "notAfter": not_after},
-                           separators=(",", ":"), sort_keys=True).encode()
-    leaf = "0x" + keccak(canonical).hex()
-    typed = {
-        "types": {
-            "EIP712Domain": [
-                {"name": "name", "type": "string"},
-                {"name": "version", "type": "string"},
-                {"name": "chainId", "type": "uint256"},
-            ],
-            "Mandate": [
-                {"name": "mandateId", "type": "string"},
-                {"name": "delegator", "type": "string"},
-                {"name": "scope", "type": "string"},
-                {"name": "notAfter", "type": "uint64"},
-            ],
-        },
-        "primaryType": "Mandate",
-        "domain": {"name": "ERC8004x", "version": "1", "chainId": chain_id},
-        "message": {"mandateId": mandate_id, "delegator": delegator,
-                    "scope": json.dumps(scope), "notAfter": not_after},
-    }
-    sig = Account.sign_message(encode_typed_data(full_message=typed),
-                               private_key=private_key).signature.hex()
-    return Mandate(mandate_id=mandate_id, delegator=delegator, scope=scope,
-                   not_after=not_after, leaf=leaf, proof=[],
-                   signature="0x" + sig if not sig.startswith("0x") else sig)
+    from protocol.mandate import sign
+    m = sign(private_key, agent=agent, scope=scope, not_after=not_after,
+             mandate_id=mandate_id, chain_id=chain_id)
+    return Mandate(mandate_id=mandate_id, delegator=m["delegator"], agent=m["agent"],
+                   scope=scope, not_after=not_after, leaf=m["leaf"],
+                   signature=m["signature"])
 
 
 __all__ = ["XCPClient", "AgentIdentity", "Mandate", "Session", "Rail",

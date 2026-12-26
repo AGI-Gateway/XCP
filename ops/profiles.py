@@ -215,6 +215,9 @@ ENFORCE = Profile(
         "XCP_UPSTREAMS": ('JSON map of server name to MCP URL, e.g. '
                           '{"research":"https://mcp.internal/mcp"}'),
         "XCP_VERIFY_URL": "URL of your verifier, e.g. http://verifier:8500",
+        "XCP_MANDATE_SIGNERS": ("addresses that may sign mandates. Never an "
+                                "agent's own: whoever is listed here can grant "
+                                "any agent anything."),
         "XCP_ADMIN_TOKEN": ("required to reach /admin/revoke. Keep it in a "
                             "secret backend, never in this file or an image."),
     },
@@ -268,6 +271,9 @@ PRIVATE_FEDERATION = Profile(
             "site outside this set is inadmissible at any price."),
         "XCP_UPSTREAMS": "JSON map of server name to MCP URL",
         "XCP_VERIFY_URL": "URL of your verifier",
+        "XCP_MANDATE_SIGNERS": ("addresses that may sign mandates. Never an "
+                                "agent's own: whoever is listed here can grant "
+                                "any agent anything."),
         "XCP_ADMIN_TOKEN": "keep it in a secret backend",
     },
 )

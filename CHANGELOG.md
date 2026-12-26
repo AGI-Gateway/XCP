@@ -12,6 +12,30 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Signed mandates
+
+**Breaking.** An agent could write its own permissions. The gateway read a
+mandate's scopes without asking who signed it, and the verifier recovered the
+signature without comparing it with anyone.
+
+- **A mandate must now be signed by a delegator the operator trusts**
+  (`XCP_MANDATE_SIGNERS`, or the session's on-chain mandate root) and must name the
+  agent it was given to. It is EIP-712 domain version 2, so mandates signed before
+  this need signing again. The production profile will not start without it.
+- **`sign_mandate`** takes the agent's footprint where it took the delegator's
+  address, which it now derives from the key. `python -m protocol.mandate sign`
+  does the same from a shell.
+- **The verifier's `/admin/*` endpoints need `XCP_ADMIN_TOKEN`.** They had no login.
+  Its `/mandate` takes the footprint and uses its own mandate root, not the caller's.
+- **Policy applies to delegations, tool chains and relayed calls**, not only direct
+  tool calls. A deployment with `XCP_POLICY` must allow the ones it uses.
+- **In production without a registry, policy names an agent by its certificate**,
+  because the agent chose its own number.
+- **Fixed:** agents confirmed by a verifier had no tier, so they were rate-limited as
+  strangers and refused by every policy. They now stand at A1×H0.
+- **Fixed:** the kill switch did nothing for sessions held by a verifier, and on the
+  verifier it reported success in on-chain mode while leaving the session alive.
+
 ### Certificate-bound OAuth and Entra
 
 - **Heaven now needs proof on every call**: an access token from Microsoft Entra ID

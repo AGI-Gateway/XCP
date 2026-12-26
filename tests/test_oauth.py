@@ -32,6 +32,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 from eth_account import Account
 
+from protocol import mandate as M
 from protocol.hashing import digest
 from trust import oauth as O, purpose as P, standing as S
 
@@ -40,7 +41,7 @@ ISS = f"https://login.microsoftonline.com/{TENANT}/v2.0"
 AUD, KID = "gateway-app", "k1"
 SIGNER = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 OTHER = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-HUMAN, JUDGES = "0x" + "11" * 32, ["0x" + d * 64 for d in "345"]
+HUMAN, SPONSOR, JUDGES = "0x" + "11" * 32, "0x" + "66" * 32, ["0x" + d * 64 for d in "345"]
 PEM = ser.Encoding.PEM
 
 
@@ -255,7 +256,7 @@ def start(world, d, registrar):
     env = {**os.environ, "ROLE": "gateway", "HOST": "127.0.0.1", "PORT": str(port),
            "PYTHONPATH": str(ROOT), "XCP_PROFILE": "production",
            "XCP_POSTURE": "enforce", "XCP_SECURITY": "1", "XCP_ADMIN_TOKEN": "adm",
-           "XCP_REGISTRAR": registrar, "XCP_GATEWAY_ID": "gw-t",
+           "XCP_MANDATE_SIGNERS": addr(SPONSOR), "XCP_REGISTRAR": registrar, "XCP_GATEWAY_ID": "gw-t",
            "XCP_TLS_CERT": str(pki / "server.pem"), "XCP_TLS_KEY": str(pki / "server.key"),
            "XCP_CLIENT_CA_BUNDLE": str(pki / "ca.pem"),
            "XCP_ENTRA_TENANT": TENANT, "XCP_OAUTH_AUDIENCE": AUD,
@@ -299,8 +300,9 @@ def node(world, tmp_path_factory):
 
 def headers(der, tok=None):
     h = {"XCP-Agent-Identity": f"7;8453;{digest(der)}", "XCP-Purpose": "invoice-triage",
-         "XCP-Mandate": json.dumps({"mandateScope": ["mcp:tools/invoice.*"],
-                                    "notAfter": int(time.time()) + 60})}
+         "XCP-Mandate": json.dumps(M.sign(
+             SPONSOR, agent=digest(der), scope=["mcp:tools/invoice.*"],
+             not_after=int(time.time()) + 60, mandate_id="m"))}
     return {**h, "Authorization": f"mtls_pop {tok}"} if tok else h
 
 
@@ -355,6 +357,15 @@ def test_the_whole_road_to_heaven(world, node):
     # An older protocol can change certificates mid-connection, so it proves nothing.
     assert call(node("a", ssl.TLSVersion.TLSv1_2), good).status_code == 401
     assert call(a, good).status_code == 200
+
+    # Heaven or not, an agent may not write its own permissions, or borrow them.
+    own = M.sign("0x" + "77" * 32, agent=digest(der), scope=["*"],
+                 not_after=int(time.time()) + 60, mandate_id="own")
+    lent = json.loads(headers(world["b"])["XCP-Mandate"])
+    for m, why in ((own, "does not trust"), (lent, "another agent"),
+                   ({**own, "signature": ""}, "not signed")):
+        r = call(a, {**good, "XCP-Mandate": json.dumps(m)})
+        assert r.status_code == 403 and why in r.text, r.text
 
     # A person's off switch still wins, and the agent cannot undo it.
     r = a.post("/admin/revoke", json={"footprint": digest(der)},

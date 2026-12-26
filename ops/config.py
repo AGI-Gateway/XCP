@@ -272,6 +272,14 @@ SETTINGS: tuple[Setting, ...] = (
             "node starting; falling back to the public store would leave the "
             "operator believing peers are verified against their own CA."),
 
+    Setting("XCP_MANDATE_SIGNERS", R.GATEWAY, "",
+            "Comma-separated addresses that may sign mandates. Set it on the "
+            "gateway, and on the verifier if you run one. Unset, agents can write "
+            "their own mandates, which the production profile refuses unless "
+            "XCP_VERIFY_URL is set."),
+    Setting("XCP_MANDATE_KEY", R.TOOLING, "",
+            "Private key `python -m protocol.mandate sign` uses. Belongs with the "
+            "delegator, never on the gateway or the agent.", secret=True),
     Setting("XCP_POLICY", R.GATEWAY, "",
             "Path to a policy document. When set, every governed call is "
             "evaluated against it and the gateway REFUSES TO START if the "

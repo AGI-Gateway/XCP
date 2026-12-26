@@ -431,7 +431,7 @@ class _node:
         ident = AgentIdentity(agent_id=42001, chain_id=8453, private_key=key)
         client = XCPClient(f"http://127.0.0.1:{self.port}", ident, tier=tier)
         client.connect()
-        mandate = sign_mandate(key, "m-tools", ident.address,
+        mandate = sign_mandate(key, "m-tools", client.session.footprint,
                                [f"mcp:tools/{tool}"], int(time.time()) + 3600)
         try:
             return 200, client.call_tool(server, tool, args or {},

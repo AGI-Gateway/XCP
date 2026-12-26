@@ -34,6 +34,15 @@ gateway:
     requests: {cpu: 100m, memory: 128Mi}
     limits:   {cpu: "1",  memory: 512Mi}
 
+authority:
+  # Addresses that may sign mandates. Empty, only mandates committed to in an
+  # on-chain mandate root are accepted. Never list an agent's own address.
+  mandateSigners: []
+  # Secret holding the token for /admin/* on the gateway and the verifier. Empty,
+  # those endpoints stay disabled, including the kill switch.
+  adminTokenSecretName: ""
+  adminTokenKey: token
+
 verifier:
   enabled: true
   replicas: 2

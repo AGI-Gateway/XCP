@@ -445,7 +445,7 @@ class _node:
         client = XCPClient(f"http://127.0.0.1:{self.port}", ident, tier=tier)
         client.connect()
         scope = f"a2a:delegate/{peer_did}"
-        mandate = sign_mandate(agent_key, "m-a2a", ident.address, [scope],
+        mandate = sign_mandate(agent_key, "m-a2a", client.session.footprint, [scope],
                                int(time.time()) + 3600)
         try:
             return 200, client.delegate(peer_did, task, mandate=mandate,

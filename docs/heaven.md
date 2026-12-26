@@ -10,6 +10,7 @@ On every call, Heaven needs all of these:
 | The agent's certificate is on this TLS connection, and matches its footprint | Your CA |
 | An access token bound to that certificate, for this gateway | Your identity provider |
 | The `XCP.Heaven` role in that token | Your identity administrator |
+| A mandate for this agent, signed by a trusted delegator | Whoever you list in `XCP_MANDATE_SIGNERS` |
 | A signed purpose that covers the call | A trusted person |
 | A unanimous vote | The judges |
 
@@ -46,6 +47,9 @@ The certificate must also be signed by a CA your gateway trusts for agents.
 XCP_TLS_CERT=/etc/xcp/server.pem
 XCP_TLS_KEY=/etc/xcp/server.key
 XCP_CLIENT_CA_BUNDLE=/etc/xcp/agents-ca.pem
+
+# Who may sign mandates. Never an agent's own address
+XCP_MANDATE_SIGNERS=0x…
 
 # Entra
 XCP_ENTRA_TENANT=<tenant id>

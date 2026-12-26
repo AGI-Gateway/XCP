@@ -48,6 +48,8 @@ type Identity struct {
 type Mandate struct {
 	MandateID string   `json:"mandateId"`
 	Delegator string   `json:"delegator"`
+	// Agent is the footprint of the certificate the mandate was given to.
+	Agent     string   `json:"agent"`
 	Scope     []string `json:"mandateScope"`
 	NotAfter  int64    `json:"notAfter"`
 	Leaf      string   `json:"leaf"`

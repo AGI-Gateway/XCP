@@ -12,7 +12,9 @@ uvicorn xcp_verifier:app --host 0.0.0.0 --port 8500
 ## What's real
 
 - **Merkle inclusion** — sorted-pair keccak against the session's mandate root
-- **EIP-712 recovery** — sponsor signature over the mandate (via eth-account)
+- **Signature** — the delegator signed this mandate, and is trusted: listed in
+  `XCP_MANDATE_SIGNERS`, or committed to in the session's own mandate root
+- **Agent** — the mandate names the agent presenting it
 - **Scope coverage** — `mcp:tools/research.*` covers `mcp:tools/research.fetch`
 - **Expiry + revocation** with a short-TTL cache
 
@@ -28,7 +30,7 @@ in CI. Production is a two-env-var swap.
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/verify` `{footprint}` | session binding check |
-| POST | `/mandate` `{mandateRoot, scope, proof}` | mandate gate |
-| POST | `/admin/revoke/{footprint}` | kill switch |
-| POST | `/admin/bind` | seed an in-memory binding (dev/CI) |
-| GET | `/health` | mode + crypto availability |
+| POST | `/mandate` `{footprint, scope, proof}` | mandate gate |
+| POST | `/admin/revoke/{footprint}` | kill switch (needs `XCP_ADMIN_TOKEN`) |
+| POST | `/admin/bind` | seed an in-memory binding (needs `XCP_ADMIN_TOKEN`) |
+| GET | `/health` | mode |

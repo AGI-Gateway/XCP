@@ -342,6 +342,24 @@
         "unsafe": true
       },
       {
+        "default": "",
+        "description": "Private key `python -m protocol.mandate sign` uses. Belongs with the delegator, never on the gateway or the agent.",
+        "name": "XCP_MANDATE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Comma-separated addresses that may sign mandates. Set it on the gateway, and on the verifier if you run one. Unset, agents can write their own mandates, which the production profile refuses unless XCP_VERIFY_URL is set.",
+        "name": "XCP_MANDATE_SIGNERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "8192",
         "description": "Maximum bytes the gateway will relay in XCP-Upstream-Credential. The value is never read, logged or stored; this bounds what the pass-through will carry.",
         "name": "XCP_MAX_UPSTREAM_CREDENTIAL",

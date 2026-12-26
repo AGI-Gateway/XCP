@@ -42,6 +42,7 @@ A JSON object (compact) proving authorization for the specific action:
 {
   "mandateId": "m-tools",
   "delegator": "0xSPONSOR…",
+  "agent": "0xFOOTPRINT…",
   "mandateScope": ["mcp:tools/research.*"],
   "notAfter": 1767225600,
   "leaf": "0x…",
@@ -50,15 +51,32 @@ A JSON object (compact) proving authorization for the specific action:
 }
 ```
 
+- `delegator` — who grants the authority; must be the address that signed
+- `agent` — footprint of the certificate it was given to; useless to anyone else
 - `mandateScope` — the granted scopes (see grammar below)
-- `notAfter` — unix seconds; the gateway rejects expired mandates
-- `leaf` — keccak of the canonical mandate fields
+- `notAfter` — unix seconds; at most 90 days away
+- `leaf` — keccak of the canonical mandate fields; recomputed, never trusted
 - `proof` — Merkle inclusion path to the session's `mandateRoot`
-- `signature` — sponsor EIP-712 signature over the mandate
+- `signature` — the delegator's EIP-712 signature over all of the above except
+  `leaf` and `proof`
 
-When the gateway uses an external verifier, the full proof is checked (Merkle +
-EIP-712 + scope). In local/dev mode the gateway checks scope coverage and expiry
-from the header.
+A mandate counts only if its delegator is trusted: listed in
+`XCP_MANDATE_SIGNERS`, or committed to in the session's on-chain mandate root.
+The gateway checks this itself when `XCP_MANDATE_SIGNERS` is set, and asks the
+verifier when `XCP_VERIFY_URL` is set. The production profile needs at least one
+of them. With neither, in development, agents can write their own mandates and the
+gateway warns about it at startup.
+
+```bash
+XCP_MANDATE_KEY=0x… python -m protocol.mandate sign \
+  --agent 0xFOOTPRINT --scope 'mcp:tools/research.*' --hours 8
+```
+
+A mandate can't be withdrawn before it expires, so keep it short. To stop an agent
+at once, revoke its session.
+
+The two Node reference gateways don't check signatures yet. Use them to study the
+protocol, not to protect anything.
 
 ### `XCP-Verified-By` (gateway → upstream)
 

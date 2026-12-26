@@ -38,8 +38,15 @@ def run_server():
     uvicorn.run(xcp_server.app, host="127.0.0.1", port=9001, log_level="error")
 
 
+# Whoever grants authority signs mandates, and it is never the agent: this gateway
+# trusts only this address. A well-known Anvil test key — do NOT use in production.
+SPONSOR_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
+SPONSOR = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+
+
 def run_gateway():
     os.environ["XCP_POSTURE"] = "enforce"
+    os.environ["XCP_MANDATE_SIGNERS"] = SPONSOR
     os.environ["XCP_UPSTREAMS"] = json.dumps({"research": "http://127.0.0.1:9001/mcp"})
     sys.path.insert(0, str(ROOT / "core" / "gateway"))
     import uvicorn, xcp_gateway
@@ -81,7 +88,7 @@ def main() -> int:
           f"footprint={sess.footprint[:16]}… rails={sess.rails}")
 
     now = int(time.time())
-    tool_mandate = sign_mandate(key, "m-tools", ident.address,
+    tool_mandate = sign_mandate(SPONSOR_KEY, "m-tools", sess.footprint,
                                 ["mcp:tools/echo", "mcp:tools/now"], now + 3600)
 
     r = client.call_tool("research", "echo", {"text": "hello xcp"},
@@ -98,7 +105,7 @@ def main() -> int:
         print(f"A2T sum          DENIED (out of scope) ✓")
 
     peer = "did:8004:8453:0xPEER"
-    a2a_mandate = sign_mandate(key, "m-a2a", ident.address,
+    a2a_mandate = sign_mandate(SPONSOR_KEY, "m-a2a", sess.footprint,
                                [f"a2a:delegate/{peer}"], now + 3600)
     r = client.delegate(peer, {"job": "summarize"}, mandate=a2a_mandate)
     # Reports both, because they are different claims and the distinction is
@@ -110,7 +117,7 @@ def main() -> int:
     print(f"A2A delegate     OK  authorized={r.get('authorized')} "
           f"delivered={r.get('delivered')} peer={peer}")
 
-    t2t_mandate = sign_mandate(key, "m-t2t", ident.address,
+    t2t_mandate = sign_mandate(SPONSOR_KEY, "m-t2t", sess.footprint,
                                ["t2t:chain/research.fetch->summarize.run"],
                                now + 3600)
     r = client.chain_tools("research.fetch", "summarize.run", {"data": "x"},

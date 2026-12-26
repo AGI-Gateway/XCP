@@ -171,6 +171,20 @@ def _admin_ok(request: "Request") -> bool:
     return hmac.compare_digest(presented, _ADMIN_TOKEN)
 
 
+# ── who may grant authority ────────────────────────────────────────────────
+# Addresses whose signature makes a mandate good. Until this existed the gateway
+# read a mandate's scopes and never asked who had written them, so an agent
+# could grant itself anything.
+import sys as _ms, pathlib as _mp
+_ms.path.insert(0, str(_mp.Path(__file__).resolve().parents[2]))
+from protocol.mandate import refusal as _mandate_refusal, signers_from
+MANDATE_SIGNERS = signers_from(os.getenv("XCP_MANDATE_SIGNERS", ""))
+MANDATES_SIGNED = bool(MANDATE_SIGNERS or VERIFY_URL)
+_CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
+if not MANDATES_SIGNED:
+    print("[gateway] WARNING: XCP_MANDATE_SIGNERS is not set, so agents can write "
+          "their own mandates. Development only.", flush=True)
+
 # ── policy ─────────────────────────────────────────────────────────────────
 # The policy engine and its reversibility classes existed as a tested library
 # with no reference in the gateway — the same defect as the federation module
@@ -208,13 +222,20 @@ if _policy_path:
             "failing to start.")
 
 
-def _policy_check(ctx: "Ctx", action: str, args: dict):
-    """Evaluate institutional policy. Returns a rejection response or None."""
+def _policy_check(ctx: "Ctx", action: str, args: Any):
+    """
+    Evaluate institutional policy. Returns a rejection response or None.
+
+    Called on every path that acts: tool calls, relayed calls, delegations and
+    tool chains. It used to be called on the first alone, so an action policy
+    forbade could be reached by asking for it another way.
+    """
     if _POLICY is None:
         return None
     try:
+        args = args if isinstance(args, dict) else {}
         amt = args.get("amount_minor") or args.get("amountMinor")
-        req = _PReq(subject=str(ctx.agent_id or "anonymous"), action=action,
+        req = _PReq(subject=ctx.subject or "anonymous", action=action,
                     tier=getattr(ctx.binding, "tier", "") or "",
                     amount_minor=int(amt) if amt is not None else None,
                     currency=str(args.get("currency", "")),
@@ -369,6 +390,9 @@ if _PROFILE == "production":
             _missing.append(_why)
     except Exception as _re:
         _missing.append(f"the registrar could not be resolved: {_re}")
+    if not MANDATES_SIGNED:
+        _missing.append("XCP_MANDATE_SIGNERS must list who may sign mandates "
+                        "(or set XCP_VERIFY_URL)")
     if os.getenv("XCP_SECURITY", "0") != "1":
         _missing.append("XCP_SECURITY must be 1")
     if os.getenv("XCP_RATE_LIMIT", "1") == "0":
@@ -674,7 +698,7 @@ def _limit(ctx: "Ctx", method: str, scope: str = "", body: bytes = b"",
         return None
     if ctx.verified and ctx.binding is not None:
         tier = getattr(ctx.binding, "tier", "")
-        key = str(ctx.agent_id or "")
+        key = ctx.subject
     else:
         tier = ""                       # the austere anonymous allowance
         key = (getattr(getattr(request, "client", None), "host", "") or
@@ -730,6 +754,9 @@ class LocalRegistry:
 
     def __init__(self) -> None:
         self._b: dict[str, Binding] = {}
+        # Held apart from the bindings so the kill switch also works for sessions
+        # an external verifier vouches for, which this node never bound.
+        self._revoked: set[str] = set()
 
     def bind(self, agent_id: int, footprint: str, mandate_root: str = "",
              rails: int = 0b0011, ttl: int = 7 * 86400,
@@ -744,10 +771,15 @@ class LocalRegistry:
         return self._b.get(footprint)
 
     def revoke(self, footprint: str) -> bool:
+        if not footprint:
+            return False
+        self._revoked.add(footprint.lower())
         if footprint in self._b:
             self._b[footprint].revoked = True
-            return True
-        return False
+        return True
+
+    def is_revoked(self, footprint: str) -> bool:
+        return footprint.lower() in self._revoked
 
 
 registry = LocalRegistry()
@@ -765,6 +797,8 @@ def _scope_covers(granted: str, requested: str) -> bool:
 
 def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | None]:
     """Return (ok, reason, binding)."""
+    if registry.is_revoked(footprint):
+        return False, "session revoked", None
     if VERIFY_URL:
         try:
             with httpx.Client(timeout=5) as hc:
@@ -776,7 +810,12 @@ def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | 
                             mandate_root=d.get("mandateRoot", ""),
                             rails=int(d.get("railsBitmap", 0)),
                             not_after=int(time.time()) + 30,
-                            tier=str(d.get("tier", "")))
+                            # A registry vouches that the agent is registered (A1)
+                            # and says nothing of a company or a person. With no
+                            # tier at all, verified agents were throttled as
+                            # strangers and every policy refused them.
+                            tier=str(d.get("tier") or
+                                     f"A{min(1, int(REGISTRAR.ceiling))}xH0"))
                 if b.agent_id and agent_id and b.agent_id != agent_id:
                     return False, "agentId mismatch", None
                 return True, "", b
@@ -798,21 +837,11 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
     """Gate an action's scope against the presented mandate proof."""
     if not mandate_hdr:
         return (POSTURE == "observe"), "no mandate proof"
-    if VERIFY_URL:
-        try:
-            proof = json.loads(mandate_hdr)
-            with httpx.Client(timeout=5) as hc:
-                r = hc.post(f"{VERIFY_URL}/mandate", json={
-                    "mandateRoot": binding.mandate_root if binding else "",
-                    "scope": scope, "proof": proof})
-                d = r.json()
-                return bool(d.get("ok")), d.get("reason", "")
-        except Exception as e:
-            return (POSTURE == "observe"), f"verifier error: {e}"
-    # local: check scope coverage + expiry from the header proof
     try:
         proof = json.loads(mandate_hdr)
     except Exception:
+        return False, "malformed mandate proof"
+    if not isinstance(proof, dict):
         return False, "malformed mandate proof"
     # FOUND BY DIFFERENTIAL ANALYSIS against the Node implementation, which
     # refused both of the following while this one forwarded them upstream.
@@ -843,6 +872,24 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
     granted = proof.get("mandateScope", [])
     if granted and not any(_scope_covers(g, scope) for g in granted):
         return False, f"scope {scope} not granted"
+
+    # The checks above ask what the mandate says. These ask who said it, and to
+    # whom. Both run when both are configured: either can refuse.
+    footprint = binding.footprint if binding else ""
+    if MANDATE_SIGNERS:
+        why = _mandate_refusal(proof, footprint=footprint, scope=scope,
+                               signers=MANDATE_SIGNERS, chain_id=_CHAIN_ID)
+        if why:
+            return False, why
+    if VERIFY_URL:
+        try:
+            with httpx.Client(timeout=5) as hc:
+                r = hc.post(f"{VERIFY_URL}/mandate", json={
+                    "footprint": footprint, "scope": scope, "proof": proof})
+                d = r.json()
+                return d.get("ok") is True, str(d.get("reason", ""))
+        except Exception as e:
+            return (POSTURE == "observe"), f"verifier error: {e}"
     return True, ""
 
 
@@ -864,9 +911,21 @@ class Ctx:
     grant: Any = None         # trust.oauth.Grant, when a bound token was shown
 
     @property
+    def subject(self) -> str:
+        """
+        Who policy and rate limits should think this is. Only a registry vouches
+        for an agent id; anywhere else in production the caller picked it, and
+        would pick the id of an agent with a better policy. The certificate is
+        what was checked.
+        """
+        if PRODUCTION and not VERIFY_URL:
+            return self.footprint
+        return str(self.agent_id or "")
+
+    @property
     def proven(self) -> bool:
-        """May stand in Heaven: the right certificate, token and role."""
-        return self.on_wire and self.grant is not None and self.grant.heaven
+        """May stand in Heaven: the right certificate, token, role and mandate."""
+        return MANDATES_SIGNED and self.on_wire and self.grant is not None and self.grant.heaven
 
 
 def parse_ctx(request: Request) -> Ctx:
@@ -1003,8 +1062,7 @@ async def session_open(request: Request) -> JSONResponse:
     if why:
         _m(M_SESS, result="reject")
         return JSONResponse({"error": why}, 403)
-    old = registry.verify(footprint) if not VERIFY_URL else None
-    if old is not None and old.revoked:
+    if registry.is_revoked(footprint):
         # A kill switch the killed can reset is not one.
         _m(M_SESS, result="reject")
         return JSONResponse({"error": "this session was revoked by a person and "
@@ -1079,6 +1137,19 @@ async def session_close(request: Request) -> JSONResponse:
     return JSONResponse({"closed": True})
 
 
+def _argument_check(ctx: "Ctx", tool: str, args: Any):
+    """Optional xcpsec argument firewall: command injection, SSRF, traversal."""
+    if not (_SECURITY_OK and _guard is not None and args):
+        return None
+    if not isinstance(args, dict):
+        return JSONResponse({"error": "tool arguments must be an object"}, 400)
+    v = _ArgFW(_infer_argspec(args)).check(args)
+    if v.blocked and POSTURE == "enforce":
+        audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
+        return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
+    return None
+
+
 @app.post("/v1/a2t/call")
 async def a2t_call(request: Request) -> Response:
     """Agent -> Tool. Verify session + mandate, route to the MCP server."""
@@ -1122,14 +1193,10 @@ async def a2t_call(request: Request) -> Response:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
 
-    # optional xcpsec argument firewall: block command injection / SSRF before routing
-    if _SECURITY_OK and _guard is not None:
-        args = body.get("arguments", {})
-        v = _ArgFW(_infer_argspec(args)).check(args) if args else None
-        if v is not None and v.blocked and POSTURE == "enforce":
-            audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
-            _conflict(ctx, request, scope, "argument firewall blocked this call")
-            return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
+    denied = _argument_check(ctx, tool, body.get("arguments"))
+    if denied is not None:
+        _conflict(ctx, request, scope, "argument firewall blocked this call")
+        return denied
     denied = _standing_check(ctx, scope, request,
                              [f"tool:{server}.{tool}"])
     if denied is not None:
@@ -1200,6 +1267,11 @@ async def a2a_delegate(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
+    denied = _policy_check(ctx, scope, body.get("task"))
+    if denied is not None:
+        _conflict(ctx, request, scope, "policy denied this action")
+        _m(M_REQ, stream="a2a", decision="block")
+        return denied
     denied = _standing_check(ctx, scope, request,
                              [f"agent:{peer}"])
     if denied is not None:
@@ -1420,6 +1492,11 @@ async def t2t_pipe(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
+    denied = _policy_check(ctx, scope, body.get("payload"))
+    if denied is not None:
+        _conflict(ctx, request, scope, "policy denied this action")
+        _m(M_REQ, stream="t2t", decision="block")
+        return denied
     denied = _standing_check(ctx, scope, request,
                              [f"tool:{src}", f"tool:{dst}"])
     if denied is not None:
@@ -1637,6 +1714,15 @@ async def tool_relay(request: Request) -> Response:
     limited = _limit(relayed, "tools/call", f"mcp:tools/{tool}")
     if limited is not None:
         return limited
+    # What this node forbids its own agents it forbids a peer's too. The subject is
+    # the peer's agent id, which the peer's signed ticket vouches for.
+    scope = f"mcp:tools/{tool}"
+    denied = _policy_check(relayed, scope, task.get("arguments"))
+    if denied is None:
+        denied = _argument_check(relayed, tool, task.get("arguments"))
+    if denied is not None:
+        _conflict(relayed, request, scope, "refused by policy or argument firewall")
+        return denied
     # The register is this node's own: a peer can say which purpose a call serves
     # and cannot vouch for one this node was never given.
     denied = _standing_check(relayed, f"mcp:tools/{tool}", request,
@@ -1695,7 +1781,7 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
 
 @app.post("/admin/revoke")
 async def admin_revoke(request: Request) -> JSONResponse:
-    """Kill switch: revoke a session by footprint (local registry)."""
+    """Kill switch: this node refuses the footprint from now until it restarts."""
     if not _admin_ok(request):
         _fed_audit("admin/revoke refused (no valid admin token)")
         return JSONResponse(
@@ -1706,7 +1792,7 @@ async def admin_revoke(request: Request) -> JSONResponse:
         return limited
     body = await request.json()
     fp = body.get("footprint", "")
-    ok = registry.revoke(fp) if not VERIFY_URL else False
+    ok = registry.revoke(fp)
     return JSONResponse({"revoked": ok, "footprint": fp})
 
 

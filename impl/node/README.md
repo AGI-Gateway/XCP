@@ -24,3 +24,9 @@ only as good as its second reader.
 Not production software. No federation, no receipts, no settlement — those
 profiles are unimplemented and the suite is told so rather than being given a
 stub that appears to pass.
+
+## Mandates are not verified here
+
+This gateway checks what a mandate says, not who signed it, so an agent can write its
+own. The Python gateway checks both. Use this one to study the protocol, not to
+protect anything.

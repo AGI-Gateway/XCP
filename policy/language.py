@@ -369,7 +369,7 @@ def evaluate(policy: Policy, req: Request) -> Decision:
 
 _STMT = re.compile(
     r"^(?P<subj>[\w*.-]+)\s+(?P<mod>MAY NOT|MUST NOT|MAY|MUST)\s+"
-    r"(?P<action>[\w*:/.-]+)"
+    r"(?P<action>[\w*:/.>-]+)"
     r"(?:\s+up\s+to\s+(?P<amt>\d+)\s+(?P<cur>[A-Z]{3,6}))?"
     r"(?:\s+\[(?P<rev>\w+)\])?\s*$", re.I)
 
