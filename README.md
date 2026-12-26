@@ -102,21 +102,22 @@ economic power only when the rules are backed by five things outside the agent.
 | **Verifiable identity** | Sessions bound to a certificate footprint, with a registrar that caps the agent's tier by who vouches for it. | Cross-organisation proof needs the `chain` registrar. Verification has had no independent audit. |
 | **Independent audit** | Per-decision gateway logs, a policy digest, and signed receipts that a third party can re-check offline. | The gateway does not yet write its own calls into the tamper-evident chain. No outside firm has audited XCP. |
 | **A working off switch** | Revoking a session at the gateway or verifier that holds it blocks its next call there. On-chain bindings are revoked through the contract. | One switch that covers every deployment shape. It stops new calls, not work already sent upstream. |
-| **A liable human or company** | Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
+| **A liable human or company** | A purpose record names the organisation and the accountable role. Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
 
 ### How each commandment maps to XCP
 
 - **Enforced**: the gateway refuses the breach when the control is switched on.
 - **Partial**: some of it is enforced, or the code exists but is not wired into every path.
-- **Human duty**: XCP cannot check it, so a person must.
+
+Every row also leaves something only a person can judge.
 
 | | Commandment | XCP foundation | Status |
 |---|---|---|---|
 | 1 | Hidden master | Session identity, sponsor-signed mandates and a named root principal in delegation chains. Conflicts of interest are not detected. | Partial |
-| 2 | Idol of the metric | None. System One's advice can't grant permission, but XCP does not judge purpose. | Human duty |
+| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md) (`XCP_PURPOSES`). Calls outside the purpose are refused, each metric must state what it stands for, and a person must renew the purpose. XCP cannot tell whether the agent sincerely pursues it. | Partial |
 | 3 | Human's name | Every tool call is checked against the mandate's scope and expiry. Telling people they face an AI is the application's duty (COV-03). | Partial |
 | 4 | The pause | Revocation, plus policy that refuses acts marked `[irreversible]`. There is no way yet to record a human's approval, so those acts stay refused. | Partial |
-| 5 | Those before you | Compliance mapping and operator covenants. XCP wraps existing servers and does not replace them. | Human duty |
+| 5 | Those before you | The same record cites the organisation, jurisdiction and laws behind the agent. Scopes a cited law forbids are refused, and the tool is told who is behind the call. Whether people end up more capable is for people to judge. | Partial |
 | 6 | Do not destroy | Reversibility classes that demand a higher tier for acts that are harder to undo. They depend on the policy author labelling the act correctly. | Partial |
 | 7 | The mandate | Scope and expiry on every tool call, and authority that can only narrow across a boundary. No cumulative budget, and no collusion detection. | Partial |
 | 8 | Do not steal | Per-call amount limits, and receipts and escrow as a library. XCP does not move money or see undeclared fees. | Partial |

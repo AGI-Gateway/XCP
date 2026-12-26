@@ -42,6 +42,7 @@ jobs:
           python tests/test_engine.py
           python tests/test_docs.py
           python tests/test_registrar.py
+          python tests/test_purpose.py
           python tests/test_security_audit.py
           python tests/test_version.py
           python tests/test_performance.py

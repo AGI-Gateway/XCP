@@ -262,6 +262,18 @@ SETTINGS: tuple[Setting, ...] = (
             "divergence, which is what gives the policy adjudicative standing "
             "rather than resting on the operator's word."),
 
+    Setting("XCP_PURPOSES", R.GATEWAY, "",
+            "Path to a register of signed purpose records. When set, every tool "
+            "call, delegation, tool chain and relayed call must name a purpose "
+            "in XCP-Purpose that a trusted person signed for that agent, and the "
+            "gateway REFUSES TO START if the register cannot be loaded."),
+    Setting("XCP_PURPOSE_SIGNERS", R.GATEWAY, "",
+            "Comma-separated addresses of the people whose signature makes a "
+            "purpose valid. Required with XCP_PURPOSES."),
+    Setting("XCP_PURPOSE_KEY", R.TOOLING, "",
+            "Private key `python -m trust.purpose sign` uses. Belongs with the "
+            "person who sets the purpose, never on the gateway or the agent.",
+            secret=True),
     Setting("XCP_PROFILE", R.GATEWAY, "development",
             "development | production. The production profile refuses to start "
             "unless enforce posture, an external verifier, hardening, rate "

@@ -12,6 +12,15 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Purpose and background
+
+- **`XCP_PURPOSES`** makes every tool call, delegation, tool chain and relayed
+  call name a purpose that a trusted person signed. The record cites the
+  organisation, jurisdiction and governing laws behind the agent, and those are
+  passed upstream. Scopes outside the purpose, or forbidden by a cited law, are
+  refused; a call count and a 90-day limit bring it back to a person. See
+  [docs/purpose.md](docs/purpose.md) for what this does not prove.
+
 ### Private federation — reachability and trust anchoring
 
 Two controls made a private federation — several datacentres inside one

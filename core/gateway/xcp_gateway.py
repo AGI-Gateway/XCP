@@ -235,6 +235,51 @@ def _policy_check(ctx: "Ctx", action: str, args: dict):
                         status_code=403)
 
 
+# ── purpose ────────────────────────────────────────────────────────────────
+# A mandate says what an agent may do; a purpose says what the work is for, who
+# stands behind it and which laws it cites. The register is held by the operator
+# and signed by a person, so an agent can name a purpose and cannot write one.
+_PURPOSES = None
+_purposes_path = os.getenv("XCP_PURPOSES", "")
+if _purposes_path:
+    try:
+        import sys as _pus, pathlib as _pup
+        _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
+        from trust.purpose import Register as _PurposeRegister
+        _PURPOSES = _PurposeRegister.load(
+            json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
+            os.getenv("XCP_PURPOSE_SIGNERS", "").split(","))
+    except Exception as _e:
+        raise RuntimeError(
+            f"XCP_PURPOSES is set but could not be loaded ({_e}). Refusing to "
+            "start: agents would act with no purpose check while you believed "
+            "there was one.")
+
+
+def _purpose_check(ctx: "Ctx", scope: str, request: "Request"):
+    """
+    Refuse a call that does not fit a purpose a person signed. None if it does.
+
+    Runs after every other authorization check, so a call refused for another
+    reason does not use up the allowance before the next human review.
+    """
+    if _PURPOSES is None:
+        return None
+    pid = request.headers.get("xcp-purpose", "").strip()
+    why = ("an unverified session cannot act for a purpose" if not ctx.verified
+           else _PURPOSES.check(pid, ctx.footprint, scope))
+    if why:
+        record_decision(None, decision="block", reason=why, stream="purpose",
+                        agent_id=ctx.agent_id, scope=scope)
+        audit(ctx, "purpose", f"DENIED {scope}: {why}")
+        return JSONResponse({"error": "XCP purpose check refused this action",
+                             "reason": why}, status_code=403)
+    _PURPOSES.spend(pid)
+    ctx.purpose = pid
+    audit(ctx, "purpose", f"{pid} {_PURPOSES.entries[pid].digest} {scope}")
+    return None
+
+
 # ── conformance profile ────────────────────────────────────────────────────
 # Independent review (GPT-5.6, findings B.4.3, B.4.4, B.4.7) observed that every
 # safe choice in this gateway was optional: self-registration was available with
@@ -759,6 +804,7 @@ class Ctx:
     verified: bool = False
     reason: str = ""
     binding: Binding | None = None
+    purpose: str = ""
 
 
 def parse_ctx(request: Request) -> Ctx:
@@ -935,11 +981,6 @@ async def a2t_call(request: Request) -> Response:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
 
-    audit(ctx, "a2t", f"server={server} tool={tool}")
-    _m(M_REQ, stream="a2t", decision="allow")
-    record_decision(None, decision="allow", stream="a2t", agent_id=ctx.agent_id,
-                    scope=scope, server_host=server,
-                    tier=getattr(ctx.binding, "tier", ""))
     # optional xcpsec argument firewall: block command injection / SSRF before routing
     if _SECURITY_OK and _guard is not None:
         args = body.get("arguments", {})
@@ -947,6 +988,16 @@ async def a2t_call(request: Request) -> Response:
         if v is not None and v.blocked and POSTURE == "enforce":
             audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
             return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
+    denied = _purpose_check(ctx, scope, request)
+    if denied is not None:
+        _m(M_REQ, stream="a2t", decision="block")
+        return denied
+
+    audit(ctx, "a2t", f"server={server} tool={tool}")
+    _m(M_REQ, stream="a2t", decision="allow")
+    record_decision(None, decision="allow", stream="a2t", agent_id=ctx.agent_id,
+                    scope=scope, server_host=server,
+                    tier=getattr(ctx.binding, "tier", ""))
     # Optional classification, deliberately LAST.
     #
     # Everything authorization-related has already happened: the version was
@@ -1005,6 +1056,10 @@ async def a2a_delegate(request: Request) -> Response:
         _m(M_REQ, stream="a2a", decision="block")
         _m(M_DENY, scope=scope)
         return _deny(scope, why)
+    denied = _purpose_check(ctx, scope, request)
+    if denied is not None:
+        _m(M_REQ, stream="a2a", decision="block")
+        return denied
     audit(ctx, "a2a", f"peer={peer}")
     _m(M_REQ, stream="a2a", decision="allow")
     # FOUND BY INDEPENDENT REVIEW (B.4.5). This previously returned
@@ -1219,6 +1274,10 @@ async def t2t_pipe(request: Request) -> Response:
         _m(M_REQ, stream="t2t", decision="block")
         _m(M_DENY, scope=scope)
         return _deny(scope, why)
+    denied = _purpose_check(ctx, scope, request)
+    if denied is not None:
+        _m(M_REQ, stream="t2t", decision="block")
+        return denied
     audit(ctx, "t2t", f"{src}->{dst}")
     _m(M_REQ, stream="t2t", decision="allow")
     return JSONResponse({"chained": True, "src": src, "dst": dst,
@@ -1327,6 +1386,8 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
             # otherwise every datacentre holds a copy and the blast radius of
             # one compromise is the estate.
             r = await hc.post(peer.gateway_url.rstrip("/") + "/v1/tool/relay",
+                              headers=({"XCP-Purpose": ctx.purpose}
+                                       if ctx.purpose else {}),
                               json={"ticket": ticket.to_dict(),
                                     "task": {"server": server, "tool": tool,
                                              "arguments": args}})
@@ -1428,6 +1489,11 @@ async def tool_relay(request: Request) -> Response:
     limited = _limit(relayed, "tools/call", f"mcp:tools/{tool}")
     if limited is not None:
         return limited
+    # The register is this node's own: a peer can say which purpose a call serves
+    # and cannot vouch for one this node was never given.
+    denied = _purpose_check(relayed, f"mcp:tools/{tool}", request)
+    if denied is not None:
+        return denied
     return await _route_mcp(server, tool, task.get("arguments") or {}, relayed,
                             upstream_credential=UPSTREAM_RELAY_CREDENTIAL)
 
@@ -1458,6 +1524,11 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                 # the verified identity travels upstream, not the client's claim
                 "XCP-Agent-Identity": f"{ctx.agent_id};{ctx.chain_id};{ctx.footprint}",
                 "XCP-Verified-By": GATEWAY_ID}
+            if ctx.purpose and _PURPOSES is not None:
+                # Who is behind the call, from the signed record rather than
+                # from anything the agent said.
+                headers["XCP-Agent-Background"] = json.dumps(
+                    _PURPOSES.background(ctx.purpose), separators=(",", ":"))
             if upstream_credential:
                 # pass-through only: never logged, never cached, never inspected
                 headers["XCP-Upstream-Credential"] = upstream_credential
@@ -1486,6 +1557,26 @@ async def admin_revoke(request: Request) -> JSONResponse:
     fp = body.get("footprint", "")
     ok = registry.revoke(fp) if not VERIFY_URL else False
     return JSONResponse({"revoked": ok, "footprint": fp})
+
+
+@app.post("/admin/purpose/suspend")
+async def admin_purpose_suspend(request: Request) -> JSONResponse:
+    """Stop every agent working under one purpose, on a person's say-so."""
+    if not _admin_ok(request):
+        _fed_audit("admin/purpose/suspend refused (no valid admin token)")
+        return JSONResponse(
+            {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    body = await request.json()
+    pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
+    if not reason:
+        return JSONResponse({"error": "a suspension must state a reason"}, 400)
+    ok = _PURPOSES is not None and _PURPOSES.suspend(pid, reason)
+    _fed_audit(f"purpose {pid!r} suspended={ok}: {reason!r}")
+    return JSONResponse({"suspended": ok, "purpose": pid}, 200 if ok else 404)
 
 
 @app.get("/metrics")
@@ -2058,6 +2149,7 @@ async def health() -> dict:
             "cryptoBackend": _CRYPTO_BACKEND, "cryptoFastPath": _CRYPTO_FAST,
             "telemetry": _otel_status(),
             "policy": _POLICY_ATTEST or "none configured",
+            "purposes": len(_PURPOSES.entries) if _PURPOSES else "none configured",
             "rateLimit": _LIMITS.stats() if _LIMITS else "disabled",
             # What vouches for an agent here, and the highest agent tier that
             # justifies. Published rather than kept internal because it is the

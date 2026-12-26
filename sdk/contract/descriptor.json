@@ -468,6 +468,33 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Path to a register of signed purpose records. When set, every tool call, delegation, tool chain and relayed call must name a purpose in XCP-Purpose that a trusted person signed for that agent, and the gateway REFUSES TO START if the register cannot be loaded.",
+        "name": "XCP_PURPOSES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.purpose sign` uses. Belongs with the person who sets the purpose, never on the gateway or the agent.",
+        "name": "XCP_PURPOSE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Comma-separated addresses of the people whose signature makes a purpose valid. Required with XCP_PURPOSES.",
+        "name": "XCP_PURPOSE_SIGNERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "1",
         "description": "Abuse controls. Setting 0 on a node reachable by strangers makes it an open relay.",
         "name": "XCP_RATE_LIMIT",
@@ -732,6 +759,12 @@
       "handler": "a2t_call",
       "method": "POST",
       "path": "/v1/a2t/call"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_purpose_suspend",
+      "method": "POST",
+      "path": "/admin/purpose/suspend"
     },
     {
       "group": "admin",
