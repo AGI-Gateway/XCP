@@ -33,7 +33,12 @@ from fastapi.responses import JSONResponse
 REQUIRE_VERIFIED = os.getenv("REQUIRE_VERIFIED", "0") == "1"
 SERVER_NAME = os.getenv("XCP_SERVER_NAME", "reference-mcp")
 
+import sys as _bs
+_bs.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from protocol.http_limits import BodyLimit                     # noqa: E402
+
 app = FastAPI(title="XCP MCP Server", version="0.1.0-draft")
+app.add_middleware(BodyLimit, large=("/", "/mcp"))
 
 
 # ── tool registry ──────────────────────────────────────────────────────────

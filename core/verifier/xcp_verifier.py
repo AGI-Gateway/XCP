@@ -56,6 +56,8 @@ from fastapi.responses import JSONResponse
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
 from protocol.mandate import refusal, signers_from
+from protocol.http_limits import BodyLimit
+from protocol.identity import revocation_key
 
 # Checking a signature is this service's whole job, so the libraries that do it are
 # required. It used to run without them and wave every signature through.
@@ -70,6 +72,7 @@ ABI_PATH = os.getenv("SESSION_REGISTRY_ABI",
                          / "contracts" / "SessionRegistry.abi.json"))
 
 app = FastAPI(title="XCP Verifier", version="0.1.0-draft")
+app.add_middleware(BodyLimit)
 
 
 def _load_abi() -> list:
@@ -151,7 +154,7 @@ class Registry:
         print(f"[verifier] on-chain mode (injected): {address}")
 
     def verify_session(self, footprint: str) -> Optional[Binding]:
-        if footprint.lower() in self._revoked:
+        if revocation_key(footprint) in self._revoked:
             # Before the chain is read: this node's own kill switch must work in
             # both modes, not report success and leave the session alive.
             return Binding(valid=False, agent_id=0, mandate_root="", rails_bitmap=0,
@@ -160,7 +163,11 @@ class Registry:
             try:
                 fp = bytes.fromhex(footprint[2:] if footprint.startswith("0x")
                                    else footprint)
-                fp = fp.rjust(32, b"\x00")[:32]       # pad/truncate to bytes32
+                if len(fp) > 32:
+                    # Cutting it to fit would let a longer string name the
+                    # same session.
+                    return None
+                fp = fp.rjust(32, b"\x00")
                 valid, agent_id, root, rails = \
                     self._contract.functions.verifySession(fp).call()
                 return Binding(
@@ -183,7 +190,7 @@ class Registry:
         return b
 
     def revoke(self, footprint: str) -> None:
-        self._revoked.add(footprint.lower())
+        self._revoked.add(revocation_key(footprint))
 
 
 registry = Registry()
@@ -195,6 +202,8 @@ _cache: dict[str, tuple[float, Binding]] = {}
 
 def cached_verify(footprint: str) -> Optional[Binding]:
     now = time.time()
+    if revocation_key(footprint) in registry._revoked:
+        return registry.verify_session(footprint)   # never from the cache
     if footprint in _cache:
         exp, b = _cache[footprint]
         if exp > now and not b.revoked:
@@ -259,7 +268,7 @@ async def mandate(request: Request) -> JSONResponse:
 
 @app.get("/revoked/{session_id}")
 async def is_revoked(session_id: str) -> dict:
-    return {"sessionId": session_id, "revoked": session_id in registry._revoked}
+    return {"sessionId": session_id, "revoked": revocation_key(session_id) in registry._revoked}
 
 
 _ADMIN_TOKEN = os.getenv("XCP_ADMIN_TOKEN", "")

@@ -420,6 +420,12 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_NODE_OPERATOR", R.NODE, "anonymous",
             "Operator name published in the node record."),
     # ── wrappers ──
+    Setting("XCP_WRAPPER_MAX_PER_AGENT", R.WRAPPER, "16",
+            "Calls one agent may have waiting on the upstream at once, in each "
+            "wrapper process."),
+    Setting("XCP_WRAPPER_MAX_IN_FLIGHT", R.WRAPPER, "64",
+            "Calls a wrapper process may have waiting on the upstream at once, "
+            "for all agents together."),
     Setting("XCP_SEAL_PRIVATE", R.WRAPPER, "",
             "X25519 private key for sealed credentials. Without it a sealed "
             "wrapper refuses to start, because regenerating silently "

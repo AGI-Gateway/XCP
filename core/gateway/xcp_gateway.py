@@ -182,6 +182,7 @@ def _admin_ok(request: "Request") -> bool:
 import sys as _ms, pathlib as _mp
 _ms.path.insert(0, str(_mp.Path(__file__).resolve().parents[2]))
 from protocol.mandate import refusal as _mandate_refusal, signers_from
+from protocol.http_limits import BodyLimit
 MANDATE_SIGNERS = signers_from(os.getenv("XCP_MANDATE_SIGNERS", ""))
 MANDATES_SIGNED = bool(MANDATE_SIGNERS or VERIFY_URL)
 _CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
@@ -596,6 +597,41 @@ async def _with_brakes(ctx: "Ctx", request: "Request", scope: str, target: str,
     why = _ceiling(ctx, args)
     if why:
         return _stopped(ctx, scope, _Stop(403, why))
+    held = _hold_slot(ctx, request)
+    if isinstance(held, Response):
+        return held
+    try:
+        return await _braked(ctx, request, scope, target, args, send)
+    finally:
+        if held is not None:
+            held.__exit__()
+
+
+def _hold_slot(ctx: "Ctx", request: "Request"):
+    """
+    Take one of the caller's in-flight slots for as long as the call is upstream.
+    A rate limit does not stop slow calls piling up; this does.
+    """
+    if _LIMITS is None:
+        return None
+    if ctx.verified and ctx.binding is not None:
+        tier, key = getattr(ctx.binding, "tier", ""), ctx.subject
+    else:
+        tier = ""
+        key = (getattr(getattr(request, "client", None), "host", "") or
+               f"unverified:{ctx.agent_id or 0}")
+    held = _LIMITS.try_hold(agent_key=key, tier=tier)
+    if held is not None:
+        return held
+    audit(ctx, "limit", "concurrency: too many calls in flight")
+    record_limit("concurrency")
+    return JSONResponse({"error": "XCP rate limit: too many calls in flight",
+                         "limit": "concurrency", "retryAfter": 1},
+                        status_code=429, headers={"Retry-After": "1"})
+
+
+async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
+                  args: Any, send) -> Response:
     call = _call_of(ctx, request, scope, target, args)
     started = _BRAKES.start(call)
     if not isinstance(started, str):
@@ -858,6 +894,7 @@ _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[2]))
 # request. The parse itself lives in protocol.identity because the SDK
 # conformance vectors are generated from it -- see that module's docstring for
 # why one parser matters more here than for most headers.
+from protocol.identity import revocation_key
 from protocol.identity import try_parse as _parse_identity
 
 # ── optional decision engine ──────────────────────────────────────────────
@@ -997,6 +1034,31 @@ def _check_upstream_credential(request: "Request", server: str):
     return None
 
 app = FastAPI(title="XCP Gateway", version="0.1.0-draft")
+# Sized before it is read: these paths carry tool arguments and may use the
+# largest tier allowance; everything else takes a small document.
+app.add_middleware(BodyLimit, large=("/v1/a2t/call", "/v1/a2a/delegate",
+                                     "/v1/a2a/accept", "/v1/t2t/pipe",
+                                     "/v1/tool/relay"))
+
+
+class BadRequest(ValueError):
+    """The caller sent something that is not the document this endpoint takes."""
+
+
+@app.exception_handler(BadRequest)
+async def _bad_request(request: Request, exc: BadRequest) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+def _obj(raw: bytes) -> dict:
+    """A request body as a JSON object. An empty body is an empty object."""
+    try:
+        body = json.loads(raw or b"{}")
+    except (ValueError, RecursionError):
+        raise BadRequest("the request body is not valid JSON") from None
+    if not isinstance(body, dict):
+        raise BadRequest("the request body must be a JSON object")
+    return body
 
 # A pooled client for upstream calls. Creating an AsyncClient per request pays a
 # fresh TCP connect (and TLS handshake) every time, which measured at ~24 ms of
@@ -1174,16 +1236,22 @@ class LocalRegistry:
     def revoke(self, footprint: str) -> bool:
         if not footprint:
             return False
-        self._revoked.add(footprint.lower())
-        if footprint in self._b:
-            self._b[footprint].revoked = True
+        key = revocation_key(footprint)
+        self._revoked.add(key)
+        for bound, b in self._b.items():
+            if revocation_key(bound) == key:
+                b.revoked = True
         return True
 
     def is_revoked(self, footprint: str) -> bool:
         # The database is asked too, for revocations made before a restart or by
         # another worker.
-        return (footprint.lower() in self._revoked
-                or (_BRAKES.saved and _BRAKES.is_revoked(footprint)))
+        key = revocation_key(footprint)
+        # The footprint as written is asked too: rows saved before keys were
+        # normalised are spelled that way.
+        return (key in self._revoked
+                or (_BRAKES.saved and (_BRAKES.is_revoked(key)
+                                       or _BRAKES.is_revoked(footprint))))
 
 
 registry = LocalRegistry()
@@ -1462,9 +1530,19 @@ async def session_open(request: Request) -> JSONResponse:
             return JSONResponse({"error": f"XCP rate limit: {_d.reason}"},
                                 status_code=429,
                                 headers={"Retry-After": str(max(1, _d.retry_after))})
-    body = await request.json()
+    body = _obj(await request.body())
     footprint = body.get("footprint", "")
-    agent_id = int(body.get("agentId", 0))
+    # Kept in memory for the life of the binding, so bounded.
+    if not isinstance(footprint, str) or len(footprint) > 256:
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": "footprint must be a string of at most "
+                                      "256 characters"}, 400)
+    try:
+        agent_id = int(body.get("agentId", 0))
+        rails = int(body.get("rails", 0b0011))
+    except (TypeError, ValueError, OverflowError):
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": "agentId and rails must be integers"}, 400)
 
     # The footprint is the identity at every tier. The agentId is an ERC-8004
     # registry index, so it is required only when a registry is what vouches --
@@ -1528,7 +1606,7 @@ async def session_open(request: Request) -> JSONResponse:
                   f"A{int(REGISTRAR.ceiling)})")
         b = registry.bind(agent_id, footprint,
                           mandate_root=body.get("mandateRoot", ""),
-                          rails=int(body.get("rails", 0b0011)),
+                          rails=rails,
                           tier=granted)
         _m(M_SESS, result="ok")
         return JSONResponse({"sessionId": f"sess-{footprint[:10]}",
@@ -1587,8 +1665,10 @@ async def _a2t(request: Request) -> Response:
         audit(ctx, "a2t", f"({ctx.reason})")
         return _reject(ctx)
     raw = await request.body()
-    body = json.loads(raw or b"{}")
+    body = _obj(raw)
     server, tool = body.get("server", ""), body.get("tool", "")
+    if not isinstance(server, str) or not isinstance(tool, str):
+        raise BadRequest("server and tool must be strings")
     limited = _limit(ctx, "tools/call", f"mcp:tools/{tool}", raw)
     if limited is not None:
         return limited
@@ -1690,7 +1770,7 @@ async def _a2a(request: Request) -> Response:
         _m(M_REQ, stream="a2a", decision="reject")
         return _reject(ctx)
     raw = await request.body()
-    body = json.loads(raw or b"{}")
+    body = _obj(raw)
     peer = body.get("peerDid", "")
     limited = _limit(ctx, "tools/call", f"a2a:delegate/{peer}", raw)
     if limited is not None:
@@ -1874,7 +1954,7 @@ async def _accept(request: Request) -> Response:
     if limited is not None:
         return limited
 
-    body = json.loads(await request.body() or b"{}")
+    body = _obj(await request.body())
     try:
         from federation.delegation import DelegationTicket, admit, DelegationError
         ticket = DelegationTicket.from_dict(body.get("ticket") or {})
@@ -1949,7 +2029,7 @@ async def _t2t(request: Request) -> Response:
         _m(M_REQ, stream="t2t", decision="reject")
         return _reject(ctx)
     raw = await request.body()
-    body = json.loads(raw or b"{}")
+    body = _obj(raw)
     src, dst = body.get("src", ""), body.get("dst", "")
     limited = _limit(ctx, "tools/call", f"t2t:chain/{src}->{dst}", raw)
     if limited is not None:
@@ -2145,7 +2225,7 @@ async def _relay(request: Request) -> Response:
     if limited is not None:
         return limited
 
-    body = json.loads(await request.body() or b"{}")
+    body = _obj(await request.body())
     task = body.get("task") or {}
     try:
         from federation.delegation import DelegationTicket, admit
@@ -2297,12 +2377,14 @@ async def admin_revoke(request: Request) -> JSONResponse:
     limited = _limit(Ctx(), "tools/call", request=request)
     if limited is not None:
         return limited
-    body = await request.json()
+    body = _obj(await request.body())
     fp = body.get("footprint", "")
+    if not isinstance(fp, str):
+        raise BadRequest("footprint must be a string")
     ok, kept = registry.revoke(fp), False
     if ok and _BRAKES.saved:
         try:
-            _BRAKES.revoke(fp)
+            _BRAKES.revoke(revocation_key(fp))
             kept = True
         except Exception as e:                      # noqa: BLE001
             print(f"[gateway] WARNING: revocation not saved ({e})", flush=True)
@@ -2320,7 +2402,7 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
     limited = _limit(Ctx(), "tools/call", request=request)
     if limited is not None:
         return limited
-    body = await request.json()
+    body = _obj(await request.body())
     pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
     if not reason:
         return JSONResponse({"error": "a suspension must state a reason"}, 400)
@@ -2359,7 +2441,7 @@ async def approvals_decide(request: Request) -> JSONResponse:
     if limited is not None:
         return limited
     try:
-        state = _BRAKES.decide(await request.json())
+        state = _BRAKES.decide(_obj(await request.body()))
     except Exception as e:                          # noqa: BLE001
         return JSONResponse({"error": f"answer refused: {e}"}, 403)
     _fed_audit(f"approval {state}")
@@ -2431,7 +2513,7 @@ async def standing_judge(request: Request) -> JSONResponse:
     if _STANDING is None:
         return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
     try:
-        verdict = _STANDING.judge(await request.json())
+        verdict = _STANDING.judge(_obj(await request.body()))
     except Exception as e:                          # noqa: BLE001
         return JSONResponse({"error": f"judgment refused: {e}"}, 403)
     _fed_audit(f"judgment applied: {verdict}")
@@ -2699,7 +2781,7 @@ async def federation_peer(request: Request) -> JSONResponse:
     limited = _fed_limit(request, "peer")
     if limited is not None:
         return limited
-    body = json.loads(await request.body() or b"{}")
+    body = _obj(await request.body())
     domain = str(body.get("domain", "")).strip().lower()
     url = str(body.get("gatewayUrl", "")).strip()
     if not domain or not url:
@@ -2919,7 +3001,7 @@ async def federation_revoke(request: Request) -> JSONResponse:
     limited = _fed_limit(request, "revoke")
     if limited is not None:
         return limited
-    body = json.loads(await request.body() or b"{}")
+    body = _obj(await request.body())
     frm = str(body.get("from", "")).lower()
     doc = body.get("revocation") or {}
     node_id = str(doc.get("subject") or body.get("nodeId", ""))

@@ -65,6 +65,29 @@ function meter(key, tier, method, bodyBytes) {
   return null;
 }
 
+// ── calls in flight ────────────────────────────────────────────────────────
+// A rate limit does not stop slow calls piling up. Entries are deleted at zero,
+// so this table is never larger than MAX_IN_FLIGHT.
+const MAX_IN_FLIGHT = 256;
+const inFlight = new Map();
+let totalInFlight = 0;
+
+function takeSlot(key, tier) {
+  if (!RATE_LIMIT) return () => {};
+  const n = inFlight.get(key) || 0;
+  if (n >= allowanceFor(tier).conc || totalInFlight >= MAX_IN_FLIGHT) return null;
+  inFlight.set(key, n + 1);
+  totalInFlight += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    totalInFlight -= 1;
+    const left = inFlight.get(key) - 1;
+    if (left > 0) inFlight.set(key, left); else inFlight.delete(key);
+  };
+}
+
 // ── sessions ───────────────────────────────────────────────────────────────
 const sessions = new Map();   // footprint -> { agentId, tier, notAfter }
 
@@ -88,9 +111,11 @@ function checkMandate(h, scope) {
   if (!raw) return "no mandate presented";
   let m;
   try { m = JSON.parse(raw); } catch { return "mandate is not valid JSON"; }
+  if (m === null || typeof m !== "object") return "mandate is not a JSON object";
   if (!m.notAfter || Number(m.notAfter) < Date.now() / 1000)
     return "mandate has expired";
-  const scopes = m.mandateScope || [];
+  const scopes = (Array.isArray(m.mandateScope) ? m.mandateScope : [])
+    .filter((s) => typeof s === "string");
   if (!scopes.some((s) => s === scope || (s.endsWith("*") && scope.startsWith(s.slice(0, -1)))))
     return `scope ${scope} is not covered by the mandate`;
   return null;
@@ -114,27 +139,68 @@ function negotiate(h) {
 }
 
 // ── server ─────────────────────────────────────────────────────────────────
+// A request body as a JSON object, or null. `null` and `[1]` are valid JSON and
+// neither is a document this gateway takes.
+function asObject(raw) {
+  let v;
+  try { v = JSON.parse(raw.toString() || "{}"); } catch { return null; }
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? v : null;
+}
+
 const json = (res, code, obj, extra = {}) => {
   res.writeHead(code, { "Content-Type": "application/json", ...extra });
   res.end(JSON.stringify(obj));
 };
 
-createServer((req, res) => {
-  const chunks = [];
-  let size = 0, aborted = false;
+const server = createServer({ connectionsCheckingInterval: 5_000 }, (req, res) => {
+  const h = req.headers;
+  const url = req.url.split("?")[0];
+  const ip = req.socket.remoteAddress || "anon";
+
+  // The headers say who is calling, so the caller's own cap applies while the body
+  // is arriving and not after all of it is in memory.
+  const governed = url === "/v1/a2t/call" && req.method === "POST";
+  const ident = governed ? parseIdentity(h) : { verified: false };
+  const tier = ident.verified ? ident.tier : "";
+  const key = ident.verified ? `agent:${ident.agentId}` : `anon:${ip}`;
+  const cap = governed ? allowanceFor(tier).body : 64 * 1024;
+
+  if (governed) {
+    const release = takeSlot(key, tier);
+    if (!release) {
+      req.resume();
+      return json(res, 429, { error: "XCP rate limit: too many calls in flight",
+                              limit: "concurrency" }, { "Retry-After": "1" });
+    }
+    res.on("close", release);           // answered, or the caller went away
+  }
+
+  let chunks = [], size = 0, refused = false;
+  const refuse = () => {
+    if (refused) return;
+    refused = true;
+    chunks = [];
+    json(res, 413, { error: `request body exceeds ${cap} bytes`, limit: "body" },
+         { Connection: "close" });
+  };
+  if (Number(h["content-length"]) > cap) refuse();
   req.on("data", (c) => {
     size += c.length;
-    // Cap before buffering: reading an unbounded body to then reject it is a
-    // memory exhaustion vector of its own.
-    if (size > 24 * 1024 * 1024) { aborted = true; req.destroy(); return; }
-    chunks.push(c);
+    if (size > cap) refuse();
+    if (!refused) chunks.push(c);
   });
+  req.on("error", () => {});
   req.on("end", () => {
-    if (aborted) return;
-    const raw = Buffer.concat(chunks);
-    const h = req.headers;
-    const url = req.url.split("?")[0];
-    const ip = req.socket.remoteAddress || "anon";
+    if (refused) return;
+    try { answer(Buffer.concat(chunks)); }
+    catch (e) {
+      // Nothing a caller sends may end the process.
+      console.error(`ERROR ${e.name}: ${e.message}`);
+      if (!res.headersSent) json(res, 500, { error: "internal error" });
+    }
+  });
+
+  function answer(raw) {
 
     if (url === "/health") {
       return json(res, 200, {
@@ -152,7 +218,7 @@ createServer((req, res) => {
       const lim = meter(`anon:${ip}`, "", "tools/list", raw.length);
       if (lim) return json(res, 429, { error: `XCP rate limit: ${lim.reason}` },
                            { "Retry-After": String(lim.retry) });
-      let b; try { b = JSON.parse(raw || "{}"); } catch { b = {}; }
+      const b = asObject(raw) || {};
       const fp = String(b.footprint || "").toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(fp))
         return json(res, 400, { error: "a 32-byte footprint is required" });
@@ -165,11 +231,9 @@ createServer((req, res) => {
     }
 
     if (url === "/v1/a2t/call" && req.method === "POST") {
-      const ident = parseIdentity(h);
       // Metered BEFORE authentication: rejecting with 401 still costs a lookup,
       // so an unauthenticated flood is a denial of service unless it is priced.
-      const key = ident.verified ? `agent:${ident.agentId}` : `anon:${ip}`;
-      const lim = meter(key, ident.verified ? ident.tier : "", "tools/call", raw.length);
+      const lim = meter(key, tier, "tools/call", raw.length);
       if (lim) return json(res, lim.limit === "body" ? 413 : 429,
         { error: `XCP rate limit: ${lim.reason}`, limit: lim.limit },
         lim.limit === "body" ? {} : { "Retry-After": String(lim.retry) });
@@ -177,7 +241,7 @@ createServer((req, res) => {
       if (!ident.verified && POSTURE === "enforce")
         return json(res, 401, { error: `XCP: ${ident.reason}` });
 
-      let b; try { b = JSON.parse(raw || "{}"); } catch { b = {}; }
+      const b = asObject(raw) || {};
       const scope = `mcp:tools/${b.tool || ""}`;
       const why = checkMandate(h, scope);
       if (why && POSTURE === "enforce")
@@ -190,12 +254,15 @@ createServer((req, res) => {
     if (url === "/admin/revoke" && req.method === "POST") {
       if (!adminOk(h)) return json(res, 401,
         { error: "administrative endpoints require a bearer token" });
-      let b; try { b = JSON.parse(raw || "{}"); } catch { b = {}; }
+      const b = asObject(raw) || {};
       const had = sessions.delete(String(b.footprint || "").toLowerCase());
       return json(res, 200, { revoked: had, footprint: b.footprint });
     }
 
     json(res, 404, { error: "not found" });
-  });
-}).listen(PORT, "127.0.0.1", () =>
+  }
+});
+server.requestTimeout = 30_000;         // a whole request must arrive in this time
+server.headersTimeout = 10_000;
+server.listen(PORT, "127.0.0.1", () =>
   console.log(`xcp-node listening on ${PORT} (posture=${POSTURE})`));
