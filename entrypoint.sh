@@ -5,9 +5,20 @@ set -eu
 
 case "${ROLE:-gateway}" in
   gateway)
-    exec uvicorn core.gateway.xcp_gateway:app \
+    set -- core.gateway.xcp_gateway:app \
          --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}" \
          --workers "${WORKERS:-1}"
+    if [ -n "${XCP_TLS_CERT:-}" ]; then
+      # Terminate TLS here and pass each caller's certificate to the gateway.
+      # An unset key or CA stops the start: TLS that cannot check callers would
+      # look like a control and not be one.
+      set -- "$@" --http core.gateway.tls:PeerCertProtocol \
+           --ssl-certfile "$XCP_TLS_CERT" \
+           --ssl-keyfile "${XCP_TLS_KEY:?XCP_TLS_CERT needs XCP_TLS_KEY}" \
+           --ssl-ca-certs "${XCP_CLIENT_CA_BUNDLE:?XCP_TLS_CERT needs XCP_CLIENT_CA_BUNDLE}" \
+           --ssl-cert-reqs 1
+    fi
+    exec uvicorn "$@"
     ;;
   server)
     exec uvicorn core.server.xcp_server:app \

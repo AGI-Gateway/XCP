@@ -88,7 +88,28 @@ SETTINGS: tuple[Setting, ...] = (
             unsafe=True),
     Setting("XCP_OIDC_ISSUER", R.GATEWAY, "",
             "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR="
-            "oidc; without it nothing would actually be checked."),
+            "oidc; without it nothing would actually be checked. Use "
+            "XCP_ENTRA_TENANT instead for Microsoft Entra ID."),
+    Setting("XCP_ENTRA_TENANT", R.GATEWAY, "",
+            "Microsoft Entra tenant id (a GUID). Sets the issuer and signing "
+            "keys. Tokens must be mTLS proof-of-possession tokens; ordinary "
+            "Entra bearer tokens are refused."),
+    Setting("XCP_OAUTH_AUDIENCE", R.GATEWAY, "",
+            "The audience a token must name: this gateway's own app id. Setting "
+            "it turns on certificate-bound OAuth, which Heaven requires."),
+    Setting("XCP_OAUTH_JWKS", R.GATEWAY, "",
+            "The issuer's signing keys: an https URL, or a file for a node with "
+            "no outside access. Not needed with XCP_ENTRA_TENANT."),
+    Setting("XCP_OAUTH_HEAVEN_ROLE", R.GATEWAY, "XCP.Heaven",
+            "App role or scope a token must carry for its caller to stand in "
+            "Heaven. The judges' unanimous vote is still needed."),
+    Setting("XCP_TLS_CERT", R.GATEWAY, "",
+            "Server certificate. Set, entrypoint.sh terminates TLS 1.3 in the "
+            "gateway and checks every caller's footprint against its actual "
+            "certificate. Unset, a footprint is only what the caller claims and "
+            "Heaven is closed."),
+    Setting("XCP_TLS_KEY", R.GATEWAY, "",
+            "Path to the private key for XCP_TLS_CERT."),
     Setting("XCP_CLIENT_CA_BUNDLE", R.GATEWAY, "",
             "CA bundle that must have signed an agent's client certificate for "
             "the mtls registrar. Distinct from XCP_PEER_CA_BUNDLE, which "

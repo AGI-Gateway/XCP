@@ -216,11 +216,16 @@ def test_a_suspension_stops_the_work_even_if_the_agent_drops_the_purpose(gw):
     refused(gw(pid=None), "3% misfiled")
 
 
-def test_judgment_and_report_endpoints(gw):
+def test_judgment_and_report_endpoints(gw, monkeypatch):
     aud = gw.g.GATEWAY_ID
     post = lambda c: gw.client.post("/v1/standing/judge", json=c)
     assert post(case("heaven", 2, audience=aud)).status_code == 403
     assert post(case("heaven", 3, audience=aud)).json() == {"applied": "heaven"}
+    # The vote alone is not enough: this caller has proved nothing.
+    assert gw().status_code == 200 and told(gw)["standing"] == "hearth"
+    # Nor can an unproven caller cost the workflow what the judges gave it.
+    assert gw(scopes=["mcp:tools/none"]).status_code == 403
+    monkeypatch.setattr(gw.g.Ctx, "proven", True)
     assert gw().status_code == 200 and told(gw)["standing"] == "heaven"
     # Heaven is not permission: the mandate still refuses, and standing is lost.
     assert gw(scopes=["mcp:tools/none"]).status_code == 403
@@ -228,7 +233,7 @@ def test_judgment_and_report_endpoints(gw):
     assert gw.client.get("/admin/standing").status_code == 401
     rep = gw.client.get("/admin/standing", headers={"authorization": "Bearer t"}).json()
     assert rep["workflows"][0]["tier"] == "hearth"
-    assert len(rep["workflows"][0]["conflicts"]) == 1
+    assert len(rep["workflows"][0]["conflicts"]) == 2
 
 
 def test_without_a_register_nothing_changes(gw, monkeypatch):

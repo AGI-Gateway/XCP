@@ -279,6 +279,15 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Microsoft Entra tenant id (a GUID). Sets the issuer and signing keys. Tokens must be mTLS proof-of-possession tokens; ordinary Entra bearer tokens are refused.",
+        "name": "XCP_ENTRA_TENANT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "gw-local",
         "description": "Identifier stamped on audit records and forwarded downstream as XCP-Verified-By.",
         "name": "XCP_GATEWAY_ID",
@@ -406,7 +415,34 @@
       },
       {
         "default": "",
-        "description": "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR=oidc; without it nothing would actually be checked.",
+        "description": "The audience a token must name: this gateway's own app id. Setting it turns on certificate-bound OAuth, which Heaven requires.",
+        "name": "XCP_OAUTH_AUDIENCE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "XCP.Heaven",
+        "description": "App role or scope a token must carry for its caller to stand in Heaven. The judges' unanimous vote is still needed.",
+        "name": "XCP_OAUTH_HEAVEN_ROLE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "The issuer's signing keys: an https URL, or a file for a node with no outside access. Not needed with XCP_ENTRA_TENANT.",
+        "name": "XCP_OAUTH_JWKS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR=oidc; without it nothing would actually be checked. Use XCP_ENTRA_TENANT instead for Microsoft Entra ID.",
         "name": "XCP_OIDC_ISSUER",
         "required": false,
         "role": "gateway",
@@ -621,6 +657,24 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Server certificate. Set, entrypoint.sh terminates TLS 1.3 in the gateway and checks every caller's footprint against its actual certificate. Unset, a footprint is only what the caller claims and Heaven is closed.",
+        "name": "XCP_TLS_CERT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Path to the private key for XCP_TLS_CERT.",
+        "name": "XCP_TLS_KEY",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Ask a peer for a tool this node cannot reach. OFF by default: a call leaving for another datacentre is a different data path than the one configured in XCP_UPSTREAMS, and the operator should choose it. With it on, an unknown server is routed to a peer that advertises it, preferring the nearest site and refusing any site XCP_RESIDENCY_SITES does not permit.",
         "name": "XCP_TOOL_FALLBACK",
@@ -813,6 +867,12 @@
       "handler": "admin_standing",
       "method": "GET",
       "path": "/admin/standing"
+    },
+    {
+      "group": "discovery",
+      "handler": "oauth_metadata",
+      "method": "GET",
+      "path": "/.well-known/oauth-protected-resource"
     },
     {
       "group": "discovery",

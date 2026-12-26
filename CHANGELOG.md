@@ -12,6 +12,19 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Certificate-bound OAuth and Entra
+
+- **Heaven now needs proof on every call**: an access token from Microsoft Entra ID
+  or another RFC 8705 issuer, bound to the certificate on the connection and
+  carrying the `XCP.Heaven` role. See [docs/heaven.md](docs/heaven.md).
+- **The gateway can end TLS itself** (`XCP_TLS_CERT`). It then refuses a caller whose
+  footprint is not the certificate it connected with. Until now the footprint was
+  whatever the caller claimed.
+- **Fixed:** the production profile without a verifier started but refused every
+  session, so the README's example could not work. The `mtls` and `oidc` registrars
+  now open sessions for callers they can check.
+- **Fixed:** an agent could reopen a session that a person had revoked.
+
 ### Tiers by authentication
 
 - **`xcp catalog --auth-tiers`** places every catalog entry in Hell, Hearth or

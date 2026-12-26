@@ -41,7 +41,9 @@ impostor shut down someone else's trusted workflow with one bad call.
 
 LIMITS
 ------
-Standing is no stronger than the proof that a caller owns its footprint. Without
+Heaven needs proof on every call: a certificate-bound OAuth token (trust.oauth).
+Hell and Hearth are no stronger than the check that a caller owns its footprint,
+which the gateway makes only when it terminates TLS itself. Without
 XCP_STANDING_STATE, kills and judgments last until restart. Each gateway keeps
 its own; they are not shared. A kill stops the next call, not one already sent.
 
@@ -215,8 +217,13 @@ class Standing:
         return f"{fp}|{pid}"
 
     # ── where a call stands ──
-    def tier_of(self, fp: str, pid: str, scope: str) -> tuple[Tier, str]:
-        """The tier, and for Hell the reason."""
+    def tier_of(self, fp: str, pid: str, scope: str,
+                proven: bool = True) -> tuple[Tier, str]:
+        """
+        The tier, and for Hell the reason. A workflow the judges freed stands in
+        Heaven only while the caller proves it is that workflow; an unproven
+        caller is treated as if the vote had not happened.
+        """
         why = self.register.check(pid, fp, scope, now=int(self._clock()),
                                   review=False)
         if why:
@@ -225,21 +232,21 @@ class Standing:
         if k in self._s["downgraded"]:
             return Tier.HELL, f"downgraded by the judges: {self._s['downgraded'][k]}"
         # Bound to the exact record: a purpose edited after the vote is a new one.
-        if self._s["heaven"].get(k) == e.digest:
+        if proven and self._s["heaven"].get(k) == e.digest:
             return Tier.HEAVEN, ""
         if e.calls >= e.rec["reviewAfterCalls"]:
             return Tier.HELL, "purpose is due for human review"
         return Tier.HEARTH, ""
 
     def admit(self, fp: str, pid: str, scope: str,
-              targets: list[str]) -> Outcome:
+              targets: list[str], proven: bool = True) -> Outcome:
         """
         Decide one call that every authorization check has already allowed.
         `targets` is what the call acts on, in the order data flows.
         """
         fp = fp.lower()
         stop = self.register.stopped(fp, pid, scope)
-        tier, why = self.tier_of(fp, pid, scope)
+        tier, why = self.tier_of(fp, pid, scope, proven)
         if stop:
             return Outcome(tier, f"purpose suspended by a person: {stop}")
         if tier is Tier.HELL and fp in self._s["killed"]:
@@ -247,7 +254,7 @@ class Standing:
         cite = self.register.forbidden(fp, pid, scope)
         if cite:
             reason = f"{scope} is forbidden under {cite}"
-            self.conflict(fp, pid, scope, reason)
+            self.conflict(fp, pid, scope, reason, proven)
             return Outcome(tier, reason)
         beyond = self.reach.refusal(tier, targets)
         if beyond:
@@ -258,10 +265,14 @@ class Standing:
             self.register.spend(pid)
         return Outcome(tier, purpose=pid)
 
-    def conflict(self, fp: str, pid: str, scope: str, reason: str) -> str:
-        """Record a refused call and apply its consequence. Returns what changed."""
+    def conflict(self, fp: str, pid: str, scope: str, reason: str,
+                 proven: bool = True) -> str:
+        """
+        Record a refused call and apply its consequence. Returns what changed.
+        An unproven caller cannot cost a workflow its Heaven.
+        """
         fp = fp.lower()
-        tier, _ = self.tier_of(fp, pid, scope)
+        tier, _ = self.tier_of(fp, pid, scope, proven)
         now = int(self._clock())
         if tier is Tier.HELL:
             if fp in self._s["killed"]:

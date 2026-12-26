@@ -13,7 +13,7 @@ This supports the
 
 | | Hell (penitent) | Hearth (purgatory) | Heaven (plenary) |
 |---|---|---|---|
-| **Gets in** | By default | A valid signed purpose that covers the call | Every judge votes for it |
+| **Gets in** | By default | A valid signed purpose that covers the call | Every judge votes for it, and each call carries a [bound OAuth token](heaven.md) |
 | **Can reach** | Hell | Hearth, Hell | Heaven, Hearth, Hell |
 | **On a conflict** | All of that agent's Hell traffic is killed | Recorded for the judges | Returns to Hearth |
 | **Moves by** | Two thirds of judges to release a kill | Two thirds of judges to downgrade or restore | A new unanimous vote |
@@ -122,8 +122,9 @@ and can't be reused after the workflow's standing changes.
 - That the purpose is good, or that the agent sincerely pursues it.
 - That the organisation exists, or that the cited laws are the right ones. The
   record shows that a trusted signer said so. This is not legal advice.
-- **That a caller owns its fingerprint.** Standing is only as strong as the check
-  that ties a session to its certificate. Confirm yours before granting Heaven.
+- **That a caller owns its fingerprint, unless the gateway ends TLS itself** (set
+  `XCP_TLS_CERT`). Heaven always needs that, plus a certificate-bound OAuth token:
+  see [Entra and OAuth](heaven.md).
 - Each gateway keeps its own standing. Replicas don't share kills, votes or
   counts, and without `XCP_STANDING_STATE` a restart forgets them. Call counts
   always restart from zero.

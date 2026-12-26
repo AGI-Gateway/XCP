@@ -99,7 +99,7 @@ economic power only when the rules are backed by five things outside the agent.
 | Foundation | What XCP provides today | Still missing |
 |---|---|---|
 | **Enforceable spending limits** | With `XCP_POLICY` set, tool calls that declare an amount above the rule's limit are refused. | Running totals. The trust lattice's spend ceilings are declared, not metered, and a call that states no amount is not caught. |
-| **Verifiable identity** | Sessions bound to a certificate footprint, with a registrar that caps the agent's tier by who vouches for it. | Cross-organisation proof needs the `chain` registrar. Verification has had no independent audit. |
+| **Verifiable identity** | Sessions bound to a certificate footprint, with a registrar that caps the agent's tier by who vouches for it. When the gateway ends TLS itself, it checks the footprint against the certificate on the connection. | Cross-organisation proof needs the `chain` registrar. Verification has had no independent audit. |
 | **Independent audit** | Per-decision gateway logs, a policy digest, and signed receipts that a third party can re-check offline. | The gateway does not yet write its own calls into the tamper-evident chain. No outside firm has audited XCP. |
 | **A working off switch** | Revoking a session at the gateway or verifier that holds it blocks its next call there. On-chain bindings are revoked through the contract. | One switch that covers every deployment shape. It stops new calls, not work already sent upstream. |
 | **A liable human or company** | A purpose record names the organisation and the accountable role. Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
@@ -113,7 +113,7 @@ it, never one above.**
 
 | Tier | Who is in it | Can reach | How standing changes |
 |---|---|---|---|
-| **Heaven** (plenary) | Work every judge voted to free | Heaven, Hearth and Hell | Bound to the agent's fingerprint and the exact purpose. One conflict returns it to Hearth, and only a new unanimous vote restores it. |
+| **Heaven** (plenary) | Work every judge voted to free | Heaven, Hearth and Hell | Bound to the agent's fingerprint and the exact purpose. One conflict returns it to Hearth, and only a new unanimous vote restores it. Every call must also prove who is calling, with an [Entra or OAuth token tied to its certificate](https://github.com/AGI-Gateway/XCP/blob/main/docs/heaven.md). |
 | **Hearth** (purgatory) | Work that serves a purpose a trusted person signed | Hearth and Hell | Conflicts are recorded. Two thirds of the judges can downgrade it to Hell or restore it. |
 | **Hell** (penitent) | Work that serves no signed purpose. Suspicious by default. | Hell only | The first conflict kills all of that agent's Hell traffic. No setting turns this off. Two thirds of the judges can release it. |
 
@@ -342,10 +342,16 @@ the node record as `registrar.ceilingRaised`, so peers can price the claim.
 
 ```bash
 # A real production node, no blockchain anywhere
-XCP_PROFILE=production XCP_POSTURE=enforce XCP_SECURITY=1 \
-XCP_REGISTRAR=mtls XCP_CLIENT_CA_BUNDLE=/etc/xcp/ca.pem \
-XCP_ADMIN_TOKEN=… ./xcp up
+ROLE=gateway XCP_PROFILE=production XCP_POSTURE=enforce XCP_SECURITY=1 \
+XCP_REGISTRAR=mtls XCP_CLIENT_CA_BUNDLE=/etc/xcp/agents-ca.pem \
+XCP_TLS_CERT=/etc/xcp/server.pem XCP_TLS_KEY=/etc/xcp/server.key \
+XCP_ADMIN_TOKEN=… ./entrypoint.sh
 ```
+
+The gateway has to end TLS itself, because the handshake is what shows that your CA
+vouches for the agent. A certificate alone says nothing about the person behind it,
+so this node grants A1×H0. For the human leg, use `XCP_REGISTRAR=oidc` with
+[Entra or another OAuth provider](https://github.com/AGI-Gateway/XCP/blob/main/docs/heaven.md).
 
 The ceiling is the weaker leg — a corporate human can't lift an unbacked agent.
 One deliberate exception: `A2×H0` isn't capped by the missing human, because a

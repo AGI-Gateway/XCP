@@ -274,6 +274,21 @@ if _purposes_path:
             "believed they had one.")
 
 
+# ── certificate-bound OAuth ────────────────────────────────────────────────
+# The judges say a workflow deserves Heaven; this says the caller IS that
+# workflow. See trust/oauth.py. Without it, Heaven is treated as Hearth.
+try:
+    import sys as _os_, pathlib as _op_
+    _os_.path.insert(0, str(_op_.Path(__file__).resolve().parents[2]))
+    from trust.oauth import OAuthError as _OAuthError, from_env as _oauth_from_env
+    _OAUTH = _oauth_from_env()
+except Exception as _e:
+    raise RuntimeError(f"OAuth is configured but unusable: {_e}\nRefusing to start.")
+if _STANDING is not None and _STANDING.judges and _OAUTH is None:
+    print("[gateway] WARNING: judges are configured but OAuth is not, so no "
+          "caller can prove itself and nobody will reach Heaven.", flush=True)
+
+
 def _purpose_of(request: "Request") -> str:
     return request.headers.get("xcp-purpose", "").strip()
 
@@ -285,7 +300,8 @@ def _conflict(ctx: "Ctx", request: "Request", scope: str, why: str) -> None:
     """
     if _STANDING is None or not ctx.verified:
         return
-    effect = _STANDING.conflict(ctx.footprint, _purpose_of(request), scope, why)
+    effect = _STANDING.conflict(ctx.footprint, _purpose_of(request), scope, why,
+                                ctx.proven)
     if effect:
         audit(ctx, "standing", f"CONFLICT {scope}: {why} -> {effect}")
 
@@ -303,7 +319,8 @@ def _standing_check(ctx: "Ctx", scope: str, request: "Request",
     if not ctx.verified:
         return JSONResponse({"error": "XCP: an unverified session has no "
                                       "standing"}, status_code=403)
-    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope, targets)
+    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope, targets,
+                        ctx.proven)
     ctx.standing, ctx.purpose = o.tier.value, o.purpose
     if o.refusal:
         record_decision(None, decision="block", reason=o.refusal, stream="standing",
@@ -843,6 +860,13 @@ class Ctx:
     binding: Binding | None = None
     purpose: str = ""
     standing: str = ""
+    on_wire: bool = False     # the footprint is this connection's certificate
+    grant: Any = None         # trust.oauth.Grant, when a bound token was shown
+
+    @property
+    def proven(self) -> bool:
+        """May stand in Heaven: the right certificate, token and role."""
+        return self.on_wire and self.grant is not None and self.grant.heaven
 
 
 def parse_ctx(request: Request) -> Ctx:
@@ -855,10 +879,46 @@ def parse_ctx(request: Request) -> Ctx:
     ident, reason = _parse_identity(request.headers.get("xcp-agent-identity", ""))
     if ident is None:
         return Ctx(reason=reason)
+    on_wire, why = _on_wire(request, ident.footprint)
+    if why:
+        return Ctx(reason=why)
+    grant, why = _grant_of(request)
+    if why:
+        return Ctx(reason=why)
     ok, reason, binding = verify_session(ident.footprint, ident.agent_id)
     return Ctx(agent_id=ident.agent_id, chain_id=ident.chain_id,
-               footprint=ident.footprint,
+               footprint=ident.footprint, on_wire=on_wire, grant=grant,
                verified=ok, reason=reason, binding=binding)
+
+
+def _on_wire(request: Request, footprint: str) -> tuple[bool, str]:
+    """
+    Compare a claimed footprint with the certificate on the connection.
+
+    Until this existed the footprint was whatever the caller typed. It can only
+    be checked when TLS ends here (core/gateway/tls.py); without that the first
+    value is False, which is not a refusal but closes Heaven.
+    """
+    tls = request.scope.get("xcp.tls")
+    if tls is None:
+        return False, ""
+    if not tls["der"]:
+        return False, "no client certificate on this connection"
+    from protocol.hashing import digest as _fp_digest
+    if _fp_digest(tls["der"]) != footprint.lower():
+        return False, "footprint is not the certificate on this connection"
+    return True, ""
+
+
+def _grant_of(request: Request) -> tuple[Any, str]:
+    """The caller's certificate-bound token, or why the one it sent is refused."""
+    auth = request.headers.get("authorization", "")
+    if _OAUTH is None or not auth:
+        return None, ""
+    try:
+        return _OAUTH.verify(auth, (request.scope.get("xcp.tls") or {}).get("der")), ""
+    except _OAuthError as e:
+        return None, f"OAuth token refused: {e}"
 
 
 def audit(ctx: Ctx, stream: str, detail: str = "") -> None:
@@ -869,7 +929,9 @@ def audit(ctx: Ctx, stream: str, detail: str = "") -> None:
 
 def _reject(ctx: Ctx, msg_id: Any = None) -> JSONResponse:
     return JSONResponse({"error": f"XCP: {ctx.reason}. Present a valid "
-                        "session via session/open."}, status_code=401)
+                        "session via session/open."}, status_code=401,
+                        headers=({"WWW-Authenticate": 'Bearer error="invalid_token"'}
+                                 if _OAUTH is not None else None))
 
 
 def _deny(scope: str, why: str) -> JSONResponse:
@@ -880,6 +942,25 @@ def _deny(scope: str, why: str) -> JSONResponse:
 # ==========================================================================
 # Endpoints
 # ==========================================================================
+
+def _vouched(request: Request, footprint: str) -> str:
+    """Why nothing vouches for this caller in production, or ''."""
+    on_wire, why = _on_wire(request, footprint)
+    if why:
+        return why
+    if not on_wire:
+        return ("this gateway does not terminate TLS, so it cannot see the "
+                "caller's certificate; set XCP_TLS_CERT, or XCP_VERIFY_URL")
+    if REGISTRAR.kind is Registrar.OIDC:
+        if _OAUTH is None:
+            return "the oidc registrar needs XCP_OAUTH_AUDIENCE and signing keys"
+        grant, why = _grant_of(request)
+        if grant is None:
+            return why or "present a certificate-bound token from the identity provider"
+    elif REGISTRAR.kind is not Registrar.MTLS:
+        return "obtain a binding from the configured verifier"
+    return ""
+
 
 @app.post("/v1/session/open")
 async def session_open(request: Request) -> JSONResponse:
@@ -916,6 +997,18 @@ async def session_open(request: Request) -> JSONResponse:
     if not footprint:
         _m(M_SESS, result="reject")
         return JSONResponse({"error": "footprint required"}, 400)
+    # Where the connection shows a certificate, a session may only be opened for
+    # that one. Otherwise a caller could overwrite another agent's session.
+    _, why = _on_wire(request, footprint)
+    if why:
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": why}, 403)
+    old = registry.verify(footprint) if not VERIFY_URL else None
+    if old is not None and old.revoked:
+        # A kill switch the killed can reset is not one.
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": "this session was revoked by a person and "
+                                      "cannot be reopened by the agent"}, 403)
     if REGISTRAR.kind is Registrar.CHAIN and not agent_id:
         _m(M_SESS, result="reject")
         return JSONResponse(
@@ -926,13 +1019,19 @@ async def session_open(request: Request) -> JSONResponse:
     # here the gateway's local registry records it for standalone operation.
     if not VERIFY_URL:
         if PRODUCTION:
-            # Reachable only if XCP_VERIFY_URL was unset, which the profile
-            # check forbids -- belt and braces, because this is the path that
-            # turns the trust layer into a self-attestation mechanism.
-            return JSONResponse(
-                {"error": "self-registration is not available in the production "
-                          "profile; obtain a binding from the configured "
-                          "verifier"}, status_code=403)
+            # Something other than the caller must vouch for it. With no
+            # verifier that is the TLS handshake (your CA signed this
+            # certificate) or your identity provider (a token bound to it).
+            why = _vouched(request, footprint)
+            if why:
+                _m(M_SESS, result="reject")
+                return JSONResponse(
+                    {"error": f"self-registration is not available in the "
+                              f"production profile: {why}"}, status_code=403)
+            # The tier is claimed in the body, and only a signed-in person's
+            # token says anything about the human behind the agent.
+            grant, _ = _grant_of(request)
+            human = 2 if grant is not None and grant.human else 0
         # The registrar's ceiling caps the AGENT leg and leaves the human leg
         # alone, because they are vouched for by different parties: the
         # registrar says what backs the agent, and the IdP says what backs the
@@ -941,8 +1040,10 @@ async def session_open(request: Request) -> JSONResponse:
         # says. Per-leg min, the same arithmetic a delegation boundary uses.
         from federation.delegation import narrow_tier as _narrow
         claimed = str(body.get("tier", "A0xH0"))
+        if not PRODUCTION:
+            human = 2
         try:
-            granted = _narrow(claimed, f"A{int(REGISTRAR.ceiling)}xH2")
+            granted = _narrow(claimed, f"A{int(REGISTRAR.ceiling)}xH{human}")
         except Exception:
             granted = "A0xH0"
         if granted != claimed:
@@ -1629,6 +1730,14 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
     return JSONResponse({"suspended": ok, "purpose": pid}, 200 if ok else 404)
 
 
+@app.get("/.well-known/oauth-protected-resource")
+async def oauth_metadata(request: Request) -> JSONResponse:
+    """RFC 9728: which identity provider guards this gateway, and how."""
+    if _OAUTH is None:
+        return JSONResponse({"error": "OAuth is not configured"}, status_code=404)
+    return JSONResponse(_OAUTH.metadata(str(request.base_url).rstrip("/")))
+
+
 @app.get("/admin/standing")
 async def admin_standing(request: Request) -> JSONResponse:
     """Every workflow's tier and conflicts: what the judges judge on."""
@@ -2230,6 +2339,7 @@ async def health() -> dict:
             "cryptoBackend": _CRYPTO_BACKEND, "cryptoFastPath": _CRYPTO_FAST,
             "telemetry": _otel_status(),
             "policy": _POLICY_ATTEST or "none configured",
+            "oauth": _OAUTH.issuer if _OAUTH else "none configured",
             "purposes": (len(_STANDING.register.entries) if _STANDING
                          else "none configured"),
             "rateLimit": _LIMITS.stats() if _LIMITS else "disabled",
