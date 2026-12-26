@@ -88,7 +88,28 @@ SETTINGS: tuple[Setting, ...] = (
             unsafe=True),
     Setting("XCP_OIDC_ISSUER", R.GATEWAY, "",
             "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR="
-            "oidc; without it nothing would actually be checked."),
+            "oidc; without it nothing would actually be checked. Use "
+            "XCP_ENTRA_TENANT instead for Microsoft Entra ID."),
+    Setting("XCP_ENTRA_TENANT", R.GATEWAY, "",
+            "Microsoft Entra tenant id (a GUID). Sets the issuer and signing "
+            "keys. Tokens must be mTLS proof-of-possession tokens; ordinary "
+            "Entra bearer tokens are refused."),
+    Setting("XCP_OAUTH_AUDIENCE", R.GATEWAY, "",
+            "The audience a token must name: this gateway's own app id. Setting "
+            "it turns on certificate-bound OAuth, which Heaven requires."),
+    Setting("XCP_OAUTH_JWKS", R.GATEWAY, "",
+            "The issuer's signing keys: an https URL, or a file for a node with "
+            "no outside access. Not needed with XCP_ENTRA_TENANT."),
+    Setting("XCP_OAUTH_HEAVEN_ROLE", R.GATEWAY, "XCP.Heaven",
+            "App role or scope a token must carry for its caller to stand in "
+            "Heaven. The judges' unanimous vote is still needed."),
+    Setting("XCP_TLS_CERT", R.GATEWAY, "",
+            "Server certificate. Set, entrypoint.sh terminates TLS 1.3 in the "
+            "gateway and checks every caller's footprint against its actual "
+            "certificate. Unset, a footprint is only what the caller claims and "
+            "Heaven is closed."),
+    Setting("XCP_TLS_KEY", R.GATEWAY, "",
+            "Path to the private key for XCP_TLS_CERT."),
     Setting("XCP_CLIENT_CA_BUNDLE", R.GATEWAY, "",
             "CA bundle that must have signed an agent's client certificate for "
             "the mtls registrar. Distinct from XCP_PEER_CA_BUNDLE, which "
@@ -251,17 +272,65 @@ SETTINGS: tuple[Setting, ...] = (
             "node starting; falling back to the public store would leave the "
             "operator believing peers are verified against their own CA."),
 
+    Setting("XCP_MANDATE_SIGNERS", R.GATEWAY, "",
+            "Comma-separated addresses that may sign mandates. Set it on the "
+            "gateway, and on the verifier if you run one. Unset, agents can write "
+            "their own mandates, which the production profile refuses unless "
+            "XCP_VERIFY_URL is set."),
+    Setting("XCP_MANDATE_KEY", R.TOOLING, "",
+            "Private key `python -m protocol.mandate sign` uses. Belongs with the "
+            "delegator, never on the gateway or the agent.", secret=True),
     Setting("XCP_POLICY", R.GATEWAY, "",
             "Path to a policy document. When set, every governed call is "
             "evaluated against it and the gateway REFUSES TO START if the "
             "document cannot be loaded — a policy you asked for and did not get "
             "is a control you believe you have.", ),
+    Setting("XCP_APPROVERS", R.GATEWAY, "",
+            "Comma-separated addresses of the people who may approve calls that "
+            "policy holds for a person. Unset, those calls stay refused."),
+    Setting("XCP_APPROVER_KEY", R.TOOLING, "",
+            "Private key `python -m trust.brakes sign` uses. Belongs with one "
+            "approver, never on the gateway or the agent.", secret=True),
+    Setting("XCP_BRAKES_DB", R.GATEWAY, "",
+            "SQLite file for spending totals, approvals and retry answers. Unset, "
+            "a restart forgets them; the production profile requires it with "
+            "XCP_POLICY. It holds call arguments and tool answers, so protect it."),
+    Setting("XCP_LOOP_LIMIT", R.GATEWAY, "20,60",
+            "How many identical calls an agent may make in how many seconds before "
+            "the loop breaker pauses it. 0 turns that check off."),
     Setting("XCP_POLICY_APPROVED_DIGEST", R.GATEWAY, "",
             "Digest of the policy an auditor approved. The gateway compares it "
             "against the policy it is actually enforcing and warns on "
             "divergence, which is what gives the policy adjudicative standing "
             "rather than resting on the operator's word."),
 
+    Setting("XCP_PURPOSES", R.GATEWAY, "",
+            "Path to a register of signed purpose records. Setting it turns on "
+            "the three tiers of standing: a call that serves a purpose signed for "
+            "that agent stands in Hearth, anything else in Hell, which reaches "
+            "only Hell and is killed on its first conflict. The gateway REFUSES TO START if "
+            "the register cannot be loaded."),
+    Setting("XCP_JUDGES", R.GATEWAY, "",
+            "Comma-separated addresses of at least three judges, none of whom "
+            "signs purposes. Two thirds can downgrade or restore a workflow; all "
+            "of them are needed to grant Heaven. Unset, nobody can do either."),
+    Setting("XCP_JUDGE_KEY", R.TOOLING, "",
+            "Private key `python -m trust.standing vote` signs with. Belongs "
+            "with one judge, never on the gateway.", secret=True),
+    Setting("XCP_STANDING_STATE", R.GATEWAY, "",
+            "File that keeps kills, judgments and suspensions across restarts. "
+            "Unset, a restart forgets them."),
+    Setting("XCP_REACH", R.GATEWAY, "",
+            "Path to a JSON file placing tools and agents in hell, hearth or "
+            "heaven. A workflow may serve its own tier or any below it. Targets "
+            "not listed stand in hearth, so unset, Hell can reach nothing."),
+    Setting("XCP_PURPOSE_SIGNERS", R.GATEWAY, "",
+            "Comma-separated addresses of the people whose signature makes a "
+            "purpose valid. Required with XCP_PURPOSES."),
+    Setting("XCP_PURPOSE_KEY", R.TOOLING, "",
+            "Private key `python -m trust.purpose sign` uses. Belongs with the "
+            "person who sets the purpose, never on the gateway or the agent.",
+            secret=True),
     Setting("XCP_PROFILE", R.GATEWAY, "development",
             "development | production. The production profile refuses to start "
             "unless enforce posture, an external verifier, hardening, rate "

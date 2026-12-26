@@ -67,6 +67,10 @@ def _read_by_code() -> set[str]:
         for ident in ENV_READ_VIA.findall(src):
             if ident in consts:
                 found.add(consts[ident])
+    # The container entrypoint reads settings too, in shell. Its bare names (HOST,
+    # PORT, WORKERS) are the image's own, so only XCP_* is collected.
+    found |= set(re.findall(r"\$\{?(XCP_[A-Z0-9_]+)",
+                            (ROOT / "entrypoint.sh").read_text(encoding="utf-8")))
     return found
 
 

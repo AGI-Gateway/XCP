@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # Older apps may still hold tokens that never expire; those are Hell.
+  token_lifetime: 3600
+  lifetime_source: https://shopify.dev/docs/apps/build/security/credentials-and-data/use-expiring-offline-access-tokens
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/shopify#client_id

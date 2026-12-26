@@ -14,7 +14,7 @@ pip install -r requirements.txt   # httpx, eth-account, eth-utils, cryptography
 - `.call_tool(server, tool, arguments, mandate)` — A2T
 - `.delegate(peer_did, task, mandate)` — A2A
 - `.chain_tools(src, dst, payload, mandate)` — T2T
-- `sign_mandate(private_key, mandate_id, delegator, scope, not_after)` — EIP-712
+- `sign_mandate(private_key, mandate_id, agent, scope, not_after)` — EIP-712, signed by the sponsor and given to the agent with that footprint
 - `cert_footprint(cert_pem) -> "0x…"` — keccak256(DER(cert))
 
 Raises `XCPError` on session rejection (401) or mandate denial (403).

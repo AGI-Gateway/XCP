@@ -28,7 +28,8 @@ identity = AgentIdentity(agent_id=42001, private_key="0x…",
 client = XCPClient("https://gateway.example.com", identity)
 client.connect()
 
-mandate = sign_mandate(identity.private_key, "m1", identity.address,
+# Signed by the sponsor, whose address the gateway trusts, and never by the agent.
+mandate = sign_mandate(sponsor_key, "m1", client.session.footprint,
                        ["mcp:tools/research.*"], int(time.time()) + 3600)
 result = client.call_tool("research", "fetch", {"url": "…"}, mandate=mandate)
 client.close()

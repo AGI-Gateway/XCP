@@ -15,6 +15,12 @@ auth:
   # oauth2_auth_code | oauth2_client_creds | oauth2_device | oidc
   # | api_key | jwt_bearer | hmac | mtls | none
   method: oauth2_auth_code
+  # How long an access token works, which decides its tier (connectors/authtier.py):
+  # seconds, `never`, or `short` if the vendor says so without a figure.
+  # Leave all three out if you have not found it documented.
+  # token_lifetime: 3600
+  # lifetime_source: https://example.com/docs/oauth
+  # certificate_bound: true      # RFC 8705 tokens only
   scopes: [read, write]
   # Secret REFERENCES. Put real values in your secret backend, never here.
   secrets:

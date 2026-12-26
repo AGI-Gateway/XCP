@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # Configurable up to 1 hour.
+  token_lifetime: 600
+  lifetime_source: https://docs.snowflake.com/en/user-guide/oauth-custom
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/snowflake#client_id

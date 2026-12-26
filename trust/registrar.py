@@ -223,7 +223,7 @@ def from_env(env: Optional[dict[str, str]] = None) -> RegistrarConfig:
     authority = {
         Registrar.CHAIN: e.get("XCP_VERIFY_URL", ""),
         Registrar.MTLS: e.get("XCP_PEER_CA_BUNDLE", "") or e.get("XCP_CLIENT_CA_BUNDLE", ""),
-        Registrar.OIDC: e.get("XCP_OIDC_ISSUER", ""),
+        Registrar.OIDC: e.get("XCP_OIDC_ISSUER", "") or e.get("XCP_ENTRA_TENANT", ""),
         Registrar.NONE: "",
     }[kind]
 

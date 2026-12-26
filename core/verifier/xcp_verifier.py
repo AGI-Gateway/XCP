@@ -7,13 +7,14 @@ ERC-8004x checks, backed by an on-chain read against the Session Registry.
 
   wrapper ──POST /verify {footprint}──▶ verifier ──verifySession()──▶ chain
           ◀──{valid,agentId,mandateRoot,railsBitmap,revoked}──┘
-  wrapper ──POST /mandate {root,proof,scope}──▶ verifier (Merkle + EIP-712)
+  wrapper ──POST /mandate {footprint,proof,scope}──▶ verifier (protocol.mandate)
 
 Endpoints:
   POST /verify    body {footprint}                  -> session binding
-  POST /mandate   body {mandateRoot, proof, scope}   -> {ok, reason}
+  POST /mandate   body {footprint, proof, scope}     -> {ok, reason}
   GET  /revoked/{session_id}                         -> {revoked}
-  POST /admin/revoke/{session_id}                    -> push revocation
+  POST /admin/revoke/{footprint}                     -> push revocation (token)
+  POST /admin/bind                                   -> seed a session (token)
   GET  /health
 
 What's real here vs. still-stubbed:
@@ -27,7 +28,7 @@ What's real here vs. still-stubbed:
 
 Dependencies:
     pip install fastapi "uvicorn[standard]"
-    pip install eth-account eth-utils   # EIP-712 recovery + keccak (recommended)
+    pip install eth-account eth-utils   # EIP-712 recovery + keccak
     pip install web3                     # only if using a real CHAIN_RPC
 
 Run:
@@ -42,36 +43,23 @@ against the deployed contract before production.
 
 from __future__ import annotations
 
-import hashlib
+import hmac
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-# ── optional crypto deps (graceful fallback so the service runs without them) ─
-try:
-    from eth_account import Account
-    from eth_account.messages import encode_typed_data
-    from eth_utils import keccak as _keccak
-    _ETH = True
-except ImportError:
-    _ETH = False
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+from protocol.mandate import refusal, signers_from
 
-    # There is no fallback. This used to define _keccak as SHA3-256 and call it
-    # a dev-only convenience, which made the verifier the most dangerous place
-    # in the project to have an environment-dependent hash: the gateway asks
-    # the verifier whether a session footprint is valid, so a verifier running
-    # on SHA3-256 disagrees with every gateway that has eth_utils installed,
-    # and rejects sessions that are perfectly good. Refusing is the only safe
-    # answer -- see protocol/hashing.py.
-    def _keccak(data: bytes) -> bytes:
-        from protocol.hashing import keccak256
-        return keccak256(data)
-
+# Checking a signature is this service's whole job, so the libraries that do it are
+# required. It used to run without them and wave every signature through.
+import eth_account  # noqa: F401
 
 CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
 CHAIN_RPC = os.getenv("CHAIN_RPC", "")            # e.g. https://sepolia.base.org
@@ -163,6 +151,11 @@ class Registry:
         print(f"[verifier] on-chain mode (injected): {address}")
 
     def verify_session(self, footprint: str) -> Optional[Binding]:
+        if footprint.lower() in self._revoked:
+            # Before the chain is read: this node's own kill switch must work in
+            # both modes, not report success and leave the session alive.
+            return Binding(valid=False, agent_id=0, mandate_root="", rails_bitmap=0,
+                           not_after=0, revoked=True)
         if self._contract is not None:
             try:
                 fp = bytes.fromhex(footprint[2:] if footprint.startswith("0x")
@@ -180,10 +173,7 @@ class Registry:
                 print(f"[verifier] chain read failed: {e}")
                 return None
         # in-memory
-        b = self._mem.get(footprint)
-        if b and footprint in self._revoked:
-            b.revoked = True
-        return b
+        return self._mem.get(footprint)
 
     def bind(self, footprint: str, agent_id: int, mandate_root: str,
              rails: int, ttl: int) -> Binding:
@@ -193,9 +183,7 @@ class Registry:
         return b
 
     def revoke(self, footprint: str) -> None:
-        self._revoked.add(footprint)
-        if footprint in self._mem:
-            self._mem[footprint].revoked = True
+        self._revoked.add(footprint.lower())
 
 
 registry = Registry()
@@ -225,61 +213,10 @@ def invalidate(footprint: str) -> None:
 # Mandate verification (Merkle inclusion + EIP-712 sponsor signature)
 # ==========================================================================
 
-def _scope_covers(granted: str, requested: str) -> bool:
-    """A granted scope like 'mcp:tools/research.*' covers 'mcp:tools/research.fetch'."""
-    if granted.endswith("*"):
-        return requested.startswith(granted[:-1])
-    return granted == requested
-
-
-def verify_merkle(leaf_hex: str, proof: list[str], root_hex: str) -> bool:
-    """Standard sorted-pair Merkle inclusion check."""
-    try:
-        node = bytes.fromhex(leaf_hex[2:] if leaf_hex.startswith("0x") else leaf_hex)
-        for sib_hex in proof:
-            sib = bytes.fromhex(sib_hex[2:] if sib_hex.startswith("0x") else sib_hex)
-            node = _keccak(node + sib if node <= sib else sib + node)
-        root = bytes.fromhex(root_hex[2:] if root_hex.startswith("0x") else root_hex)
-        return node == root
-    except Exception:
-        return False
-
-
-def verify_sponsor_sig(mandate: dict, signature: str) -> Optional[str]:
-    """
-    Recover the EIP-712 signer of a mandate. Returns the signer address or None.
-    Matches the Mandate typed-data in the client templates' sponsor_sign_mandate.
-    """
-    if not _ETH:
-        return "0xUNVERIFIED_NO_ETH_LIB"        # dev fallback
-    typed = {
-        "types": {
-            "EIP712Domain": [
-                {"name": "name", "type": "string"},
-                {"name": "version", "type": "string"},
-                {"name": "chainId", "type": "uint256"},
-            ],
-            "Mandate": [
-                {"name": "mandateId", "type": "string"},
-                {"name": "delegator", "type": "string"},
-                {"name": "scope", "type": "string"},
-                {"name": "notAfter", "type": "uint64"},
-            ],
-        },
-        "primaryType": "Mandate",
-        "domain": {"name": "ERC8004x", "version": "1", "chainId": CHAIN_ID},
-        "message": {
-            "mandateId": mandate.get("mandateId", ""),
-            "delegator": mandate.get("delegator", ""),
-            "scope": json.dumps(mandate.get("scope", [])),
-            "notAfter": int(mandate.get("notAfter", 0)),
-        },
-    }
-    try:
-        return Account.recover_message(encode_typed_data(full_message=typed),
-                                       signature=signature)
-    except Exception:
-        return None
+# The rules live in protocol.mandate, shared with the client that signs and the
+# gateway that enforces. This service supplies what they need: the operator's
+# trusted signers, and the mandate root its own registry holds for the session.
+MANDATE_SIGNERS = signers_from(os.getenv("XCP_MANDATE_SIGNERS", ""))
 
 
 # ==========================================================================
@@ -304,44 +241,20 @@ async def verify(request: Request) -> JSONResponse:
 async def mandate(request: Request) -> JSONResponse:
     """
     Mandate gate the wrapper calls before a tool/agent/rail action.
-    body: {mandateRoot, scope, proof:{mandateId, leaf, proof[], signature,
-           delegator, mandateScope[], notAfter}}
+    body: {footprint, scope, proof:{mandateId, delegator, agent, mandateScope[],
+           notAfter, proof[], signature}}
     """
     body = await request.json()
-    root = body.get("mandateRoot", "")
-    scope = body.get("scope", "")
-    proof = body.get("proof", {})
-    if not proof or "leaf" not in proof:
-        return JSONResponse({"ok": False, "reason": "no mandate proof"})
-
-    # 1. expiry
-    if int(proof.get("notAfter", 0)) and int(proof["notAfter"]) < int(time.time()):
-        return JSONResponse({"ok": False, "reason": "mandate expired"})
-
-    # 2. Merkle inclusion against the session's on-chain mandateRoot
-    if root and proof.get("proof") is not None:
-        if not verify_merkle(proof["leaf"], proof.get("proof", []), root):
-            return JSONResponse({"ok": False, "reason": "merkle inclusion failed"})
-
-    # 3. sponsor EIP-712 signature
-    sig = proof.get("signature", "")
-    signer = verify_sponsor_sig({
-        "mandateId": proof.get("mandateId", ""),
-        "delegator": proof.get("delegator", ""),
-        "scope": proof.get("mandateScope", []),
-        "notAfter": proof.get("notAfter", 0),
-    }, sig) if sig else None
-    if sig and signer is None:
-        return JSONResponse({"ok": False, "reason": "bad sponsor signature"})
-
-    # 4. scope coverage
-    granted_scopes = proof.get("mandateScope", [])
-    if scope and granted_scopes:
-        if not any(_scope_covers(g, scope) for g in granted_scopes):
-            return JSONResponse({"ok": False,
-                                 "reason": f"scope {scope} not granted"})
-
-    return JSONResponse({"ok": True, "signer": signer})
+    footprint = str(body.get("footprint", ""))
+    # The root comes from this registry, never from the request: a caller who
+    # could name the root could commit to its own mandate.
+    b = cached_verify(footprint) if footprint else None
+    if not b or not b.to_json()["valid"]:
+        return JSONResponse({"ok": False, "reason": "no valid session for this agent"})
+    why = refusal(body.get("proof"), footprint=footprint,
+                  scope=str(body.get("scope", "")), signers=MANDATE_SIGNERS,
+                  root=b.mandate_root, chain_id=CHAIN_ID)
+    return JSONResponse({"ok": not why, "reason": why})
 
 
 @app.get("/revoked/{session_id}")
@@ -349,9 +262,32 @@ async def is_revoked(session_id: str) -> dict:
     return {"sessionId": session_id, "revoked": session_id in registry._revoked}
 
 
+_ADMIN_TOKEN = os.getenv("XCP_ADMIN_TOKEN", "")
+if not _ADMIN_TOKEN:
+    print("[verifier] /admin/* is DISABLED: set XCP_ADMIN_TOKEN to enable it.",
+          flush=True)
+
+
+def _admin_denied(request: Request) -> Optional[JSONResponse]:
+    """
+    A 401 unless the caller holds the admin token. Without this, anyone who could
+    reach the port could create a session for any agent, or end one.
+    """
+    hdr = request.headers.get("authorization", "")
+    shown = hdr[7:] if hdr.lower().startswith("bearer ") else ""
+    if _ADMIN_TOKEN and hmac.compare_digest(shown.encode(), _ADMIN_TOKEN.encode()):
+        return None
+    return JSONResponse({"error": "administrative endpoints require a bearer token; "
+                                  "set XCP_ADMIN_TOKEN on the verifier"},
+                        status_code=401)
+
+
 @app.post("/admin/revoke/{footprint}")
 async def admin_revoke(footprint: str, request: Request) -> dict:
     """Guardian/agent kill switch — revoke a session by footprint."""
+    denied = _admin_denied(request)
+    if denied is not None:
+        return denied
     registry.revoke(footprint)
     invalidate(footprint)
     return {"revoked": footprint}
@@ -363,6 +299,12 @@ async def admin_bind(request: Request) -> dict:
     Seed an in-memory binding (local + CI only; no-op semantics in on-chain
     mode where bindings come from the contract). Lets tests run without a chain.
     """
+    denied = _admin_denied(request)
+    if denied is not None:
+        return denied
+    if registry._contract is not None:
+        return JSONResponse({"error": "bindings come from the contract in on-chain "
+                                      "mode"}, status_code=409)
     b = await request.json()
     binding = registry.bind(
         footprint=b["footprint"], agent_id=int(b.get("agentId", 42001)),
@@ -376,4 +318,4 @@ async def admin_bind(request: Request) -> dict:
 @app.get("/health")
 async def health() -> dict:
     return {"ok": True, "mode": "on-chain" if registry._contract else "in-memory",
-            "eth_crypto": _ETH, "chain_id": CHAIN_ID}
+            "chain_id": CHAIN_ID}

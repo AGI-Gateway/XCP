@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # About eight hours.
+  token_lifetime: 28800
+  lifetime_source: https://developers.notion.com/guides/mcp/build-mcp-client
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/notion#client_id

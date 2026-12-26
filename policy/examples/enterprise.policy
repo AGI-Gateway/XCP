@@ -9,7 +9,10 @@ ResearchAgent MAY mcp:tools/fetch [reversible]
 ResearchAgent MUST NOT pay:x402/transfer [irreversible]
 
 FinanceAgent MAY mcp:tools/search [reversible]
-FinanceAgent MAY pay:x402/transfer up to 1000000 USD [costly]
+# Costly, and no `undo` named, so a person approves each transfer.
+FinanceAgent MAY pay:x402/transfer up to 1000000 USD and 5000000 per day [costly]
+# A refund takes this one back, so it needs no approval below the limits.
+FinanceAgent MAY mcp:tools/invoice.pay up to 50000 USD in total_cents and 200000 per day [costly] undo mcp:tools/invoice.refund
 FinanceAgent MUST NOT admin:registry/delete [irreversible]
 
 OpsAgent MAY iot:actuator/setpoint [recoverable]

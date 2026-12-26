@@ -18,6 +18,13 @@ spec:
           ports: [{containerPort: 8500, name: http}]
           env:
             - {name: ROLE, value: "verifier"}
+            {{- if .Values.authority.mandateSigners }}
+            - {name: XCP_MANDATE_SIGNERS, value: {{ join "," .Values.authority.mandateSigners | quote }}}
+            {{- end }}
+            {{- if .Values.authority.adminTokenSecretName }}
+            - name: XCP_ADMIN_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Values.authority.adminTokenSecretName }}, key: {{ .Values.authority.adminTokenKey }}}}
+            {{- end }}
             {{- if .Values.verifier.chainRpc }}
             - {name: CHAIN_RPC,        value: {{ .Values.verifier.chainRpc | quote }}}
             - {name: SESSION_REGISTRY, value: {{ .Values.verifier.sessionRegistry | quote }}}

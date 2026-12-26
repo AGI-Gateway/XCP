@@ -171,6 +171,20 @@ def _admin_ok(request: "Request") -> bool:
     return hmac.compare_digest(presented, _ADMIN_TOKEN)
 
 
+# ── who may grant authority ────────────────────────────────────────────────
+# Addresses whose signature makes a mandate good. Until this existed the gateway
+# read a mandate's scopes and never asked who had written them, so an agent
+# could grant itself anything.
+import sys as _ms, pathlib as _mp
+_ms.path.insert(0, str(_mp.Path(__file__).resolve().parents[2]))
+from protocol.mandate import refusal as _mandate_refusal, signers_from
+MANDATE_SIGNERS = signers_from(os.getenv("XCP_MANDATE_SIGNERS", ""))
+MANDATES_SIGNED = bool(MANDATE_SIGNERS or VERIFY_URL)
+_CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
+if not MANDATES_SIGNED:
+    print("[gateway] WARNING: XCP_MANDATE_SIGNERS is not set, so agents can write "
+          "their own mandates. Development only.", flush=True)
+
 # ── policy ─────────────────────────────────────────────────────────────────
 # The policy engine and its reversibility classes existed as a tested library
 # with no reference in the gateway — the same defect as the federation module
@@ -208,31 +222,298 @@ if _policy_path:
             "failing to start.")
 
 
-def _policy_check(ctx: "Ctx", action: str, args: dict):
-    """Evaluate institutional policy. Returns a rejection response or None."""
+def _stated_amount(args: Any) -> Any:
+    """The amount a call declares. Two that disagree are an attempt to hide one."""
+    fields = args if isinstance(args, dict) else {}
+    given = [fields[k] for k in ("amount_minor", "amountMinor")
+             if fields.get(k) is not None]
+    if len(given) == 2 and given[0] != given[1]:
+        raise ValueError("amount_minor and amountMinor disagree")
+    return given[0] if given else None
+
+
+def _policy_check(ctx: "Ctx", action: str, args: Any, target: str):
+    """
+    Evaluate institutional policy. Returns a rejection response or None.
+
+    Called on every path that acts: tool calls, relayed calls, delegations and
+    tool chains. It used to be called on the first alone, so an action policy
+    forbade could be reached by asking for it another way.
+
+    A call that lacks only a person's approval is filed for the approvers, and its
+    response is marked `waiting`, because waiting is not breaking a rule.
+    """
     if _POLICY is None:
         return None
+    status = None
     try:
-        amt = args.get("amount_minor") or args.get("amountMinor")
-        req = _PReq(subject=str(ctx.agent_id or "anonymous"), action=action,
+        fields = args if isinstance(args, dict) else {}
+        req = _PReq(subject=ctx.subject or "anonymous", action=action,
                     tier=getattr(ctx.binding, "tier", "") or "",
-                    amount_minor=int(amt) if amt is not None else None,
-                    currency=str(args.get("currency", "")),
-                    target_domain=str(args.get("domain", "")))
+                    amount_minor=_stated_amount(args),
+                    currency=str(fields.get("currency", "")),
+                    target_domain=str(fields.get("domain", "")), arguments=fields)
         d = _policy_eval(_POLICY, req)
+        if d.effect == "require_approval" and _BRAKES.approvers:
+            status = _BRAKES.approval(ctx.footprint, action, target, args)
+            if status["state"] == "approved":
+                req.human_approved = True
+                d = _policy_eval(_POLICY, req)
+                ctx.needs_approval = True
+        if d.allowed:
+            rule = next(r for r in _POLICY.rules if r.id == d.rule_id)
+            ctx.undo = rule.undo
+            if rule.max_amount_minor is not None:
+                ctx.amount, ctx.currency = rule.amount_of(req)[0], rule.currency
+            if rule.max_total_minor is not None:
+                ctx.charges.append(_Charge(
+                    account=f"{rule.subject}|{rule.action}", amount=ctx.amount,
+                    currency=rule.currency, limit=rule.max_total_minor,
+                    label="this policy's daily total"))
+            return None
     except Exception as e:
         # Fail closed: an evaluation error is not a permit.
         return JSONResponse({"error": f"XCP policy evaluation failed: {e}"},
                             status_code=403)
-    if getattr(d, "allowed", False):
-        return None
-    record_decision(None, decision="block", reason=getattr(d, "reason", "policy"),
+    out = {"error": "XCP policy denied this action", "reason": d.reason,
+           "policyDigest": _POLICY_ATTEST.get("digest", "")}
+    if d.effect == "require_approval":
+        if status is None:
+            out["reason"] = ("this action needs a person's approval, and this "
+                             "gateway has no approvers (XCP_APPROVERS)")
+        elif status["state"] == "refused":
+            out["reason"] = "an approver refused this call"
+        else:
+            out.update(error="XCP: waiting for a person to approve this call",
+                       approval={**status, "next": "make the same call again once it "
+                                                   "is approved"})
+    record_decision(None, decision="block", reason=out["reason"],
                     stream="policy", agent_id=ctx.agent_id, scope=action)
-    audit(ctx, "policy", f"DENIED {action}: {getattr(d, 'reason', '')}")
-    return JSONResponse({"error": "XCP policy denied this action",
-                         "reason": getattr(d, "reason", ""),
-                         "policyDigest": _POLICY_ATTEST.get("digest", "")},
-                        status_code=403)
+    audit(ctx, "policy", f"{'WAITING' if 'approval' in out else 'DENIED'} "
+                         f"{action}: {out['reason']}")
+    r = JSONResponse(out, status_code=403)
+    r.waiting = d.effect == "require_approval"
+    return r
+
+
+# ── brakes ─────────────────────────────────────────────────────────────────
+# Approvals, running budgets, safe retries and the loop breaker: trust/brakes.py.
+# Always on. Without XCP_BRAKES_DB they work, and are forgotten on restart.
+from trust.brakes import (Brakes as _Brakes, Call as _Call, Charge as _Charge,
+                          Replay as _Replay, Stop as _Stop, loop_from as _loop_from)
+from trust.tiers import AgentTier as _AT, HumanTier as _HT, resolve as _cell
+_BRAKES = _Brakes(path=os.getenv("XCP_BRAKES_DB", ""), audience=GATEWAY_ID,
+                  approvers=signers_from(os.getenv("XCP_APPROVERS", "")),
+                  loop=_loop_from(os.getenv("XCP_LOOP_LIMIT", "")))
+if _POLICY is not None and not _BRAKES.saved:
+    print("[gateway] WARNING: XCP_BRAKES_DB is not set; spending totals and "
+          "approvals will be forgotten on restart.", flush=True)
+
+#: Failures that happen before a single byte of the call leaves.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout,
+               httpx.UnsupportedProtocol)
+#: The tool refused the request before acting on it.
+_NOT_DONE = {400, 401, 403, 404, 405, 406, 413, 415, 422, 429}
+#: Something gave up on the way; the tool may have finished all the same.
+_MAYBE_DONE = {408, 500, 502, 503, 504}
+
+
+def _outcome(resp: Response, outcome: str) -> Response:
+    """Mark a response `unsent` (never reached the tool) or `unknown` (may have)."""
+    resp.outcome = outcome
+    return resp
+
+
+def _failed_send(resp: Response, e: Exception) -> Response:
+    return _outcome(resp, "unsent" if isinstance(e, _NEVER_SENT) else "unknown")
+
+
+def _ceiling(ctx: "Ctx", args: Any) -> str:
+    """
+    Charge what a call declares against its tier's ceiling. Returns a refusal or ''.
+    The lattice always published these ceilings; nothing added the calls up.
+    """
+    amount, currency = ctx.amount, ctx.currency
+    if amount is None:
+        try:
+            amount = _stated_amount(args)
+        except ValueError as e:
+            return str(e)
+        if amount is None:
+            return ""
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+            return "amount_minor must be a whole number, zero or more"
+        currency = str(args.get("currency", "")) or "unstated"
+    if amount == 0:
+        return ""
+    tier = getattr(ctx.binding, "tier", "") or "A0xH0"
+    cell = _cell(_AT(int(tier[1])), _HT(int(tier[4])))
+    if cell.settlement == "none":
+        return f"tier {tier} may not spend"
+    if cell.spend_cap_minor:
+        ctx.charges.append(_Charge("tier", amount, currency, cell.spend_cap_minor,
+                                   f"the ceiling for tier {tier}"))
+    return ""
+
+
+def _stopped(ctx: "Ctx", scope: str, stop: Any) -> Response:
+    """Turn a brake into a response. Never a conflict: no rule was broken."""
+    if isinstance(stop, _Replay):
+        audit(ctx, "brakes", f"REPLAYED {scope}")
+        return Response(content=stop.body, status_code=stop.status,
+                        media_type=stop.media_type,
+                        headers={"Idempotent-Replayed": "true"})
+    record_decision(None, decision="block", reason=stop.reason, stream="brakes",
+                    agent_id=ctx.agent_id, scope=scope)
+    audit(ctx, "brakes", f"STOPPED {scope}: {stop.reason}")
+    return JSONResponse({"error": "XCP brakes stopped this call",
+                         "reason": stop.reason}, status_code=stop.status,
+                        headers=({"Retry-After": str(stop.retry_after)}
+                                 if stop.retry_after else None))
+
+
+def _call_of(ctx: "Ctx", request: "Request", scope: str, target: str,
+             args: Any) -> "_Call":
+    return _Call(agent=ctx.footprint, scope=scope, target=target, arguments=args,
+                 key=request.headers.get("idempotency-key", ""),
+                 charges=tuple(ctx.charges), needs_approval=ctx.needs_approval,
+                 undo=ctx.undo)
+
+
+def _repeat_of(ctx: "Ctx", request: "Request", scope: str, target: str, args: Any):
+    """
+    What an earlier attempt with this key came to, or None. Asked once the mandate
+    is checked and before policy, so a retry needs no second approval.
+    """
+    earlier = _BRAKES.replay(_call_of(ctx, request, scope, target, args))
+    return None if earlier is None else _stopped(ctx, scope, earlier)
+
+
+async def _with_brakes(ctx: "Ctx", request: "Request", scope: str, target: str,
+                       args: Any, send) -> Response:
+    """Everything has permitted this call. Apply the brakes, make it, record it."""
+    why = _ceiling(ctx, args)
+    if why:
+        return _stopped(ctx, scope, _Stop(403, why))
+    call = _call_of(ctx, request, scope, target, args)
+    started = _BRAKES.start(call)
+    if not isinstance(started, str):
+        return _stopped(ctx, scope, started)
+    if call.key:
+        # Scoped to the agent: the tool sees one vendor credential for everybody,
+        # and two agents may both have chosen the key "1".
+        from protocol.hashing import digest as _kd
+        ctx.key = _kd(f"{ctx.footprint}|{call.key}".encode())[2:]
+    try:
+        resp = await send()
+    except BaseException:
+        _BRAKES.finish(started, call, status=500, known=False)
+        raise
+    outcome, code = getattr(resp, "outcome", ""), resp.status_code
+    _BRAKES.finish(started, call, status=code, body=resp.body,
+                   media_type=resp.media_type or "application/json",
+                   sent=outcome != "unsent" and code not in _NOT_DONE,
+                   known=outcome != "unknown" and code not in _MAYBE_DONE)
+    return resp
+
+
+# ── purpose and standing ───────────────────────────────────────────────────
+# A mandate says what an agent may do; a purpose says what the work is for, who
+# stands behind it and which laws it cites. The register is held by the operator
+# and signed by a person, so an agent can name a purpose and cannot write one.
+#
+# trust.standing turns that into three tiers: Hell (penitent), Hearth (serves a
+# signed purpose) and Heaven (granted by every judge). A workflow may serve its
+# own tier or any below it. Reach narrows what a mandate allows; it adds nothing.
+_STANDING = None
+_purposes_path = os.getenv("XCP_PURPOSES", "")
+if _purposes_path:
+    try:
+        import sys as _pus, pathlib as _pup
+        _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
+        from trust.purpose import Register as _PurposeRegister
+        from trust.standing import Reach as _Reach, Standing as _Standing
+        _reach_path = os.getenv("XCP_REACH", "")
+        # "a.b" + "c" and "a" + "b.c" would name the same target in two tiers.
+        _dotted = [s for s in UPSTREAMS if "." in s]
+        if _dotted:
+            raise ValueError(f"server names may not contain '.': {_dotted}")
+        _STANDING = _Standing(
+            _PurposeRegister.load(
+                json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
+                os.getenv("XCP_PURPOSE_SIGNERS", "").split(",")),
+            judges=os.getenv("XCP_JUDGES", "").split(","), audience=GATEWAY_ID,
+            reach=_Reach(json.loads(_pup.Path(_reach_path).read_text(
+                encoding="utf-8")) if _reach_path else None),
+            path=os.getenv("XCP_STANDING_STATE", ""))
+        if not os.getenv("XCP_STANDING_STATE", ""):
+            print("[gateway] WARNING: XCP_STANDING_STATE is not set; kills and "
+                  "judgments will be forgotten on restart.", flush=True)
+    except Exception as _e:
+        raise RuntimeError(
+            f"XCP_PURPOSES is set but its tiers could not be set up ({_e}). "
+            "Refusing to start: agents would act with no standing while you "
+            "believed they had one.")
+
+
+# ── certificate-bound OAuth ────────────────────────────────────────────────
+# The judges say a workflow deserves Heaven; this says the caller IS that
+# workflow. See trust/oauth.py. Without it, Heaven is treated as Hearth.
+try:
+    import sys as _os_, pathlib as _op_
+    _os_.path.insert(0, str(_op_.Path(__file__).resolve().parents[2]))
+    from trust.oauth import OAuthError as _OAuthError, from_env as _oauth_from_env
+    _OAUTH = _oauth_from_env()
+except Exception as _e:
+    raise RuntimeError(f"OAuth is configured but unusable: {_e}\nRefusing to start.")
+if _STANDING is not None and _STANDING.judges and _OAUTH is None:
+    print("[gateway] WARNING: judges are configured but OAuth is not, so no "
+          "caller can prove itself and nobody will reach Heaven.", flush=True)
+
+
+def _purpose_of(request: "Request") -> str:
+    return request.headers.get("xcp-purpose", "").strip()
+
+
+def _conflict(ctx: "Ctx", request: "Request", scope: str, why: str) -> None:
+    """
+    Tell standing that a check refused this call. In Hell that is the kill
+    switch: it is called from the refusal itself and no setting disables it.
+    """
+    if _STANDING is None or not ctx.verified:
+        return
+    effect = _STANDING.conflict(ctx.footprint, _purpose_of(request), scope, why,
+                                ctx.proven)
+    if effect:
+        audit(ctx, "standing", f"CONFLICT {scope}: {why} -> {effect}")
+
+
+def _standing_check(ctx: "Ctx", scope: str, request: "Request",
+                    targets: list[str]):
+    """
+    Place an authorized call in its tier. Returns a response to stop it, or None.
+
+    Runs after every authorization check, so standing can stop a call and can
+    never be the reason one was permitted. `targets` is what the call acts on.
+    """
+    if _STANDING is None:
+        return None
+    if not ctx.verified:
+        return JSONResponse({"error": "XCP: an unverified session has no "
+                                      "standing"}, status_code=403)
+    o = _STANDING.admit(ctx.footprint, _purpose_of(request), scope, targets,
+                        ctx.proven)
+    ctx.standing, ctx.purpose = o.tier.value, o.purpose
+    if o.refusal:
+        record_decision(None, decision="block", reason=o.refusal, stream="standing",
+                        agent_id=ctx.agent_id, scope=scope)
+        audit(ctx, "standing", f"{o.tier.value} STOPPED {scope}: {o.refusal}")
+        body = {"error": "XCP standing stopped this action",
+                "tier": o.tier.value, "reason": o.refusal}
+        return JSONResponse(body, status_code=403)
+    audit(ctx, "standing", f"{o.tier.value} {scope} "
+                           f"{o.purpose or 'no purpose: ' + o.note}")
+    return None
 
 
 # ── conformance profile ────────────────────────────────────────────────────
@@ -270,6 +551,9 @@ if _PROFILE == "production":
             _missing.append(_why)
     except Exception as _re:
         _missing.append(f"the registrar could not be resolved: {_re}")
+    if not MANDATES_SIGNED:
+        _missing.append("XCP_MANDATE_SIGNERS must list who may sign mandates "
+                        "(or set XCP_VERIFY_URL)")
     if os.getenv("XCP_SECURITY", "0") != "1":
         _missing.append("XCP_SECURITY must be 1")
     if os.getenv("XCP_RATE_LIMIT", "1") == "0":
@@ -278,6 +562,9 @@ if _PROFILE == "production":
         _missing.append("XCP_LIMIT_FAIL_OPEN must not be 1")
     if not os.getenv("XCP_ADMIN_TOKEN", ""):
         _missing.append("XCP_ADMIN_TOKEN must be set")
+    if _POLICY is not None and not _BRAKES.saved:
+        _missing.append("XCP_BRAKES_DB must be set with XCP_POLICY, or a restart "
+                        "resets every spending total")
     if os.getenv("XCP_ALLOW_INSECURE_PEERS", "0") == "1":
         # Still refused, and now with somewhere to go. This used to be the only
         # way to reach a peer on a private address, so a private federation
@@ -575,7 +862,7 @@ def _limit(ctx: "Ctx", method: str, scope: str = "", body: bytes = b"",
         return None
     if ctx.verified and ctx.binding is not None:
         tier = getattr(ctx.binding, "tier", "")
-        key = str(ctx.agent_id or "")
+        key = ctx.subject
     else:
         tier = ""                       # the austere anonymous allowance
         key = (getattr(getattr(request, "client", None), "host", "") or
@@ -631,6 +918,9 @@ class LocalRegistry:
 
     def __init__(self) -> None:
         self._b: dict[str, Binding] = {}
+        # Held apart from the bindings so the kill switch also works for sessions
+        # an external verifier vouches for, which this node never bound.
+        self._revoked: set[str] = set()
 
     def bind(self, agent_id: int, footprint: str, mandate_root: str = "",
              rails: int = 0b0011, ttl: int = 7 * 86400,
@@ -645,10 +935,15 @@ class LocalRegistry:
         return self._b.get(footprint)
 
     def revoke(self, footprint: str) -> bool:
+        if not footprint:
+            return False
+        self._revoked.add(footprint.lower())
         if footprint in self._b:
             self._b[footprint].revoked = True
-            return True
-        return False
+        return True
+
+    def is_revoked(self, footprint: str) -> bool:
+        return footprint.lower() in self._revoked
 
 
 registry = LocalRegistry()
@@ -666,6 +961,8 @@ def _scope_covers(granted: str, requested: str) -> bool:
 
 def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | None]:
     """Return (ok, reason, binding)."""
+    if registry.is_revoked(footprint):
+        return False, "session revoked", None
     if VERIFY_URL:
         try:
             with httpx.Client(timeout=5) as hc:
@@ -677,7 +974,12 @@ def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | 
                             mandate_root=d.get("mandateRoot", ""),
                             rails=int(d.get("railsBitmap", 0)),
                             not_after=int(time.time()) + 30,
-                            tier=str(d.get("tier", "")))
+                            # A registry vouches that the agent is registered (A1)
+                            # and says nothing of a company or a person. With no
+                            # tier at all, verified agents were throttled as
+                            # strangers and every policy refused them.
+                            tier=str(d.get("tier") or
+                                     f"A{min(1, int(REGISTRAR.ceiling))}xH0"))
                 if b.agent_id and agent_id and b.agent_id != agent_id:
                     return False, "agentId mismatch", None
                 return True, "", b
@@ -699,21 +1001,11 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
     """Gate an action's scope against the presented mandate proof."""
     if not mandate_hdr:
         return (POSTURE == "observe"), "no mandate proof"
-    if VERIFY_URL:
-        try:
-            proof = json.loads(mandate_hdr)
-            with httpx.Client(timeout=5) as hc:
-                r = hc.post(f"{VERIFY_URL}/mandate", json={
-                    "mandateRoot": binding.mandate_root if binding else "",
-                    "scope": scope, "proof": proof})
-                d = r.json()
-                return bool(d.get("ok")), d.get("reason", "")
-        except Exception as e:
-            return (POSTURE == "observe"), f"verifier error: {e}"
-    # local: check scope coverage + expiry from the header proof
     try:
         proof = json.loads(mandate_hdr)
     except Exception:
+        return False, "malformed mandate proof"
+    if not isinstance(proof, dict):
         return False, "malformed mandate proof"
     # FOUND BY DIFFERENTIAL ANALYSIS against the Node implementation, which
     # refused both of the following while this one forwarded them upstream.
@@ -744,6 +1036,24 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
     granted = proof.get("mandateScope", [])
     if granted and not any(_scope_covers(g, scope) for g in granted):
         return False, f"scope {scope} not granted"
+
+    # The checks above ask what the mandate says. These ask who said it, and to
+    # whom. Both run when both are configured: either can refuse.
+    footprint = binding.footprint if binding else ""
+    if MANDATE_SIGNERS:
+        why = _mandate_refusal(proof, footprint=footprint, scope=scope,
+                               signers=MANDATE_SIGNERS, chain_id=_CHAIN_ID)
+        if why:
+            return False, why
+    if VERIFY_URL:
+        try:
+            with httpx.Client(timeout=5) as hc:
+                r = hc.post(f"{VERIFY_URL}/mandate", json={
+                    "footprint": footprint, "scope": scope, "proof": proof})
+                d = r.json()
+                return d.get("ok") is True, str(d.get("reason", ""))
+        except Exception as e:
+            return (POSTURE == "observe"), f"verifier error: {e}"
     return True, ""
 
 
@@ -759,6 +1069,34 @@ class Ctx:
     verified: bool = False
     reason: str = ""
     binding: Binding | None = None
+    purpose: str = ""
+    standing: str = ""
+    on_wire: bool = False     # the footprint is this connection's certificate
+    grant: Any = None         # trust.oauth.Grant, when a bound token was shown
+    # What policy decided the brakes must hold this call to.
+    charges: list = field(default_factory=list)
+    amount: Any = None
+    currency: str = ""
+    needs_approval: bool = False
+    undo: str = ""
+    key: str = ""             # Idempotency-Key to send on, scoped to the agent
+
+    @property
+    def subject(self) -> str:
+        """
+        Who policy and rate limits should think this is. Only a registry vouches
+        for an agent id; anywhere else in production the caller picked it, and
+        would pick the id of an agent with a better policy. The certificate is
+        what was checked.
+        """
+        if PRODUCTION and not VERIFY_URL:
+            return self.footprint
+        return str(self.agent_id or "")
+
+    @property
+    def proven(self) -> bool:
+        """May stand in Heaven: the right certificate, token, role and mandate."""
+        return MANDATES_SIGNED and self.on_wire and self.grant is not None and self.grant.heaven
 
 
 def parse_ctx(request: Request) -> Ctx:
@@ -771,10 +1109,46 @@ def parse_ctx(request: Request) -> Ctx:
     ident, reason = _parse_identity(request.headers.get("xcp-agent-identity", ""))
     if ident is None:
         return Ctx(reason=reason)
+    on_wire, why = _on_wire(request, ident.footprint)
+    if why:
+        return Ctx(reason=why)
+    grant, why = _grant_of(request)
+    if why:
+        return Ctx(reason=why)
     ok, reason, binding = verify_session(ident.footprint, ident.agent_id)
     return Ctx(agent_id=ident.agent_id, chain_id=ident.chain_id,
-               footprint=ident.footprint,
+               footprint=ident.footprint, on_wire=on_wire, grant=grant,
                verified=ok, reason=reason, binding=binding)
+
+
+def _on_wire(request: Request, footprint: str) -> tuple[bool, str]:
+    """
+    Compare a claimed footprint with the certificate on the connection.
+
+    Until this existed the footprint was whatever the caller typed. It can only
+    be checked when TLS ends here (core/gateway/tls.py); without that the first
+    value is False, which is not a refusal but closes Heaven.
+    """
+    tls = request.scope.get("xcp.tls")
+    if tls is None:
+        return False, ""
+    if not tls["der"]:
+        return False, "no client certificate on this connection"
+    from protocol.hashing import digest as _fp_digest
+    if _fp_digest(tls["der"]) != footprint.lower():
+        return False, "footprint is not the certificate on this connection"
+    return True, ""
+
+
+def _grant_of(request: Request) -> tuple[Any, str]:
+    """The caller's certificate-bound token, or why the one it sent is refused."""
+    auth = request.headers.get("authorization", "")
+    if _OAUTH is None or not auth:
+        return None, ""
+    try:
+        return _OAUTH.verify(auth, (request.scope.get("xcp.tls") or {}).get("der")), ""
+    except _OAuthError as e:
+        return None, f"OAuth token refused: {e}"
 
 
 def audit(ctx: Ctx, stream: str, detail: str = "") -> None:
@@ -785,7 +1159,9 @@ def audit(ctx: Ctx, stream: str, detail: str = "") -> None:
 
 def _reject(ctx: Ctx, msg_id: Any = None) -> JSONResponse:
     return JSONResponse({"error": f"XCP: {ctx.reason}. Present a valid "
-                        "session via session/open."}, status_code=401)
+                        "session via session/open."}, status_code=401,
+                        headers=({"WWW-Authenticate": 'Bearer error="invalid_token"'}
+                                 if _OAUTH is not None else None))
 
 
 def _deny(scope: str, why: str) -> JSONResponse:
@@ -796,6 +1172,25 @@ def _deny(scope: str, why: str) -> JSONResponse:
 # ==========================================================================
 # Endpoints
 # ==========================================================================
+
+def _vouched(request: Request, footprint: str) -> str:
+    """Why nothing vouches for this caller in production, or ''."""
+    on_wire, why = _on_wire(request, footprint)
+    if why:
+        return why
+    if not on_wire:
+        return ("this gateway does not terminate TLS, so it cannot see the "
+                "caller's certificate; set XCP_TLS_CERT, or XCP_VERIFY_URL")
+    if REGISTRAR.kind is Registrar.OIDC:
+        if _OAUTH is None:
+            return "the oidc registrar needs XCP_OAUTH_AUDIENCE and signing keys"
+        grant, why = _grant_of(request)
+        if grant is None:
+            return why or "present a certificate-bound token from the identity provider"
+    elif REGISTRAR.kind is not Registrar.MTLS:
+        return "obtain a binding from the configured verifier"
+    return ""
+
 
 @app.post("/v1/session/open")
 async def session_open(request: Request) -> JSONResponse:
@@ -832,6 +1227,17 @@ async def session_open(request: Request) -> JSONResponse:
     if not footprint:
         _m(M_SESS, result="reject")
         return JSONResponse({"error": "footprint required"}, 400)
+    # Where the connection shows a certificate, a session may only be opened for
+    # that one. Otherwise a caller could overwrite another agent's session.
+    _, why = _on_wire(request, footprint)
+    if why:
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": why}, 403)
+    if registry.is_revoked(footprint):
+        # A kill switch the killed can reset is not one.
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": "this session was revoked by a person and "
+                                      "cannot be reopened by the agent"}, 403)
     if REGISTRAR.kind is Registrar.CHAIN and not agent_id:
         _m(M_SESS, result="reject")
         return JSONResponse(
@@ -842,13 +1248,19 @@ async def session_open(request: Request) -> JSONResponse:
     # here the gateway's local registry records it for standalone operation.
     if not VERIFY_URL:
         if PRODUCTION:
-            # Reachable only if XCP_VERIFY_URL was unset, which the profile
-            # check forbids -- belt and braces, because this is the path that
-            # turns the trust layer into a self-attestation mechanism.
-            return JSONResponse(
-                {"error": "self-registration is not available in the production "
-                          "profile; obtain a binding from the configured "
-                          "verifier"}, status_code=403)
+            # Something other than the caller must vouch for it. With no
+            # verifier that is the TLS handshake (your CA signed this
+            # certificate) or your identity provider (a token bound to it).
+            why = _vouched(request, footprint)
+            if why:
+                _m(M_SESS, result="reject")
+                return JSONResponse(
+                    {"error": f"self-registration is not available in the "
+                              f"production profile: {why}"}, status_code=403)
+            # The tier is claimed in the body, and only a signed-in person's
+            # token says anything about the human behind the agent.
+            grant, _ = _grant_of(request)
+            human = 2 if grant is not None and grant.human else 0
         # The registrar's ceiling caps the AGENT leg and leaves the human leg
         # alone, because they are vouched for by different parties: the
         # registrar says what backs the agent, and the IdP says what backs the
@@ -857,8 +1269,10 @@ async def session_open(request: Request) -> JSONResponse:
         # says. Per-leg min, the same arithmetic a delegation boundary uses.
         from federation.delegation import narrow_tier as _narrow
         claimed = str(body.get("tier", "A0xH0"))
+        if not PRODUCTION:
+            human = 2
         try:
-            granted = _narrow(claimed, f"A{int(REGISTRAR.ceiling)}xH2")
+            granted = _narrow(claimed, f"A{int(REGISTRAR.ceiling)}xH{human}")
         except Exception:
             granted = "A0xH0"
         if granted != claimed:
@@ -894,6 +1308,19 @@ async def session_close(request: Request) -> JSONResponse:
     return JSONResponse({"closed": True})
 
 
+def _argument_check(ctx: "Ctx", tool: str, args: Any):
+    """Optional xcpsec argument firewall: command injection, SSRF, traversal."""
+    if not (_SECURITY_OK and _guard is not None and args):
+        return None
+    if not isinstance(args, dict):
+        return JSONResponse({"error": "tool arguments must be an object"}, 400)
+    v = _ArgFW(_infer_argspec(args)).check(args)
+    if v.blocked and POSTURE == "enforce":
+        audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
+        return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
+    return None
+
+
 @app.post("/v1/a2t/call")
 async def a2t_call(request: Request) -> Response:
     """Agent -> Tool. Verify session + mandate, route to the MCP server."""
@@ -925,12 +1352,29 @@ async def a2t_call(request: Request) -> Response:
                         agent_id=ctx.agent_id, scope=scope,
                         tier=getattr(ctx.binding, "tier", ""))
         audit(ctx, "a2t", f"tool={tool} BLOCKED ({why})")
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
     bad_cred = _check_upstream_credential(request, server)
     if bad_cred is not None:
         return bad_cred
 
-    denied = _policy_check(ctx, scope, body.get("arguments") or {})
+    target, args = f"tool:{server}.{tool}", body.get("arguments") or {}
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
+    if denied is not None:
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
+        _m(M_REQ, stream="a2t", decision="block")
+        return denied
+
+    denied = _argument_check(ctx, tool, body.get("arguments"))
+    if denied is not None:
+        _conflict(ctx, request, scope, "argument firewall blocked this call")
+        return denied
+    denied = _standing_check(ctx, scope, request,
+                             [f"tool:{server}.{tool}"])
     if denied is not None:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
@@ -940,13 +1384,6 @@ async def a2t_call(request: Request) -> Response:
     record_decision(None, decision="allow", stream="a2t", agent_id=ctx.agent_id,
                     scope=scope, server_host=server,
                     tier=getattr(ctx.binding, "tier", ""))
-    # optional xcpsec argument firewall: block command injection / SSRF before routing
-    if _SECURITY_OK and _guard is not None:
-        args = body.get("arguments", {})
-        v = _ArgFW(_infer_argspec(args)).check(args) if args else None
-        if v is not None and v.blocked and POSTURE == "enforce":
-            audit(ctx, "a2t", f"tool={tool} ARGFW-BLOCKED ({v.reason()})")
-            return JSONResponse({"error": f"XCP argument firewall: {v.reason()}"}, 400)
     # Optional classification, deliberately LAST.
     #
     # Everything authorization-related has already happened: the version was
@@ -974,9 +1411,9 @@ async def a2t_call(request: Request) -> Response:
                   f"scrutiny={advice.scrutiny.value} (advisory; "
                   f"did not affect the decision above)")
 
-    return await _route_mcp(server, tool, body.get("arguments", {}), ctx,
-                            upstream_credential=request.headers.get(
-                                H_UPSTREAM_CREDENTIAL, ""))
+    return await _with_brakes(ctx, request, scope, target, args, lambda: _route_mcp(
+        server, tool, args, ctx,
+        upstream_credential=request.headers.get(H_UPSTREAM_CREDENTIAL, "")))
 
 
 @app.post("/v1/a2a/delegate")
@@ -1004,9 +1441,35 @@ async def a2a_delegate(request: Request) -> Response:
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="a2a", decision="block")
         _m(M_DENY, scope=scope)
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
+    # The destination is part of the call: approving one is not approving another.
+    dest = str(body.get("destination", "")).strip().lower()
+    target = f"agent:{peer}" + (f"@{dest}" if dest else "")
+    args = body.get("task")
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
+    if denied is not None:
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
+        _m(M_REQ, stream="a2a", decision="block")
+        return denied
+    denied = _standing_check(ctx, scope, request,
+                             [f"agent:{peer}"])
+    if denied is not None:
+        _m(M_REQ, stream="a2a", decision="block")
+        return denied
     audit(ctx, "a2a", f"peer={peer}")
     _m(M_REQ, stream="a2a", decision="allow")
+    return await _with_brakes(ctx, request, scope, target, args,
+                              lambda: _delegate(ctx, peer, scope, dest, args))
+
+
+async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
+                    task: Any) -> Response:
+    """Carry an authorized delegation, or say plainly that nothing was carried."""
     # FOUND BY INDEPENDENT REVIEW (B.4.5). This previously returned
     # accepted=True, which a caller could reasonably read as delivery. The
     # initiating agent's authority to delegate says nothing about whether the
@@ -1014,9 +1477,8 @@ async def a2a_delegate(request: Request) -> Response:
     # separately was the correction; what follows is the capability.
     out: dict[str, Any] = {"authorized": True, "delivered": False,
                            "peer": peer, "delegatedBy": ctx.agent_id,
-                           "task": body.get("task")}
+                           "task": task}
 
-    dest = str(body.get("destination", "")).strip().lower()
     if not dest:
         # No destination named: the caller is authorising a delegation it will
         # carry itself. Nothing has been delivered and the response says so.
@@ -1026,15 +1488,15 @@ async def a2a_delegate(request: Request) -> Response:
         return JSONResponse(out)
 
     ticket = _mint_ticket(ctx, dest, peer=peer, scope=scope,
-                          task=body.get("task"))
+                          task=task)
     if ticket is None:
         out["note"] = ("this gateway has no node identity, so it cannot sign a "
                        "delegation ticket; set XCP_NODE_KEY and XCP_NODE_DOMAIN")
-        return JSONResponse(out)
+        return _outcome(JSONResponse(out), "unsent")
     out["ticket"] = ticket.to_dict()
 
     delivered, decision = await _deliver_ticket(dest, ticket,
-                                                body.get("task"))
+                                                task)
     out["delivered"] = delivered
     out["destination"] = dest
     if decision is not None:
@@ -1044,7 +1506,10 @@ async def a2a_delegate(request: Request) -> Response:
         # yes/no that hides it.
         out["destinationDecision"] = decision
     audit(ctx, "a2a", f"peer={peer} dest={dest} delivered={delivered}")
-    return JSONResponse(out)
+    # A ticket whose answer was lost may still have arrived.
+    lost = not delivered and bool((decision or {}).get("outcomeUnknown"))
+    return _outcome(JSONResponse(out),
+                    "" if delivered else "unknown" if lost else "unsent")
 
 
 def _mint_ticket(ctx: "Ctx", dest: str, *, peer: str, scope: str, task: Any):
@@ -1103,7 +1568,8 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
     except Exception as e:                          # noqa: BLE001
         _fed_audit(f"delegation to {dest} undelivered: {type(e).__name__}")
         return False, {"error": f"the destination could not be reached "
-                                f"({type(e).__name__})"}
+                                f"({type(e).__name__})",
+                       "outcomeUnknown": not isinstance(e, _NEVER_SENT)}
     try:
         return True, r.json()
     except Exception:                               # noqa: BLE001
@@ -1218,11 +1684,29 @@ async def t2t_pipe(request: Request) -> Response:
     if not ok and POSTURE == "enforce":
         _m(M_REQ, stream="t2t", decision="block")
         _m(M_DENY, scope=scope)
+        _conflict(ctx, request, scope, why)
         return _deny(scope, why)
+    target, args = scope, body.get("payload")
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
+    if denied is not None:
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
+        _m(M_REQ, stream="t2t", decision="block")
+        return denied
+    denied = _standing_check(ctx, scope, request,
+                             [f"tool:{src}", f"tool:{dst}"])
+    if denied is not None:
+        _m(M_REQ, stream="t2t", decision="block")
+        return denied
     audit(ctx, "t2t", f"{src}->{dst}")
     _m(M_REQ, stream="t2t", decision="allow")
-    return JSONResponse({"chained": True, "src": src, "dst": dst,
-                        "payload": body.get("payload")})
+
+    async def send() -> Response:
+        return JSONResponse({"chained": True, "src": src, "dst": dst, "payload": args})
+    return await _with_brakes(ctx, request, scope, target, args, send)
 
 
 def _infer_argspec(args: dict) -> dict:
@@ -1295,10 +1779,10 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
         chosen = select(candidates, policy)
     except RoutingError as e:
         _fed_audit(f"no peer may serve {server}: {e}")
-        return JSONResponse(
+        return _outcome(JSONResponse(
             {"error": f"no peer may serve '{server}' under this node's "
                       f"routing constraints", "reason": str(e)},
-            status_code=502)
+            status_code=502), "unsent")
 
     peer = _FED.peers.get(chosen.peer.domain)
     if peer is None or not peer.gateway_url:
@@ -1327,6 +1811,12 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
             # otherwise every datacentre holds a copy and the blast radius of
             # one compromise is the estate.
             r = await hc.post(peer.gateway_url.rstrip("/") + "/v1/tool/relay",
+                              # Without it the peer places the call in its Hell.
+                              headers={
+                                  **({"XCP-Purpose": ctx.purpose}
+                                     if ctx.purpose else {}),
+                                  **({"Idempotency-Key": ctx.key}
+                                     if ctx.key else {})},
                               json={"ticket": ticket.to_dict(),
                                     "task": {"server": server, "tool": tool,
                                              "arguments": args}})
@@ -1335,8 +1825,9 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
     except Exception as e:                          # noqa: BLE001
         _fed_audit(f"relay of {server}.{tool} to {peer.domain} failed: "
                    f"{type(e).__name__}")
-        return JSONResponse({"error": f"the peer serving '{server}' could not "
-                                      f"be reached"}, status_code=502)
+        return _failed_send(
+            JSONResponse({"error": f"the peer serving '{server}' could not "
+                                   f"be reached"}, status_code=502), e)
     audit(ctx, "a2t", f"server={server} tool={tool} RELAYED via {peer.domain} "
                       f"site={chosen.peer.site or 'undeclared'} "
                       f"{'off-site' if chosen.off_site else 'local'} "
@@ -1428,8 +1919,31 @@ async def tool_relay(request: Request) -> Response:
     limited = _limit(relayed, "tools/call", f"mcp:tools/{tool}")
     if limited is not None:
         return limited
-    return await _route_mcp(server, tool, task.get("arguments") or {}, relayed,
-                            upstream_credential=UPSTREAM_RELAY_CREDENTIAL)
+    # What this node forbids its own agents it forbids a peer's too. The subject is
+    # the peer's agent id, which the peer's signed ticket vouches for.
+    scope = f"mcp:tools/{tool}"
+    target, args = f"tool:{server}.{tool}", task.get("arguments") or {}
+    repeat = _repeat_of(relayed, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(relayed, scope, args, target)
+    if denied is None:
+        denied = _argument_check(relayed, tool, task.get("arguments"))
+    if denied is not None:
+        if not getattr(denied, "waiting", False):
+            _conflict(relayed, request, scope,
+                      "refused by policy or argument firewall")
+        return denied
+    # The register is this node's own: a peer can say which purpose a call serves
+    # and cannot vouch for one this node was never given.
+    denied = _standing_check(relayed, f"mcp:tools/{tool}", request,
+                             [f"tool:{server}.{tool}"])
+    if denied is not None:
+        return denied
+    return await _with_brakes(
+        relayed, request, scope, target, args, lambda: _route_mcp(
+            server, tool, args, relayed,
+            upstream_credential=UPSTREAM_RELAY_CREDENTIAL))
 
 
 async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
@@ -1447,7 +1961,8 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
             relayed = await _relay_to_peer(server, tool, args, ctx)
             if relayed is not None:
                 return relayed
-        return JSONResponse({"error": f"unknown server '{server}'"}, 404)
+        return _outcome(JSONResponse({"error": f"unknown server '{server}'"}, 404),
+                        "unsent")
     rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": tool, "arguments": args}}
     t0 = time.time()
@@ -1458,12 +1973,22 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                 # the verified identity travels upstream, not the client's claim
                 "XCP-Agent-Identity": f"{ctx.agent_id};{ctx.chain_id};{ctx.footprint}",
                 "XCP-Verified-By": GATEWAY_ID}
+            if ctx.standing and _STANDING is not None:
+                # Who is behind the call and how far it is trusted here, from the
+                # signed record rather than from anything the agent said.
+                bg = (_STANDING.register.background(ctx.purpose)
+                      if ctx.purpose else {})
+                headers["XCP-Agent-Background"] = json.dumps(
+                    {"standing": ctx.standing, **bg}, separators=(",", ":"))
+            if ctx.key:
+                headers["Idempotency-Key"] = ctx.key
             if upstream_credential:
                 # pass-through only: never logged, never cached, never inspected
                 headers["XCP-Upstream-Credential"] = upstream_credential
             r = await hc.post(url, json=rpc, headers=headers)
     except Exception as e:
-        return JSONResponse({"error": f"upstream unreachable: {e}"}, 502)
+        return _failed_send(
+            JSONResponse({"error": f"upstream unreachable: {e}"}, 502), e)
     finally:
         if _PROM:
             M_UP.labels(server=server).observe(time.time() - t0)
@@ -1473,7 +1998,7 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
 
 @app.post("/admin/revoke")
 async def admin_revoke(request: Request) -> JSONResponse:
-    """Kill switch: revoke a session by footprint (local registry)."""
+    """Kill switch: this node refuses the footprint from now until it restarts."""
     if not _admin_ok(request):
         _fed_audit("admin/revoke refused (no valid admin token)")
         return JSONResponse(
@@ -1484,8 +2009,104 @@ async def admin_revoke(request: Request) -> JSONResponse:
         return limited
     body = await request.json()
     fp = body.get("footprint", "")
-    ok = registry.revoke(fp) if not VERIFY_URL else False
+    ok = registry.revoke(fp)
     return JSONResponse({"revoked": ok, "footprint": fp})
+
+
+@app.post("/admin/purpose/suspend")
+async def admin_purpose_suspend(request: Request) -> JSONResponse:
+    """Stop every agent working under one purpose, on a person's say-so."""
+    if not _admin_ok(request):
+        _fed_audit("admin/purpose/suspend refused (no valid admin token)")
+        return JSONResponse(
+            {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    body = await request.json()
+    pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
+    if not reason:
+        return JSONResponse({"error": "a suspension must state a reason"}, 400)
+    ok = _STANDING is not None and _STANDING.suspend(pid, reason)
+    _fed_audit(f"purpose {pid!r} suspended={ok}: {reason!r}")
+    return JSONResponse({"suspended": ok, "purpose": pid}, 200 if ok else 404)
+
+
+@app.get("/.well-known/oauth-protected-resource")
+async def oauth_metadata(request: Request) -> JSONResponse:
+    """RFC 9728: which identity provider guards this gateway, and how."""
+    if _OAUTH is None:
+        return JSONResponse({"error": "OAuth is not configured"}, status_code=404)
+    return JSONResponse(_OAUTH.metadata(str(request.base_url).rstrip("/")))
+
+
+_NO_ADMIN = {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}
+
+
+@app.get("/admin/approvals")
+async def admin_approvals(request: Request) -> JSONResponse:
+    """Calls waiting for a person, with the arguments they would approve."""
+    if not _admin_ok(request):
+        return JSONResponse(_NO_ADMIN, status_code=401)
+    return JSONResponse({"waiting": _BRAKES.waiting()})
+
+
+@app.post("/v1/approvals")
+async def approvals_decide(request: Request) -> JSONResponse:
+    """
+    Record an approver's answer. The signature is the authority, so this takes no
+    admin token: an operator who is not an approver cannot approve.
+    """
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    try:
+        state = _BRAKES.decide(await request.json())
+    except Exception as e:                          # noqa: BLE001
+        return JSONResponse({"error": f"answer refused: {e}"}, 403)
+    _fed_audit(f"approval {state}")
+    return JSONResponse({"state": state})
+
+
+@app.get("/admin/brakes")
+async def admin_brakes(request: Request) -> JSONResponse:
+    """What agents spent today, and recent approved, paid or undoable calls."""
+    if not _admin_ok(request):
+        return JSONResponse(_NO_ADMIN, status_code=401)
+    return JSONResponse(_BRAKES.report())
+
+
+@app.get("/admin/standing")
+async def admin_standing(request: Request) -> JSONResponse:
+    """Every workflow's tier and conflicts: what the judges judge on."""
+    if not _admin_ok(request):
+        return JSONResponse(
+            {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    if _STANDING is None:
+        return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
+    return JSONResponse(_STANDING.report())
+
+
+@app.post("/v1/standing/judge")
+async def standing_judge(request: Request) -> JSONResponse:
+    """
+    Apply a case the judges signed. The signatures are the authority, so this
+    takes no admin token: an operator alone cannot grant Heaven.
+    """
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    if _STANDING is None:
+        return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
+    try:
+        verdict = _STANDING.judge(await request.json())
+    except Exception as e:                          # noqa: BLE001
+        return JSONResponse({"error": f"judgment refused: {e}"}, 403)
+    _fed_audit(f"judgment applied: {verdict}")
+    return JSONResponse({"applied": verdict})
 
 
 @app.get("/metrics")
@@ -2058,6 +2679,9 @@ async def health() -> dict:
             "cryptoBackend": _CRYPTO_BACKEND, "cryptoFastPath": _CRYPTO_FAST,
             "telemetry": _otel_status(),
             "policy": _POLICY_ATTEST or "none configured",
+            "oauth": _OAUTH.issuer if _OAUTH else "none configured",
+            "purposes": (len(_STANDING.register.entries) if _STANDING
+                         else "none configured"),
             "rateLimit": _LIMITS.stats() if _LIMITS else "disabled",
             # What vouches for an agent here, and the highest agent tier that
             # justifies. Published rather than kept internal because it is the

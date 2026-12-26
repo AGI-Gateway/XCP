@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # Developer community, not reference docs.
+  token_lifetime: 3600
+  lifetime_source: https://community.developer.atlassian.com/t/oauth-3lo-refresh-tokens/91140
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/atlassian#client_id

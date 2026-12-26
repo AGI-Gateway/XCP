@@ -36,3 +36,9 @@ Federation, receipts, settlement, telemetry, policy, sealed credentials. Those
 are reference-implementation features, and their absence is the point: a second
 implementation should be free to implement a subset and still be conformant for
 the profiles it claims.
+
+## Mandates are not verified here
+
+This gateway checks what a mandate says, not who signed it, so an agent can write its
+own. The Python gateway checks both. Use this one to study the protocol, not to
+protect anything.

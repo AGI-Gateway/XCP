@@ -17,6 +17,10 @@ verification:
 
 auth:
   method: oauth2_auth_code
+  # With short_lived set, 24 hours, which would be Hearth.
+  token_lifetime: 2592000
+  lifetime_source: https://developer.squareup.com/docs/oauth-api/overview
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/square#client_id

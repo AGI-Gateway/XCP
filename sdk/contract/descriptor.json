@@ -180,6 +180,33 @@
         "unsafe": true
       },
       {
+        "default": "",
+        "description": "Comma-separated addresses of the people who may approve calls that policy holds for a person. Unset, those calls stay refused.",
+        "name": "XCP_APPROVERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.brakes sign` uses. Belongs with one approver, never on the gateway or the agent.",
+        "name": "XCP_APPROVER_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "SQLite file for spending totals, approvals and retry answers. Unset, a restart forgets them; the production profile requires it with XCP_POLICY. It holds call arguments and tool answers, so protect it.",
+        "name": "XCP_BRAKES_DB",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "30",
         "description": "Seconds to cache a verification result. Longer means a revocation takes longer to bite.",
         "name": "XCP_CACHE_TTL",
@@ -279,6 +306,15 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Microsoft Entra tenant id (a GUID). Sets the issuer and signing keys. Tokens must be mTLS proof-of-possession tokens; ordinary Entra bearer tokens are refused.",
+        "name": "XCP_ENTRA_TENANT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "gw-local",
         "description": "Identifier stamped on audit records and forwarded downstream as XCP-Verified-By.",
         "name": "XCP_GATEWAY_ID",
@@ -306,6 +342,24 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Comma-separated addresses of at least three judges, none of whom signs purposes. Two thirds can downgrade or restore a workflow; all of them are needed to grant Heaven. Unset, nobody can do either.",
+        "name": "XCP_JUDGES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.standing vote` signs with. Belongs with one judge, never on the gateway.",
+        "name": "XCP_JUDGE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Serve traffic if the limiter itself fails. Turns any limiter bug into an abuse bypass; only for private deployments behind another limiter.",
         "name": "XCP_LIMIT_FAIL_OPEN",
@@ -313,6 +367,33 @@
         "role": "gateway",
         "secret": false,
         "unsafe": true
+      },
+      {
+        "default": "20,60",
+        "description": "How many identical calls an agent may make in how many seconds before the loop breaker pauses it. 0 turns that check off.",
+        "name": "XCP_LOOP_LIMIT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m protocol.mandate sign` uses. Belongs with the delegator, never on the gateway or the agent.",
+        "name": "XCP_MANDATE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Comma-separated addresses that may sign mandates. Set it on the gateway, and on the verifier if you run one. Unset, agents can write their own mandates, which the production profile refuses unless XCP_VERIFY_URL is set.",
+        "name": "XCP_MANDATE_SIGNERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
       },
       {
         "default": "8192",
@@ -388,7 +469,34 @@
       },
       {
         "default": "",
-        "description": "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR=oidc; without it nothing would actually be checked.",
+        "description": "The audience a token must name: this gateway's own app id. Setting it turns on certificate-bound OAuth, which Heaven requires.",
+        "name": "XCP_OAUTH_AUDIENCE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "XCP.Heaven",
+        "description": "App role or scope a token must carry for its caller to stand in Heaven. The judges' unanimous vote is still needed.",
+        "name": "XCP_OAUTH_HEAVEN_ROLE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "The issuer's signing keys: an https URL, or a file for a node with no outside access. Not needed with XCP_ENTRA_TENANT.",
+        "name": "XCP_OAUTH_JWKS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Issuer URL for the oidc registrar. Required when XCP_REGISTRAR=oidc; without it nothing would actually be checked. Use XCP_ENTRA_TENANT instead for Microsoft Entra ID.",
         "name": "XCP_OIDC_ISSUER",
         "required": false,
         "role": "gateway",
@@ -468,6 +576,33 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Path to a register of signed purpose records. Setting it turns on the three tiers of standing: a call that serves a purpose signed for that agent stands in Hearth, anything else in Hell, which reaches only Hell and is killed on its first conflict. The gateway REFUSES TO START if the register cannot be loaded.",
+        "name": "XCP_PURPOSES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.purpose sign` uses. Belongs with the person who sets the purpose, never on the gateway or the agent.",
+        "name": "XCP_PURPOSE_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Comma-separated addresses of the people whose signature makes a purpose valid. Required with XCP_PURPOSES.",
+        "name": "XCP_PURPOSE_SIGNERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "1",
         "description": "Abuse controls. Setting 0 on a node reachable by strangers makes it an open relay.",
         "name": "XCP_RATE_LIMIT",
@@ -475,6 +610,15 @@
         "role": "gateway",
         "secret": false,
         "unsafe": true
+      },
+      {
+        "default": "",
+        "description": "Path to a JSON file placing tools and agents in hell, hearth or heaven. A workflow may serve its own tier or any below it. Targets not listed stand in hearth, so unset, Hell can reach nothing.",
+        "name": "XCP_REACH",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
       },
       {
         "default": "",
@@ -554,6 +698,33 @@
         "name": "XCP_SERVER_NAME",
         "required": false,
         "role": "server",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "File that keeps kills, judgments and suspensions across restarts. Unset, a restart forgets them.",
+        "name": "XCP_STANDING_STATE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Server certificate. Set, entrypoint.sh terminates TLS 1.3 in the gateway and checks every caller's footprint against its actual certificate. Unset, a footprint is only what the caller claims and Heaven is closed.",
+        "name": "XCP_TLS_CERT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Path to the private key for XCP_TLS_CERT.",
+        "name": "XCP_TLS_KEY",
+        "required": false,
+        "role": "gateway",
         "secret": false,
         "unsafe": false
       },
@@ -735,9 +906,39 @@
     },
     {
       "group": "admin",
+      "handler": "admin_approvals",
+      "method": "GET",
+      "path": "/admin/approvals"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_brakes",
+      "method": "GET",
+      "path": "/admin/brakes"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_purpose_suspend",
+      "method": "POST",
+      "path": "/admin/purpose/suspend"
+    },
+    {
+      "group": "admin",
       "handler": "admin_revoke",
       "method": "POST",
       "path": "/admin/revoke"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_standing",
+      "method": "GET",
+      "path": "/admin/standing"
+    },
+    {
+      "group": "discovery",
+      "handler": "oauth_metadata",
+      "method": "GET",
+      "path": "/.well-known/oauth-protected-resource"
     },
     {
       "group": "discovery",
@@ -756,6 +957,18 @@
       "handler": "metrics",
       "method": "GET",
       "path": "/metrics"
+    },
+    {
+      "group": "discovery",
+      "handler": "approvals_decide",
+      "method": "POST",
+      "path": "/v1/approvals"
+    },
+    {
+      "group": "discovery",
+      "handler": "standing_judge",
+      "method": "POST",
+      "path": "/v1/standing/judge"
     },
     {
       "group": "federation",

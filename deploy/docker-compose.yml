@@ -1,6 +1,8 @@
 # XCP local stack. Builds the single role-selected image from the repo root, so
 # what you run locally is the same artifact that gets published.
 #
+#   export XCP_ADMIN_TOKEN=$(openssl rand -hex 32)
+#   export XCP_MANDATE_SIGNERS=0x...      # who may sign mandates; never an agent
 #   cd deploy && docker compose up --build
 #   gateway -> :8080   verifier -> :8500   server -> :9001
 #
@@ -16,8 +18,12 @@ x-image: &image
 services:
   verifier:
     <<: *image
-    environment: {ROLE: verifier}
-    ports: ["8500:8500"]
+    environment:
+      ROLE: verifier
+      XCP_ADMIN_TOKEN: ${XCP_ADMIN_TOKEN:?set XCP_ADMIN_TOKEN}
+      XCP_MANDATE_SIGNERS: ${XCP_MANDATE_SIGNERS:?set XCP_MANDATE_SIGNERS}
+    # This machine only: the gateway reaches it on the internal network.
+    ports: ["127.0.0.1:8500:8500"]
 
   server:
     <<: *image
@@ -36,5 +42,7 @@ services:
       XCP_SECURITY: "1"
       XCP_RATE_LIMIT: "1"
       XCP_VERIFY_URL: http://verifier:8500
+      XCP_ADMIN_TOKEN: ${XCP_ADMIN_TOKEN:?set XCP_ADMIN_TOKEN}
+      XCP_MANDATE_SIGNERS: ${XCP_MANDATE_SIGNERS:?set XCP_MANDATE_SIGNERS}
       XCP_UPSTREAMS: '{"research":"http://server:9001/mcp"}'
     ports: ["8080:8080"]

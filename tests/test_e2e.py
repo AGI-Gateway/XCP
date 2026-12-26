@@ -21,6 +21,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The sponsor grants authority; the agent holds a different key. Both are the
+# well-known Anvil test keys.
+SPONSOR_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
+SPONSOR = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+
 
 def _run_server():
     os.environ["REQUIRE_VERIFIED"] = "1"
@@ -32,6 +37,7 @@ def _run_server():
 
 def _run_gateway():
     os.environ["XCP_POSTURE"] = "enforce"
+    os.environ["XCP_MANDATE_SIGNERS"] = SPONSOR
     os.environ["XCP_UPSTREAMS"] = json.dumps({"research": "http://127.0.0.1:9091/mcp"})
     sys.path.insert(0, str(ROOT / "core" / "gateway"))
     import uvicorn, xcp_gateway
@@ -89,7 +95,7 @@ def test_session_opens():
 def test_granted_tool_call_succeeds():
     _ensure_up()
     c, ident, sign_mandate, key = _client()
-    m = sign_mandate(key, "m", ident.address, ["mcp:tools/echo"],
+    m = sign_mandate(SPONSOR_KEY, "m", c.session.footprint, ["mcp:tools/echo"],
                      int(time.time()) + 3600)
     r = c.call_tool("research", "echo", {"text": "hi"}, mandate=m)
     assert r["result"]["_xcp"]["servedFor"] == "42001"
@@ -99,7 +105,7 @@ def test_granted_tool_call_succeeds():
 def test_out_of_scope_call_denied():
     _ensure_up()
     c, ident, sign_mandate, key = _client()
-    m = sign_mandate(key, "m", ident.address, ["mcp:tools/echo"],
+    m = sign_mandate(SPONSOR_KEY, "m", c.session.footprint, ["mcp:tools/echo"],
                      int(time.time()) + 3600)
     from xcp_client import XCPError
     denied = False
@@ -108,6 +114,14 @@ def test_out_of_scope_call_denied():
     except XCPError:
         denied = True
     assert denied, "out-of-scope call should be denied"
+    # Signed by the agent itself, for everything. Same session, because opening
+    # another would meet the rate limiter for callers nobody has verified yet.
+    own = sign_mandate(key, "own", c.session.footprint, ["*"], int(time.time()) + 3600)
+    try:
+        c.call_tool("research", "echo", {"text": "hi"}, mandate=own)
+        raise AssertionError("an agent granted itself authority")
+    except XCPError as e:
+        assert "does not trust" in str(e), e
     c.close()
 
 
@@ -128,7 +142,7 @@ def test_a2a_and_t2t_scopes():
     _ensure_up()
     c, ident, sign_mandate, key = _client()
     peer = "did:8004:8453:0xPEER"
-    a2a = sign_mandate(key, "a", ident.address, [f"a2a:delegate/{peer}"],
+    a2a = sign_mandate(SPONSOR_KEY, "a", c.session.footprint, [f"a2a:delegate/{peer}"],
                        int(time.time()) + 3600)
     # Reports AUTHORISED, not DELIVERED. The initiating agent's authority to
     # delegate says nothing about whether the destination authenticated or
@@ -136,7 +150,7 @@ def test_a2a_and_t2t_scopes():
     # finding.
     _d = c.delegate(peer, {"j": 1}, mandate=a2a)
     assert _d["authorized"] is True and _d["delivered"] is False
-    t2t = sign_mandate(key, "t", ident.address,
+    t2t = sign_mandate(SPONSOR_KEY, "t", c.session.footprint,
                        ["t2t:chain/a.fetch->b.run"], int(time.time()) + 3600)
     assert c.chain_tools("a.fetch", "b.run", {"d": 1}, mandate=t2t)["chained"] is True
     c.close()

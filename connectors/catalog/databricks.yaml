@@ -17,6 +17,9 @@ verification:
 
 auth:
   method: oauth2_client_creds
+  token_lifetime: 3600
+  lifetime_source: https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     client_id: vault://env/connectors/databricks#client_id

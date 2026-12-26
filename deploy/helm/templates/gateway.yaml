@@ -60,6 +60,13 @@ spec:
             - {name: XCP_ENGINE_SETFIT, value: {{ .Values.engine.setFitPath | quote }}}
             {{- end }}
             {{- end }}
+            {{- if .Values.authority.mandateSigners }}
+            - {name: XCP_MANDATE_SIGNERS, value: {{ join "," .Values.authority.mandateSigners | quote }}}
+            {{- end }}
+            {{- if .Values.authority.adminTokenSecretName }}
+            - name: XCP_ADMIN_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Values.authority.adminTokenSecretName }}, key: {{ .Values.authority.adminTokenKey }}}}
+            {{- end }}
             {{- if .Values.verifier.enabled }}
             - {name: XCP_VERIFY_URL, value: "http://{{ .Release.Name }}-verifier:{{ .Values.verifier.service.port }}"}
             {{- end }}

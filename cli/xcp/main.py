@@ -430,6 +430,31 @@ def cmd_receipt(args: argparse.Namespace) -> int:
 
 def cmd_catalog(args: argparse.Namespace) -> int:
     """Inspect, search and refresh the discovery catalog."""
+    if args.reach:
+        from connectors.authtier import reach
+        try:
+            print(json.dumps(reach([s.strip() for s in args.reach.split(",")],
+                                   open_sensitive=args.open_sensitive), indent=2))
+        except ValueError as e:
+            print(f"refused: {e}", file=sys.stderr)   # stdout is the file
+            return 1
+        return 0
+    if args.auth_tiers:
+        from connectors.authtier import placements, summary
+        places = placements()
+        head("Catalog by authentication")
+        print(f"  {'kind':<14}{'heaven':>8}{'hearth':>8}{'hell':>8}{'undetermined':>14}")
+        for kind, c in summary(places).items():
+            print(f"  {kind:<14}{c['heaven']:>8}{c['hearth']:>8}{c['hell']:>8}"
+                  f"{c['undetermined']:>14}")
+        print()
+        for sid, p in places.items():
+            if p["kind"] == "curated":
+                print(f"  {sid:<20}{p['tier'] or 'undetermined':<14}"
+                      f"{p['evidence']:<11}{p['why']}")
+        print()
+        info("for your gateway:  xcp catalog --reach github,notion > reach.json")
+        return 0
     from connectors import GlobalCatalog
     cat = GlobalCatalog()
     cat.load_curated()
@@ -817,6 +842,15 @@ def build_parser() -> argparse.ArgumentParser:
     cat.add_argument("--category", help="browse one category")
     cat.add_argument("--kind", choices=["routable", "installable"],
                      help="filter by whether it can be reached today")
+    cat.add_argument("--auth-tiers", action="store_true",
+                     help="place every entry in a tier by how it authenticates")
+    cat.add_argument("--reach", metavar="IDS",
+                     help="print an XCP_REACH list for these servers, comma-"
+                          "separated; write id=name if your gateway calls it "
+                          "something else")
+    cat.add_argument("--open-sensitive", action="store_true",
+                     help="with --reach: let API-key money, cloud and security "
+                          "servers stand in Hell, where penitent agents reach them")
     cat.add_argument("--no-snapshot", action="store_true",
                      help="curated entries only")
     cat.set_defaults(fn=cmd_catalog)

@@ -17,6 +17,9 @@ verification:
 
 auth:
   method: api_key
+  # The server also offers OAuth.
+  lifetime_source: https://docs.stripe.com/mcp
+  lifetime_checked: "2026-12-26"
   scopes: []
   secrets:
     api_key: vault://hashicorp/connectors/stripe#api_key

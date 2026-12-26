@@ -36,6 +36,11 @@ test: ## run every test suite
 	@echo "── decision engine ──"    && $(PY) tests/test_engine.py
 	@echo "── documentation ──"      && $(PY) tests/test_docs.py
 	@echo "── registrar ──"          && $(PY) tests/test_registrar.py
+	@echo "── mandates ──"           && $(PY) tests/test_mandate.py
+	@echo "── brakes ──"             && $(PY) tests/test_brakes.py
+	@echo "── oauth ──"              && $(PY) tests/test_oauth.py
+	@echo "── auth tiers ──"         && $(PY) tests/test_authtier.py
+	@echo "── purpose ──"            && $(PY) tests/test_purpose.py
 	@echo "── security audit ──"     && $(PY) tests/test_security_audit.py
 	@echo "── conformance ──"        && $(PY) tests/test_conformance.py
 	@echo "── version negotiation ──" && $(PY) tests/test_version.py

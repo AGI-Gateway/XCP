@@ -12,6 +12,76 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### The brakes
+
+- **Approvals.** Policy already refused irreversible calls for want of a person's
+  approval, with no way to give one. An approver can now sign that exact call, for one
+  use. See [docs/brakes.md](docs/brakes.md).
+- **Running budgets.** `and N per day` in a policy, and the trust lattice's published
+  ceilings, are now added up over 24 hours for each agent.
+- **Safe retries.** `Idempotency-Key` runs a call once and replays the answer.
+- **Loop breaker.** Repeated or repeatedly failing calls are paused.
+- **Policies may refuse more than before.** A `[costly]` rule needs a person's
+  approval unless it names an `undo`. A rule with a limit refuses a call that states no
+  amount or currency; it used to let it through. `effect: require_approval` was read as
+  "allow" and now means what it says.
+- **The production profile requires `XCP_BRAKES_DB`** when `XCP_POLICY` is set.
+
+### Signed mandates
+
+**Breaking.** An agent could write its own permissions. The gateway read a
+mandate's scopes without asking who signed it, and the verifier recovered the
+signature without comparing it with anyone.
+
+- **A mandate must now be signed by a delegator the operator trusts**
+  (`XCP_MANDATE_SIGNERS`, or the session's on-chain mandate root) and must name the
+  agent it was given to. It is EIP-712 domain version 2, so mandates signed before
+  this need signing again. The production profile will not start without it.
+- **`sign_mandate`** takes the agent's footprint where it took the delegator's
+  address, which it now derives from the key. `python -m protocol.mandate sign`
+  does the same from a shell.
+- **The verifier's `/admin/*` endpoints need `XCP_ADMIN_TOKEN`.** They had no login.
+  Its `/mandate` takes the footprint and uses its own mandate root, not the caller's.
+- **Policy applies to delegations, tool chains and relayed calls**, not only direct
+  tool calls. A deployment with `XCP_POLICY` must allow the ones it uses.
+- **In production without a registry, policy names an agent by its certificate**,
+  because the agent chose its own number.
+- **Fixed:** agents confirmed by a verifier had no tier, so they were rate-limited as
+  strangers and refused by every policy. They now stand at A1×H0.
+- **Fixed:** the kill switch did nothing for sessions held by a verifier, and on the
+  verifier it reported success in on-chain mode while leaving the session alive.
+
+### Certificate-bound OAuth and Entra
+
+- **Heaven now needs proof on every call**: an access token from Microsoft Entra ID
+  or another RFC 8705 issuer, bound to the certificate on the connection and
+  carrying the `XCP.Heaven` role. See [docs/heaven.md](docs/heaven.md).
+- **The gateway can end TLS itself** (`XCP_TLS_CERT`). It then refuses a caller whose
+  footprint is not the certificate it connected with. Until now the footprint was
+  whatever the caller claimed.
+- **Fixed:** the production profile without a verifier started but refused every
+  session, so the README's example could not work. The `mtls` and `oidc` registrars
+  now open sessions for callers they can check.
+- **Fixed:** an agent could reopen a session that a person had revoked.
+
+### Tiers by authentication
+
+- **`xcp catalog --auth-tiers`** places every catalog entry in Hell, Hearth or
+  Heaven by how it authenticates, and `--reach` prints the matching `XCP_REACH`
+  list. Curated connectors now record how long their tokens last and where that is
+  documented. No entry qualifies for Heaven, and 7,977 are undetermined.
+
+### Purpose and the three tiers
+
+- **`XCP_PURPOSES`** turns on standing. A call that serves a purpose a trusted
+  person signed stands in **Hearth**. Anything else stands in **Hell**, and is
+  killed on its first conflict with a mandate, policy, argument check or cited
+  law. **Heaven** needs every judge's signature and is lost on a conflict.
+- **`XCP_REACH`** places tools and agents in the same tiers. A workflow can serve
+  its own tier or any below it, never one above. Reach narrows a mandate and adds
+  nothing to it. See [docs/purpose.md](docs/purpose.md) for what this does not
+  prove.
+
 ### Private federation — reachability and trust anchoring
 
 Two controls made a private federation — several datacentres inside one

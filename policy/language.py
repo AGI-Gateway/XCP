@@ -122,6 +122,9 @@ class Rule:
     min_tier: str = ""                 # blank = derive from reversibility floor
     requires_human: bool = False
     domains: tuple[str, ...] = ()      # trust domains this may leave to
+    max_total_minor: Optional[int] = None   # running total per agent, 24 hours
+    amount_field: str = ""             # the argument the tool really charges by
+    undo: str = ""                     # the action that reverses this one
     note: str = ""
 
     def effective_min_tier(self) -> str:
@@ -133,7 +136,30 @@ class Rule:
         return self.min_tier if tier_meets(self.min_tier, floor) else floor
 
     def effective_requires_human(self) -> bool:
-        return self.requires_human or FLOOR[self.reversibility][1]
+        return (self.requires_human or self.effect == Effect.REQUIRE_APPROVAL
+                or FLOOR[self.reversibility][1]
+                # Costly, and nobody has said how to take it back.
+                or (self.reversibility is Reversibility.COSTLY and not self.undo))
+
+    def amount_of(self, req: "Request") -> tuple[Optional[int], str]:
+        """
+        The amount this call would spend, and why it is unusable if it is.
+
+        An agent that leaves out the amount, or names one the tool ignores, must
+        not slip under the limit. So a limited rule requires an amount, and may
+        name the argument the tool itself reads.
+        """
+        value, where = req.amount_minor, "amount_minor"
+        if self.amount_field:
+            value, where = req.arguments.get(self.amount_field), self.amount_field
+        if value is None:
+            return None, (f"{self.id} limits the amount, and the call does not "
+                          f"state one in {where}")
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None, f"{where} must be a whole number, zero or more"
+        if not req.currency and not self.amount_field:
+            return None, f"{self.id} is in {self.currency}, and the call states no currency"
+        return value, ""
 
     def matches(self, subject: str, action: str) -> bool:
         return (_glob(self.subject, subject) and _glob(self.action, action))
@@ -142,6 +168,11 @@ class Rule:
         d = asdict(self)
         d["reversibility"] = self.reversibility.label
         d["domains"] = list(self.domains)
+        # Left out when unused, so policies approved before these existed keep
+        # the digest an auditor signed off.
+        for k in ("max_total_minor", "amount_field", "undo"):
+            if not d[k] and d[k] != 0:
+                del d[k]
         return d
 
     @staticmethod
@@ -155,6 +186,9 @@ class Rule:
             min_tier=str(d.get("minTier", "")),
             requires_human=bool(d.get("requiresHuman", False)),
             domains=tuple(d.get("domains", ())),
+            max_total_minor=d.get("maxTotalMinor"),
+            amount_field=str(d.get("amountField", "")),
+            undo=str(d.get("undo", "")),
             note=str(d.get("note", "")))
 
 
@@ -274,6 +308,11 @@ class Policy:
         for r in self.rules:
             if r.effect not in (Effect.ALLOW, Effect.DENY, Effect.REQUIRE_APPROVAL):
                 problems.append(f"{r.id}: unknown effect {r.effect!r}")
+            if r.max_total_minor is not None and r.max_amount_minor is None:
+                problems.append(f"{r.id}: a daily total needs a limit per call too")
+            if (r.max_amount_minor is not None and r.max_total_minor is not None
+                    and r.max_total_minor < r.max_amount_minor):
+                problems.append(f"{r.id}: the daily total is below the limit per call")
             if r.max_amount_minor is not None and not r.currency:
                 problems.append(f"{r.id}: an amount limit needs a currency")
             if r.min_tier and tier_rank(r.min_tier) == (-1, -1):
@@ -302,6 +341,7 @@ class Request:
     currency: str = ""
     target_domain: str = ""
     human_approved: bool = False
+    arguments: dict[str, Any] = field(default_factory=dict)
 
 
 def evaluate(policy: Policy, req: Request) -> Decision:
@@ -337,15 +377,19 @@ def evaluate(policy: Policy, req: Request) -> Decision:
                         f"caller presented {req.tier or 'none'}",
                         r.reversibility, r.effective_requires_human(), dg)
 
-    if r.max_amount_minor is not None and req.amount_minor is not None:
+    if r.max_amount_minor is not None:
+        amount, why = r.amount_of(req)
+        if why:
+            return Decision(False, Effect.DENY, r.id, why, r.reversibility,
+                            r.effective_requires_human(), dg)
         if r.currency and req.currency and r.currency != req.currency:
             return Decision(False, Effect.DENY, r.id,
                             f"limit is denominated in {r.currency}, request in "
                             f"{req.currency}", r.reversibility,
                             r.effective_requires_human(), dg)
-        if req.amount_minor > r.max_amount_minor:
+        if amount > r.max_amount_minor:
             return Decision(False, Effect.DENY, r.id,
-                            f"amount {req.amount_minor} exceeds the limit "
+                            f"amount {amount} exceeds the limit "
                             f"{r.max_amount_minor} set by {r.id}",
                             r.reversibility, r.effective_requires_human(), dg)
 
@@ -369,9 +413,12 @@ def evaluate(policy: Policy, req: Request) -> Decision:
 
 _STMT = re.compile(
     r"^(?P<subj>[\w*.-]+)\s+(?P<mod>MAY NOT|MUST NOT|MAY|MUST)\s+"
-    r"(?P<action>[\w*:/.-]+)"
-    r"(?:\s+up\s+to\s+(?P<amt>\d+)\s+(?P<cur>[A-Z]{3,6}))?"
-    r"(?:\s+\[(?P<rev>\w+)\])?\s*$", re.I)
+    r"(?P<action>[\w*:/.>-]+)"
+    r"(?:\s+up\s+to\s+(?P<amt>\d+)\s+(?P<cur>[A-Z]{3,6})"
+    r"(?:\s+in\s+(?P<field>\w+))?"
+    r"(?:\s+and\s+(?P<total>\d+)\s+per\s+day)?)?"
+    r"(?:\s+\[(?P<rev>\w+)\])?"
+    r"(?:\s+undo\s+(?P<undo>[\w*:/.>-]+))?\s*$", re.I)
 
 
 def parse_text(text: str, name: str = "policy", version: str = "1") -> Policy:
@@ -381,6 +428,10 @@ def parse_text(text: str, name: str = "policy", version: str = "1") -> Policy:
         FinanceAgent MAY transfer up to 10000 USD [recoverable]
         FinanceAgent MUST NOT delete_ledger [irreversible]
         ResearchAgent MAY mcp:tools/* [reversible]
+        FinanceAgent MAY mcp:tools/pay up to 10000 USD in total_cents
+            and 50000 per day [costly] undo mcp:tools/refund     (on one line)
+
+    MUST means MAY, once a person has approved that exact call.
 
     Deliberately small. A policy language people cannot read in a meeting gets
     approved without being understood, which defeats the point of writing it.
@@ -402,6 +453,8 @@ def parse_text(text: str, name: str = "policy", version: str = "1") -> Policy:
             max_amount_minor=int(m.group("amt")) if m.group("amt") else None,
             currency=(m.group("cur") or "").upper(),
             requires_human=(mod == "MUST"),
+            max_total_minor=int(m.group("total")) if m.group("total") else None,
+            amount_field=m.group("field") or "", undo=m.group("undo") or "",
             note=line))
     return pol
 
@@ -416,8 +469,14 @@ def explain(policy: Policy) -> str:
             "MUST" if r.effective_requires_human() else "MAY")
         amt = (f" up to {r.max_amount_minor} {r.currency}"
                if r.max_amount_minor is not None else "")
+        if amt and r.amount_field:
+            amt += f" in {r.amount_field}"
+        if amt and r.max_total_minor is not None:
+            amt += f" and {r.max_total_minor} per day"
+        undo = f" undo {r.undo}" if r.undo else ""
         out.append(f"{r.subject} {mod} {r.action}{amt} "
-                   f"[{r.reversibility.label}]  # tier >= {r.effective_min_tier()}")
+                   f"[{r.reversibility.label}]{undo}  "
+                   f"# tier >= {r.effective_min_tier()}")
     return "\n".join(out)
 
 

@@ -43,6 +43,8 @@ public final class XCPClient implements AutoCloseable {
     /** A signed, scoped, time-bounded authorization from a sponsor. */
     public static final class Mandate {
         public String mandateId, delegator, leaf = "", signature = "";
+        /** Footprint of the certificate the mandate was given to. */
+        public String agent = "";
         public List<String> scope;
         public long notAfter;
         public List<String> proof = List.of();
@@ -54,6 +56,7 @@ public final class XCPClient implements AutoCloseable {
 
         String header() {
             return "{\"mandateId\":\"" + mandateId + "\",\"delegator\":\"" + delegator
+                 + "\",\"agent\":\"" + agent
                  + "\",\"mandateScope\":" + Json.arr(scope)
                  + ",\"notAfter\":" + notAfter
                  + ",\"leaf\":\"" + leaf + "\",\"proof\":" + Json.arr(proof)
