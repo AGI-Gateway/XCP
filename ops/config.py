@@ -285,6 +285,19 @@ SETTINGS: tuple[Setting, ...] = (
             "evaluated against it and the gateway REFUSES TO START if the "
             "document cannot be loaded — a policy you asked for and did not get "
             "is a control you believe you have.", ),
+    Setting("XCP_APPROVERS", R.GATEWAY, "",
+            "Comma-separated addresses of the people who may approve calls that "
+            "policy holds for a person. Unset, those calls stay refused."),
+    Setting("XCP_APPROVER_KEY", R.TOOLING, "",
+            "Private key `python -m trust.brakes sign` uses. Belongs with one "
+            "approver, never on the gateway or the agent.", secret=True),
+    Setting("XCP_BRAKES_DB", R.GATEWAY, "",
+            "SQLite file for spending totals, approvals and retry answers. Unset, "
+            "a restart forgets them; the production profile requires it with "
+            "XCP_POLICY. It holds call arguments and tool answers, so protect it."),
+    Setting("XCP_LOOP_LIMIT", R.GATEWAY, "20,60",
+            "How many identical calls an agent may make in how many seconds before "
+            "the loop breaker pauses it. 0 turns that check off."),
     Setting("XCP_POLICY_APPROVED_DIGEST", R.GATEWAY, "",
             "Digest of the policy an auditor approved. The gateway compares it "
             "against the policy it is actually enforcing and warns on "

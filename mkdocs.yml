@@ -69,6 +69,7 @@ nav:
       - Trust Firewall: trust-firewall.md
       - Purpose & the three tiers: purpose.md
       - Entra & OAuth for Heaven: heaven.md
+      - The brakes: brakes.md
   - Build:
       - Technical diagrams: diagrams.md
       - Configuration reference: configuration.md

@@ -46,6 +46,7 @@ jobs:
           python tests/test_authtier.py
           python tests/test_oauth.py
           python tests/test_mandate.py
+          python tests/test_brakes.py
           python tests/test_security_audit.py
           python tests/test_version.py
           python tests/test_performance.py

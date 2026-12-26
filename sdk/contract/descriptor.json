@@ -180,6 +180,33 @@
         "unsafe": true
       },
       {
+        "default": "",
+        "description": "Comma-separated addresses of the people who may approve calls that policy holds for a person. Unset, those calls stay refused.",
+        "name": "XCP_APPROVERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Private key `python -m trust.brakes sign` uses. Belongs with one approver, never on the gateway or the agent.",
+        "name": "XCP_APPROVER_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "SQLite file for spending totals, approvals and retry answers. Unset, a restart forgets them; the production profile requires it with XCP_POLICY. It holds call arguments and tool answers, so protect it.",
+        "name": "XCP_BRAKES_DB",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "30",
         "description": "Seconds to cache a verification result. Longer means a revocation takes longer to bite.",
         "name": "XCP_CACHE_TTL",
@@ -340,6 +367,15 @@
         "role": "gateway",
         "secret": false,
         "unsafe": true
+      },
+      {
+        "default": "20,60",
+        "description": "How many identical calls an agent may make in how many seconds before the loop breaker pauses it. 0 turns that check off.",
+        "name": "XCP_LOOP_LIMIT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
       },
       {
         "default": "",
@@ -870,6 +906,18 @@
     },
     {
       "group": "admin",
+      "handler": "admin_approvals",
+      "method": "GET",
+      "path": "/admin/approvals"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_brakes",
+      "method": "GET",
+      "path": "/admin/brakes"
+    },
+    {
+      "group": "admin",
       "handler": "admin_purpose_suspend",
       "method": "POST",
       "path": "/admin/purpose/suspend"
@@ -909,6 +957,12 @@
       "handler": "metrics",
       "method": "GET",
       "path": "/metrics"
+    },
+    {
+      "group": "discovery",
+      "handler": "approvals_decide",
+      "method": "POST",
+      "path": "/v1/approvals"
     },
     {
       "group": "discovery",

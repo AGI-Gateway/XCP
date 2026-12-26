@@ -12,6 +12,21 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### The brakes
+
+- **Approvals.** Policy already refused irreversible calls for want of a person's
+  approval, with no way to give one. An approver can now sign that exact call, for one
+  use. See [docs/brakes.md](docs/brakes.md).
+- **Running budgets.** `and N per day` in a policy, and the trust lattice's published
+  ceilings, are now added up over 24 hours for each agent.
+- **Safe retries.** `Idempotency-Key` runs a call once and replays the answer.
+- **Loop breaker.** Repeated or repeatedly failing calls are paused.
+- **Policies may refuse more than before.** A `[costly]` rule needs a person's
+  approval unless it names an `undo`. A rule with a limit refuses a call that states no
+  amount or currency; it used to let it through. `effect: require_approval` was read as
+  "allow" and now means what it says.
+- **The production profile requires `XCP_BRAKES_DB`** when `XCP_POLICY` is set.
+
 ### Signed mandates
 
 **Breaking.** An agent could write its own permissions. The gateway read a

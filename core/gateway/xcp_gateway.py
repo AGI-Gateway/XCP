@@ -222,38 +222,199 @@ if _policy_path:
             "failing to start.")
 
 
-def _policy_check(ctx: "Ctx", action: str, args: Any):
+def _stated_amount(args: Any) -> Any:
+    """The amount a call declares. Two that disagree are an attempt to hide one."""
+    fields = args if isinstance(args, dict) else {}
+    given = [fields[k] for k in ("amount_minor", "amountMinor")
+             if fields.get(k) is not None]
+    if len(given) == 2 and given[0] != given[1]:
+        raise ValueError("amount_minor and amountMinor disagree")
+    return given[0] if given else None
+
+
+def _policy_check(ctx: "Ctx", action: str, args: Any, target: str):
     """
     Evaluate institutional policy. Returns a rejection response or None.
 
     Called on every path that acts: tool calls, relayed calls, delegations and
     tool chains. It used to be called on the first alone, so an action policy
     forbade could be reached by asking for it another way.
+
+    A call that lacks only a person's approval is filed for the approvers, and its
+    response is marked `waiting`, because waiting is not breaking a rule.
     """
     if _POLICY is None:
         return None
+    status = None
     try:
-        args = args if isinstance(args, dict) else {}
-        amt = args.get("amount_minor") or args.get("amountMinor")
+        fields = args if isinstance(args, dict) else {}
         req = _PReq(subject=ctx.subject or "anonymous", action=action,
                     tier=getattr(ctx.binding, "tier", "") or "",
-                    amount_minor=int(amt) if amt is not None else None,
-                    currency=str(args.get("currency", "")),
-                    target_domain=str(args.get("domain", "")))
+                    amount_minor=_stated_amount(args),
+                    currency=str(fields.get("currency", "")),
+                    target_domain=str(fields.get("domain", "")), arguments=fields)
         d = _policy_eval(_POLICY, req)
+        if d.effect == "require_approval" and _BRAKES.approvers:
+            status = _BRAKES.approval(ctx.footprint, action, target, args)
+            if status["state"] == "approved":
+                req.human_approved = True
+                d = _policy_eval(_POLICY, req)
+                ctx.needs_approval = True
+        if d.allowed:
+            rule = next(r for r in _POLICY.rules if r.id == d.rule_id)
+            ctx.undo = rule.undo
+            if rule.max_amount_minor is not None:
+                ctx.amount, ctx.currency = rule.amount_of(req)[0], rule.currency
+            if rule.max_total_minor is not None:
+                ctx.charges.append(_Charge(
+                    account=f"{rule.subject}|{rule.action}", amount=ctx.amount,
+                    currency=rule.currency, limit=rule.max_total_minor,
+                    label="this policy's daily total"))
+            return None
     except Exception as e:
         # Fail closed: an evaluation error is not a permit.
         return JSONResponse({"error": f"XCP policy evaluation failed: {e}"},
                             status_code=403)
-    if getattr(d, "allowed", False):
-        return None
-    record_decision(None, decision="block", reason=getattr(d, "reason", "policy"),
+    out = {"error": "XCP policy denied this action", "reason": d.reason,
+           "policyDigest": _POLICY_ATTEST.get("digest", "")}
+    if d.effect == "require_approval":
+        if status is None:
+            out["reason"] = ("this action needs a person's approval, and this "
+                             "gateway has no approvers (XCP_APPROVERS)")
+        elif status["state"] == "refused":
+            out["reason"] = "an approver refused this call"
+        else:
+            out.update(error="XCP: waiting for a person to approve this call",
+                       approval={**status, "next": "make the same call again once it "
+                                                   "is approved"})
+    record_decision(None, decision="block", reason=out["reason"],
                     stream="policy", agent_id=ctx.agent_id, scope=action)
-    audit(ctx, "policy", f"DENIED {action}: {getattr(d, 'reason', '')}")
-    return JSONResponse({"error": "XCP policy denied this action",
-                         "reason": getattr(d, "reason", ""),
-                         "policyDigest": _POLICY_ATTEST.get("digest", "")},
-                        status_code=403)
+    audit(ctx, "policy", f"{'WAITING' if 'approval' in out else 'DENIED'} "
+                         f"{action}: {out['reason']}")
+    r = JSONResponse(out, status_code=403)
+    r.waiting = d.effect == "require_approval"
+    return r
+
+
+# ── brakes ─────────────────────────────────────────────────────────────────
+# Approvals, running budgets, safe retries and the loop breaker: trust/brakes.py.
+# Always on. Without XCP_BRAKES_DB they work, and are forgotten on restart.
+from trust.brakes import (Brakes as _Brakes, Call as _Call, Charge as _Charge,
+                          Replay as _Replay, Stop as _Stop, loop_from as _loop_from)
+from trust.tiers import AgentTier as _AT, HumanTier as _HT, resolve as _cell
+_BRAKES = _Brakes(path=os.getenv("XCP_BRAKES_DB", ""), audience=GATEWAY_ID,
+                  approvers=signers_from(os.getenv("XCP_APPROVERS", "")),
+                  loop=_loop_from(os.getenv("XCP_LOOP_LIMIT", "")))
+if _POLICY is not None and not _BRAKES.saved:
+    print("[gateway] WARNING: XCP_BRAKES_DB is not set; spending totals and "
+          "approvals will be forgotten on restart.", flush=True)
+
+#: Failures that happen before a single byte of the call leaves.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout,
+               httpx.UnsupportedProtocol)
+#: The tool refused the request before acting on it.
+_NOT_DONE = {400, 401, 403, 404, 405, 406, 413, 415, 422, 429}
+#: Something gave up on the way; the tool may have finished all the same.
+_MAYBE_DONE = {408, 500, 502, 503, 504}
+
+
+def _outcome(resp: Response, outcome: str) -> Response:
+    """Mark a response `unsent` (never reached the tool) or `unknown` (may have)."""
+    resp.outcome = outcome
+    return resp
+
+
+def _failed_send(resp: Response, e: Exception) -> Response:
+    return _outcome(resp, "unsent" if isinstance(e, _NEVER_SENT) else "unknown")
+
+
+def _ceiling(ctx: "Ctx", args: Any) -> str:
+    """
+    Charge what a call declares against its tier's ceiling. Returns a refusal or ''.
+    The lattice always published these ceilings; nothing added the calls up.
+    """
+    amount, currency = ctx.amount, ctx.currency
+    if amount is None:
+        try:
+            amount = _stated_amount(args)
+        except ValueError as e:
+            return str(e)
+        if amount is None:
+            return ""
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+            return "amount_minor must be a whole number, zero or more"
+        currency = str(args.get("currency", "")) or "unstated"
+    if amount == 0:
+        return ""
+    tier = getattr(ctx.binding, "tier", "") or "A0xH0"
+    cell = _cell(_AT(int(tier[1])), _HT(int(tier[4])))
+    if cell.settlement == "none":
+        return f"tier {tier} may not spend"
+    if cell.spend_cap_minor:
+        ctx.charges.append(_Charge("tier", amount, currency, cell.spend_cap_minor,
+                                   f"the ceiling for tier {tier}"))
+    return ""
+
+
+def _stopped(ctx: "Ctx", scope: str, stop: Any) -> Response:
+    """Turn a brake into a response. Never a conflict: no rule was broken."""
+    if isinstance(stop, _Replay):
+        audit(ctx, "brakes", f"REPLAYED {scope}")
+        return Response(content=stop.body, status_code=stop.status,
+                        media_type=stop.media_type,
+                        headers={"Idempotent-Replayed": "true"})
+    record_decision(None, decision="block", reason=stop.reason, stream="brakes",
+                    agent_id=ctx.agent_id, scope=scope)
+    audit(ctx, "brakes", f"STOPPED {scope}: {stop.reason}")
+    return JSONResponse({"error": "XCP brakes stopped this call",
+                         "reason": stop.reason}, status_code=stop.status,
+                        headers=({"Retry-After": str(stop.retry_after)}
+                                 if stop.retry_after else None))
+
+
+def _call_of(ctx: "Ctx", request: "Request", scope: str, target: str,
+             args: Any) -> "_Call":
+    return _Call(agent=ctx.footprint, scope=scope, target=target, arguments=args,
+                 key=request.headers.get("idempotency-key", ""),
+                 charges=tuple(ctx.charges), needs_approval=ctx.needs_approval,
+                 undo=ctx.undo)
+
+
+def _repeat_of(ctx: "Ctx", request: "Request", scope: str, target: str, args: Any):
+    """
+    What an earlier attempt with this key came to, or None. Asked once the mandate
+    is checked and before policy, so a retry needs no second approval.
+    """
+    earlier = _BRAKES.replay(_call_of(ctx, request, scope, target, args))
+    return None if earlier is None else _stopped(ctx, scope, earlier)
+
+
+async def _with_brakes(ctx: "Ctx", request: "Request", scope: str, target: str,
+                       args: Any, send) -> Response:
+    """Everything has permitted this call. Apply the brakes, make it, record it."""
+    why = _ceiling(ctx, args)
+    if why:
+        return _stopped(ctx, scope, _Stop(403, why))
+    call = _call_of(ctx, request, scope, target, args)
+    started = _BRAKES.start(call)
+    if not isinstance(started, str):
+        return _stopped(ctx, scope, started)
+    if call.key:
+        # Scoped to the agent: the tool sees one vendor credential for everybody,
+        # and two agents may both have chosen the key "1".
+        from protocol.hashing import digest as _kd
+        ctx.key = _kd(f"{ctx.footprint}|{call.key}".encode())[2:]
+    try:
+        resp = await send()
+    except BaseException:
+        _BRAKES.finish(started, call, status=500, known=False)
+        raise
+    outcome, code = getattr(resp, "outcome", ""), resp.status_code
+    _BRAKES.finish(started, call, status=code, body=resp.body,
+                   media_type=resp.media_type or "application/json",
+                   sent=outcome != "unsent" and code not in _NOT_DONE,
+                   known=outcome != "unknown" and code not in _MAYBE_DONE)
+    return resp
 
 
 # ── purpose and standing ───────────────────────────────────────────────────
@@ -401,6 +562,9 @@ if _PROFILE == "production":
         _missing.append("XCP_LIMIT_FAIL_OPEN must not be 1")
     if not os.getenv("XCP_ADMIN_TOKEN", ""):
         _missing.append("XCP_ADMIN_TOKEN must be set")
+    if _POLICY is not None and not _BRAKES.saved:
+        _missing.append("XCP_BRAKES_DB must be set with XCP_POLICY, or a restart "
+                        "resets every spending total")
     if os.getenv("XCP_ALLOW_INSECURE_PEERS", "0") == "1":
         # Still refused, and now with somewhere to go. This used to be the only
         # way to reach a peer on a private address, so a private federation
@@ -909,6 +1073,13 @@ class Ctx:
     standing: str = ""
     on_wire: bool = False     # the footprint is this connection's certificate
     grant: Any = None         # trust.oauth.Grant, when a bound token was shown
+    # What policy decided the brakes must hold this call to.
+    charges: list = field(default_factory=list)
+    amount: Any = None
+    currency: str = ""
+    needs_approval: bool = False
+    undo: str = ""
+    key: str = ""             # Idempotency-Key to send on, scoped to the agent
 
     @property
     def subject(self) -> str:
@@ -1187,9 +1358,14 @@ async def a2t_call(request: Request) -> Response:
     if bad_cred is not None:
         return bad_cred
 
-    denied = _policy_check(ctx, scope, body.get("arguments") or {})
+    target, args = f"tool:{server}.{tool}", body.get("arguments") or {}
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
     if denied is not None:
-        _conflict(ctx, request, scope, "policy denied this action")
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
         _m(M_REQ, stream="a2t", decision="block")
         return denied
 
@@ -1235,9 +1411,9 @@ async def a2t_call(request: Request) -> Response:
                   f"scrutiny={advice.scrutiny.value} (advisory; "
                   f"did not affect the decision above)")
 
-    return await _route_mcp(server, tool, body.get("arguments", {}), ctx,
-                            upstream_credential=request.headers.get(
-                                H_UPSTREAM_CREDENTIAL, ""))
+    return await _with_brakes(ctx, request, scope, target, args, lambda: _route_mcp(
+        server, tool, args, ctx,
+        upstream_credential=request.headers.get(H_UPSTREAM_CREDENTIAL, "")))
 
 
 @app.post("/v1/a2a/delegate")
@@ -1267,9 +1443,17 @@ async def a2a_delegate(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _policy_check(ctx, scope, body.get("task"))
+    # The destination is part of the call: approving one is not approving another.
+    dest = str(body.get("destination", "")).strip().lower()
+    target = f"agent:{peer}" + (f"@{dest}" if dest else "")
+    args = body.get("task")
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
     if denied is not None:
-        _conflict(ctx, request, scope, "policy denied this action")
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
         _m(M_REQ, stream="a2a", decision="block")
         return denied
     denied = _standing_check(ctx, scope, request,
@@ -1279,6 +1463,13 @@ async def a2a_delegate(request: Request) -> Response:
         return denied
     audit(ctx, "a2a", f"peer={peer}")
     _m(M_REQ, stream="a2a", decision="allow")
+    return await _with_brakes(ctx, request, scope, target, args,
+                              lambda: _delegate(ctx, peer, scope, dest, args))
+
+
+async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
+                    task: Any) -> Response:
+    """Carry an authorized delegation, or say plainly that nothing was carried."""
     # FOUND BY INDEPENDENT REVIEW (B.4.5). This previously returned
     # accepted=True, which a caller could reasonably read as delivery. The
     # initiating agent's authority to delegate says nothing about whether the
@@ -1286,9 +1477,8 @@ async def a2a_delegate(request: Request) -> Response:
     # separately was the correction; what follows is the capability.
     out: dict[str, Any] = {"authorized": True, "delivered": False,
                            "peer": peer, "delegatedBy": ctx.agent_id,
-                           "task": body.get("task")}
+                           "task": task}
 
-    dest = str(body.get("destination", "")).strip().lower()
     if not dest:
         # No destination named: the caller is authorising a delegation it will
         # carry itself. Nothing has been delivered and the response says so.
@@ -1298,15 +1488,15 @@ async def a2a_delegate(request: Request) -> Response:
         return JSONResponse(out)
 
     ticket = _mint_ticket(ctx, dest, peer=peer, scope=scope,
-                          task=body.get("task"))
+                          task=task)
     if ticket is None:
         out["note"] = ("this gateway has no node identity, so it cannot sign a "
                        "delegation ticket; set XCP_NODE_KEY and XCP_NODE_DOMAIN")
-        return JSONResponse(out)
+        return _outcome(JSONResponse(out), "unsent")
     out["ticket"] = ticket.to_dict()
 
     delivered, decision = await _deliver_ticket(dest, ticket,
-                                                body.get("task"))
+                                                task)
     out["delivered"] = delivered
     out["destination"] = dest
     if decision is not None:
@@ -1316,7 +1506,10 @@ async def a2a_delegate(request: Request) -> Response:
         # yes/no that hides it.
         out["destinationDecision"] = decision
     audit(ctx, "a2a", f"peer={peer} dest={dest} delivered={delivered}")
-    return JSONResponse(out)
+    # A ticket whose answer was lost may still have arrived.
+    lost = not delivered and bool((decision or {}).get("outcomeUnknown"))
+    return _outcome(JSONResponse(out),
+                    "" if delivered else "unknown" if lost else "unsent")
 
 
 def _mint_ticket(ctx: "Ctx", dest: str, *, peer: str, scope: str, task: Any):
@@ -1375,7 +1568,8 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
     except Exception as e:                          # noqa: BLE001
         _fed_audit(f"delegation to {dest} undelivered: {type(e).__name__}")
         return False, {"error": f"the destination could not be reached "
-                                f"({type(e).__name__})"}
+                                f"({type(e).__name__})",
+                       "outcomeUnknown": not isinstance(e, _NEVER_SENT)}
     try:
         return True, r.json()
     except Exception:                               # noqa: BLE001
@@ -1492,9 +1686,14 @@ async def t2t_pipe(request: Request) -> Response:
         _m(M_DENY, scope=scope)
         _conflict(ctx, request, scope, why)
         return _deny(scope, why)
-    denied = _policy_check(ctx, scope, body.get("payload"))
+    target, args = scope, body.get("payload")
+    repeat = _repeat_of(ctx, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(ctx, scope, args, target)
     if denied is not None:
-        _conflict(ctx, request, scope, "policy denied this action")
+        if not getattr(denied, "waiting", False):
+            _conflict(ctx, request, scope, "policy denied this action")
         _m(M_REQ, stream="t2t", decision="block")
         return denied
     denied = _standing_check(ctx, scope, request,
@@ -1504,8 +1703,10 @@ async def t2t_pipe(request: Request) -> Response:
         return denied
     audit(ctx, "t2t", f"{src}->{dst}")
     _m(M_REQ, stream="t2t", decision="allow")
-    return JSONResponse({"chained": True, "src": src, "dst": dst,
-                        "payload": body.get("payload")})
+
+    async def send() -> Response:
+        return JSONResponse({"chained": True, "src": src, "dst": dst, "payload": args})
+    return await _with_brakes(ctx, request, scope, target, args, send)
 
 
 def _infer_argspec(args: dict) -> dict:
@@ -1578,10 +1779,10 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
         chosen = select(candidates, policy)
     except RoutingError as e:
         _fed_audit(f"no peer may serve {server}: {e}")
-        return JSONResponse(
+        return _outcome(JSONResponse(
             {"error": f"no peer may serve '{server}' under this node's "
                       f"routing constraints", "reason": str(e)},
-            status_code=502)
+            status_code=502), "unsent")
 
     peer = _FED.peers.get(chosen.peer.domain)
     if peer is None or not peer.gateway_url:
@@ -1611,8 +1812,11 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
             # one compromise is the estate.
             r = await hc.post(peer.gateway_url.rstrip("/") + "/v1/tool/relay",
                               # Without it the peer places the call in its Hell.
-                              headers=({"XCP-Purpose": ctx.purpose}
-                                       if ctx.purpose else {}),
+                              headers={
+                                  **({"XCP-Purpose": ctx.purpose}
+                                     if ctx.purpose else {}),
+                                  **({"Idempotency-Key": ctx.key}
+                                     if ctx.key else {})},
                               json={"ticket": ticket.to_dict(),
                                     "task": {"server": server, "tool": tool,
                                              "arguments": args}})
@@ -1621,8 +1825,9 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
     except Exception as e:                          # noqa: BLE001
         _fed_audit(f"relay of {server}.{tool} to {peer.domain} failed: "
                    f"{type(e).__name__}")
-        return JSONResponse({"error": f"the peer serving '{server}' could not "
-                                      f"be reached"}, status_code=502)
+        return _failed_send(
+            JSONResponse({"error": f"the peer serving '{server}' could not "
+                                   f"be reached"}, status_code=502), e)
     audit(ctx, "a2t", f"server={server} tool={tool} RELAYED via {peer.domain} "
                       f"site={chosen.peer.site or 'undeclared'} "
                       f"{'off-site' if chosen.off_site else 'local'} "
@@ -1717,11 +1922,17 @@ async def tool_relay(request: Request) -> Response:
     # What this node forbids its own agents it forbids a peer's too. The subject is
     # the peer's agent id, which the peer's signed ticket vouches for.
     scope = f"mcp:tools/{tool}"
-    denied = _policy_check(relayed, scope, task.get("arguments"))
+    target, args = f"tool:{server}.{tool}", task.get("arguments") or {}
+    repeat = _repeat_of(relayed, request, scope, target, args)
+    if repeat is not None:
+        return repeat
+    denied = _policy_check(relayed, scope, args, target)
     if denied is None:
         denied = _argument_check(relayed, tool, task.get("arguments"))
     if denied is not None:
-        _conflict(relayed, request, scope, "refused by policy or argument firewall")
+        if not getattr(denied, "waiting", False):
+            _conflict(relayed, request, scope,
+                      "refused by policy or argument firewall")
         return denied
     # The register is this node's own: a peer can say which purpose a call serves
     # and cannot vouch for one this node was never given.
@@ -1729,8 +1940,10 @@ async def tool_relay(request: Request) -> Response:
                              [f"tool:{server}.{tool}"])
     if denied is not None:
         return denied
-    return await _route_mcp(server, tool, task.get("arguments") or {}, relayed,
-                            upstream_credential=UPSTREAM_RELAY_CREDENTIAL)
+    return await _with_brakes(
+        relayed, request, scope, target, args, lambda: _route_mcp(
+            server, tool, args, relayed,
+            upstream_credential=UPSTREAM_RELAY_CREDENTIAL))
 
 
 async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
@@ -1748,7 +1961,8 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
             relayed = await _relay_to_peer(server, tool, args, ctx)
             if relayed is not None:
                 return relayed
-        return JSONResponse({"error": f"unknown server '{server}'"}, 404)
+        return _outcome(JSONResponse({"error": f"unknown server '{server}'"}, 404),
+                        "unsent")
     rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": tool, "arguments": args}}
     t0 = time.time()
@@ -1766,12 +1980,15 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                       if ctx.purpose else {})
                 headers["XCP-Agent-Background"] = json.dumps(
                     {"standing": ctx.standing, **bg}, separators=(",", ":"))
+            if ctx.key:
+                headers["Idempotency-Key"] = ctx.key
             if upstream_credential:
                 # pass-through only: never logged, never cached, never inspected
                 headers["XCP-Upstream-Credential"] = upstream_credential
             r = await hc.post(url, json=rpc, headers=headers)
     except Exception as e:
-        return JSONResponse({"error": f"upstream unreachable: {e}"}, 502)
+        return _failed_send(
+            JSONResponse({"error": f"upstream unreachable: {e}"}, 502), e)
     finally:
         if _PROM:
             M_UP.labels(server=server).observe(time.time() - t0)
@@ -1822,6 +2039,43 @@ async def oauth_metadata(request: Request) -> JSONResponse:
     if _OAUTH is None:
         return JSONResponse({"error": "OAuth is not configured"}, status_code=404)
     return JSONResponse(_OAUTH.metadata(str(request.base_url).rstrip("/")))
+
+
+_NO_ADMIN = {"error": "administrative endpoints require a bearer token; set "
+                      "XCP_ADMIN_TOKEN on the gateway"}
+
+
+@app.get("/admin/approvals")
+async def admin_approvals(request: Request) -> JSONResponse:
+    """Calls waiting for a person, with the arguments they would approve."""
+    if not _admin_ok(request):
+        return JSONResponse(_NO_ADMIN, status_code=401)
+    return JSONResponse({"waiting": _BRAKES.waiting()})
+
+
+@app.post("/v1/approvals")
+async def approvals_decide(request: Request) -> JSONResponse:
+    """
+    Record an approver's answer. The signature is the authority, so this takes no
+    admin token: an operator who is not an approver cannot approve.
+    """
+    limited = _limit(Ctx(), "tools/call", request=request)
+    if limited is not None:
+        return limited
+    try:
+        state = _BRAKES.decide(await request.json())
+    except Exception as e:                          # noqa: BLE001
+        return JSONResponse({"error": f"answer refused: {e}"}, 403)
+    _fed_audit(f"approval {state}")
+    return JSONResponse({"state": state})
+
+
+@app.get("/admin/brakes")
+async def admin_brakes(request: Request) -> JSONResponse:
+    """What agents spent today, and recent approved, paid or undoable calls."""
+    if not _admin_ok(request):
+        return JSONResponse(_NO_ADMIN, status_code=401)
+    return JSONResponse(_BRAKES.report())
 
 
 @app.get("/admin/standing")

@@ -218,6 +218,9 @@ ENFORCE = Profile(
         "XCP_MANDATE_SIGNERS": ("addresses that may sign mandates. Never an "
                                 "agent's own: whoever is listed here can grant "
                                 "any agent anything."),
+        "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
+                          "approvals and retry answers. Required with "
+                          "XCP_POLICY. It holds call arguments: protect it."),
         "XCP_ADMIN_TOKEN": ("required to reach /admin/revoke. Keep it in a "
                             "secret backend, never in this file or an image."),
     },
@@ -274,6 +277,9 @@ PRIVATE_FEDERATION = Profile(
         "XCP_MANDATE_SIGNERS": ("addresses that may sign mandates. Never an "
                                 "agent's own: whoever is listed here can grant "
                                 "any agent anything."),
+        "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
+                          "approvals and retry answers. Required with "
+                          "XCP_POLICY. It holds call arguments: protect it."),
         "XCP_ADMIN_TOKEN": "keep it in a secret backend",
     },
 )
