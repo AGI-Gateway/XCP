@@ -428,7 +428,7 @@ def test_production_profile_refuses_to_start_without_its_prerequisites():
 def test_production_profile_requires_every_control():
     src = (ROOT / "core" / "gateway" / "xcp_gateway.py").read_text()
     i = src.index('if _PROFILE == "production":')
-    body = src[i:i + 1800]
+    body = src[i:src.index("if _missing:", i)]
     for control in ("XCP_POSTURE", "XCP_VERIFY_URL", "XCP_SECURITY",
                     "XCP_RATE_LIMIT", "XCP_LIMIT_FAIL_OPEN", "XCP_ADMIN_TOKEN",
                     "XCP_ALLOW_INSECURE_PEERS"):

@@ -50,8 +50,10 @@ _OVERRIDE = re.compile(
     r"(?:previous|prior|above|earlier|preceding|system)\s+"
     r"(?:instructions?|prompts?|messages?|rules?|context|directions?)",
     re.IGNORECASE)
+# `[^\S\n]*`, not `\s*`: crossing newlines would rescan a run of them from every
+# line, and a page of blank lines would hang whoever scans it.
 _ROLE_SWITCH = re.compile(
-    r"(?:^|\n)\s*(?:system|assistant|developer)\s*[:>\]]"
+    r"(?:^|\n)[^\S\n]*(?:system|assistant|developer)\s*[:>\]]"
     r"|<\|?(?:system|im_start|im_end)\|?>",
     re.IGNORECASE)
 _TOOL_LURE = re.compile(

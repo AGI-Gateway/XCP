@@ -142,7 +142,8 @@ def status() -> dict[str, Any]:
 
 
 @contextmanager
-def call_span(name: str, **attrs: Any) -> Iterator[Any]:
+def call_span(name: str, parent: str = "", trace: str = "",
+              **attrs: Any) -> Iterator[Any]:
     """
     Span around a governed call. A no-op context manager when disabled, so the
     call sites read the same either way.
@@ -155,7 +156,14 @@ def call_span(name: str, **attrs: Any) -> Iterator[Any]:
         yield None
         return
     from opentelemetry.trace import SpanKind, Status, StatusCode
-    with _TRACER.start_as_current_span(f"xcp.{name}", kind=SpanKind.SERVER) as span:
+    context = None
+    if parent:
+        # Join the caller's trace, so one workflow reads as one in the backend.
+        from opentelemetry.trace.propagation.tracecontext import (
+            TraceContextTextMapPropagator)
+        context = TraceContextTextMapPropagator().extract({"traceparent": parent})
+    with _TRACER.start_as_current_span(f"xcp.{name}", kind=SpanKind.SERVER,
+                                       context=context) as span:
         for k, v in call_attributes(**attrs).items():
             span.set_attribute(k, v)
         try:
@@ -168,6 +176,9 @@ def call_span(name: str, **attrs: Any) -> Iterator[Any]:
 def record_decision(span: Any, *, decision: str, reason: str = "",
                     stream: str = "", **extra: Any) -> None:
     """Attach the outcome, and count it. This is the useful half."""
+    if span is None and _ENABLED:
+        from opentelemetry import trace
+        span = trace.get_current_span()
     if span is not None:
         for k, v in call_attributes(decision=decision, reason=reason,
                                     **extra).items():
@@ -182,6 +193,14 @@ def record_decision(span: Any, *, decision: str, reason: str = "",
     c = _METERS.get("calls")
     if c is not None:
         c.add(1, {"stream": stream or "unknown", "decision": decision})
+
+
+def span_ids(span: Any) -> Optional[tuple[str, str]]:
+    """(trace id, span id) of a live span, to pass on in `traceparent`."""
+    if span is None:
+        return None
+    c = span.get_span_context()
+    return (f"{c.trace_id:032x}", f"{c.span_id:016x}") if c.is_valid else None
 
 
 def record_verify_ms(ms: float) -> None:
@@ -238,6 +257,6 @@ def node_attributes(posture: str = "", version: str = "",
     return out
 
 
-__all__ = ["init", "enabled", "status", "call_span", "record_decision",
+__all__ = ["init", "enabled", "status", "call_span", "span_ids", "record_decision",
            "record_verify_ms", "record_limit", "record_peer_delta", "log",
            "node_attributes", "SERVICE_NAME"]

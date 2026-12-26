@@ -295,6 +295,13 @@ SETTINGS: tuple[Setting, ...] = (
             "SQLite file for spending totals, approvals and retry answers. Unset, "
             "a restart forgets them; the production profile requires it with "
             "XCP_POLICY. It holds call arguments and tool answers, so protect it."),
+    Setting("XCP_JOURNAL", R.GATEWAY, "",
+            "File for the tamper-evident record of every decision and call. A call "
+            "that cannot be recorded is not made. Required in production. Signed "
+            "checkpoints need XCP_NODE_KEY."),
+    Setting("XCP_TOOL_RESULTS", R.GATEWAY, "mark",
+            "What to do with a tool result that reads like instructions: `mark` "
+            "warns the agent beside the result, `withhold` hides the result."),
     Setting("XCP_LOOP_LIMIT", R.GATEWAY, "20,60",
             "How many identical calls an agent may make in how many seconds before "
             "the loop breaker pauses it. 0 turns that check off."),

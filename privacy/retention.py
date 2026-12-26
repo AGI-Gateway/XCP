@@ -154,6 +154,26 @@ CLASSES: dict[str, DataClass] = {c.id: c for c in [
              "allows an objection to be overridden by compelling legitimate "
              "grounds, but the window is bounded and short."),
     DataClass(
+        id="action_journal",
+        description="The tamper-evident journal: which agent tried what, for which "
+                    "purpose, what decided it and how it ended. Names and digests, "
+                    "never arguments or results.",
+        subject=Subject.HUMAN, basis=Basis.LEGITIMATE_INTEREST,
+        retention_seconds=AI_ACT_LOG_FLOOR, erasable_on_request=False,
+        note="Each line commits to the one before, so a single line cannot be "
+             "erased without destroying the evidence the file exists to give. "
+             "Expire whole files: archive with a signed checkpoint, then delete at "
+             "the end of the period. A digest of something guessable is still "
+             "personal data."),
+    DataClass(
+        id="brakes_state",
+        description="Spending totals, calls waiting for approval with their "
+                    "arguments, and tool answers kept so a retry does not run twice.",
+        subject=Subject.HUMAN, basis=Basis.CONTRACT,
+        retention_seconds=30 * DAY, erasable_on_request=True,
+        note="Arguments and answers go after 24 hours. The list of approved, paid "
+             "or undoable calls, which holds neither, goes after 30 days."),
+    DataClass(
         id="settlement_receipt",
         description="Proof-of-delivery and transport receipts that resulted in "
                     "a payment: amounts, parties, signatures.",

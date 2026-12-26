@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import ssl
 import time
 from dataclasses import dataclass, field
@@ -173,6 +174,8 @@ class XCPClient:
         # allows 60 cost units a minute — about a dozen tool calls — so a busy
         # client that never declares a tier will be throttled almost at once.
         self.tier = tier
+        #: Shared by every call of this workflow. Set it to continue another one.
+        self.trace_id = os.urandom(16).hex()
         self._http = self._build_http_client()
 
     # ---- transport ----
@@ -192,6 +195,8 @@ class XCPClient:
             raise XCPError("not connected — call connect() first")
         h = {
             "Content-Type": "application/json",
+            # One trace for everything this client does, unless told otherwise.
+            "traceparent": f"00-{self.trace_id}-{os.urandom(8).hex()}-01",
             "XCP-Agent-Identity": f"{self.session.agent_id};"
                                   f"{self.session.chain_id};"
                                   f"{self.session.footprint}",

@@ -95,7 +95,7 @@ Stated plainly, because the blockers above are not the whole picture.
 ## What is in progress
 
 - **DCO sign-off** is now required for new commits (see
-  [`CONTRIBUTING.md`](../CONTRIBUTING.md) and [`DCO`](../DCO)). Historical
+  [`CONTRIBUTING.md`](https://github.com/AGI-Gateway/XCP/blob/main/CONTRIBUTING.md) and [`DCO`](https://github.com/AGI-Gateway/XCP/blob/main/DCO)). Historical
   commits are unsigned and cannot be retroactively signed by anyone but their
   author. Enforcing it in CI is deliberately not yet enabled, because it would
   block the current maintainer's workflow before the history question is

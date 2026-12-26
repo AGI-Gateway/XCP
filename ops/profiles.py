@@ -221,6 +221,9 @@ ENFORCE = Profile(
         "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
                           "approvals and retry answers. Required with "
                           "XCP_POLICY. It holds call arguments: protect it."),
+        "XCP_JOURNAL": ("a file on a persistent volume for the tamper-evident "
+                        "record of every call. Required: a call that cannot be "
+                        "recorded is not made."),
         "XCP_ADMIN_TOKEN": ("required to reach /admin/revoke. Keep it in a "
                             "secret backend, never in this file or an image."),
     },
@@ -280,6 +283,9 @@ PRIVATE_FEDERATION = Profile(
         "XCP_BRAKES_DB": ("a file on a persistent volume for spending totals, "
                           "approvals and retry answers. Required with "
                           "XCP_POLICY. It holds call arguments: protect it."),
+        "XCP_JOURNAL": ("a file on a persistent volume for the tamper-evident "
+                        "record of every call. Required: a call that cannot be "
+                        "recorded is not made."),
         "XCP_ADMIN_TOKEN": "keep it in a secret backend",
     },
 )

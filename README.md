@@ -100,7 +100,7 @@ economic power only when the rules are backed by five things outside the agent.
 |---|---|---|
 | **Enforceable spending limits** | [Running totals](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md) for each agent over 24 hours, against the policy's daily limit and the tier's ceiling. A limited call that states no amount is refused. | Totals count what the call states, not the final bill, and gateways don't share them. |
 | **Verifiable identity** | Sessions bound to a certificate footprint, with a registrar that caps the agent's tier by who vouches for it. When the gateway ends TLS itself, it checks the footprint against the certificate on the connection. | Cross-organisation proof needs the `chain` registrar. Verification has had no independent audit. |
-| **Independent audit** | Per-decision gateway logs, a policy digest, and signed receipts that a third party can re-check offline. | The gateway does not yet write its own calls into the tamper-evident chain. No outside firm has audited XCP. |
+| **Independent audit** | A [journal](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md) of every decision that shows tampering, a policy digest, and signed receipts that a third party can re-check offline. | The journal needs its checkpoints stored somewhere the operator can't change. No outside firm has audited XCP. |
 | **A working off switch** | Revoking a session blocks its next call at that gateway, whoever vouched for it, and the agent cannot reopen it. On-chain bindings are revoked through the contract. | One switch that covers every deployment shape. It stops new calls, not work already sent upstream. |
 | **A liable human or company** | A purpose record names the organisation and the accountable role. Tier A2 is reserved for company-backed agents, and [covenants](https://github.com/AGI-Gateway/XCP/blob/main/compliance/covenants.py) list what the operator and deployer owe. | Code cannot supply liability. Whoever deploys an agent must name the responsible party. XCP's anonymous maintainers do not take that role. |
 
@@ -132,14 +132,14 @@ Every row also leaves something only a person can judge.
 | | Commandment | XCP foundation | Status |
 |---|---|---|---|
 | 1 | Hidden master | Every mandate is signed by a person or system the operator trusts, and names the agent it was given to. Conflicts of interest are not detected. | Partial |
-| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md). Work that serves none stands in Hell and can reach only Hell. Each metric must state what it stands for, and a person can suspend the work. XCP cannot tell whether the agent sincerely pursues its purpose. | Partial |
+| 2 | Idol of the metric | [Signed purpose records](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md). Work that serves none stands in Hell and can reach only Hell. Each metric must state what it stands for, and a person can suspend the work. Calls that stray from it [raise an alert](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md). XCP cannot tell whether the agent sincerely pursues its purpose. | Partial |
 | 3 | Human's name | Every action is checked against a mandate the agent could not have written: signed by a trusted delegator, for this agent, within scope and in date. Telling people they face an AI is the application's duty (COV-03). | Partial |
 | 4 | The pause | Revocation, plus [approval](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md): an irreversible call waits until a person signs that exact call. It depends on the policy author labelling the act correctly. | Partial |
 | 5 | Those before you | The same record cites the organisation, jurisdiction and laws behind the agent. Scopes a cited law forbids are refused in every tier, and the tool is told who is behind the call. Whether people end up more capable is for people to judge. | Partial |
 | 6 | Do not destroy | Reversibility classes that demand a higher tier for acts that are harder to undo. A costly act needs a declared undo or a person's approval. XCP doesn't carry out the undo. | Partial |
 | 7 | The mandate | Signed scope and expiry, and institutional policy, on every tool call, delegation, tool chain and relayed call. Authority can only narrow across a boundary. Budgets are running totals. No collusion detection. | Partial |
 | 8 | Do not steal | Limits per call and per day, retries that can't pay twice, and receipts and escrow as a library. XCP does not move money or see undeclared fees. | Partial |
-| 9 | False witness | Decision logs, policy digests and signed receipts. They show what was done, not whether it was good or candidly reported. | Partial |
+| 9 | False witness | A tamper-evident [journal](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md) with one trace per workflow, and signed receipts. They show what was done, not whether it was good or candidly reported. | Partial |
 | 10 | Covet power | Policy denies whatever it does not mention, tiers are capped by who vouches, and grants expire. Closing a session does not yet revoke it. | Partial |
 
 No commandment is marked Enforced. That is the honest position today, and moving
@@ -346,6 +346,7 @@ ROLE=gateway XCP_PROFILE=production XCP_POSTURE=enforce XCP_SECURITY=1 \
 XCP_REGISTRAR=mtls XCP_CLIENT_CA_BUNDLE=/etc/xcp/agents-ca.pem \
 XCP_TLS_CERT=/etc/xcp/server.pem XCP_TLS_KEY=/etc/xcp/server.key \
 XCP_MANDATE_SIGNERS=0x… XCP_BRAKES_DB=/var/lib/xcp/brakes.db \
+XCP_JOURNAL=/var/lib/xcp/journal.jsonl \
 XCP_ADMIN_TOKEN=… ./entrypoint.sh
 ```
 

@@ -452,7 +452,7 @@ def test_production_with_a_policy_needs_somewhere_to_remember(tmp_path):
     env = {**os.environ, "XCP_PROFILE": "production", "XCP_POSTURE": "enforce",
            "XCP_SECURITY": "1", "XCP_ADMIN_TOKEN": "t", "XCP_REGISTRAR": "mtls",
            "XCP_CLIENT_CA_BUNDLE": "ca.pem", "XCP_MANDATE_SIGNERS": addr(SPONSOR),
-           "XCP_POLICY": str(tmp_path / "p"), "PYTHONPATH": str(ROOT)}
+           "XCP_JOURNAL": str(tmp_path / "j"), "XCP_POLICY": str(tmp_path / "p"), "PYTHONPATH": str(ROOT)}
     start = lambda **k: subprocess.run(
         [sys.executable, "-c", "import core.gateway.xcp_gateway"], cwd=ROOT,
         env={**env, **k}, capture_output=True, text=True)

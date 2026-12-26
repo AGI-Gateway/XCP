@@ -265,6 +265,7 @@ def start(world, d, registrar):
            "XCP_PURPOSE_SIGNERS": addr(HUMAN), "XCP_REACH": str(d / "reach.json"),
            "XCP_JUDGES": ",".join(map(addr, JUDGES)),
            "XCP_STANDING_STATE": str(d / "state.json"),
+           "XCP_JOURNAL": str(d / "journal.jsonl"),
            "XCP_UPSTREAMS": json.dumps(
                {"vault": f"http://127.0.0.1:{up.server_port}/mcp"})}
     log = open(d / "log", "w+")
