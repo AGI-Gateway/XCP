@@ -178,6 +178,8 @@ def gw(monkeypatch, tmp_path):
         tools, called, listed = [READ, PAY], [], []
 
         async def post(self, url, json=None, headers=None):
+            if json["method"] not in ("tools/list", "tools/call"):  # asked what it speaks
+                return type("R", (), {"content": b"", "status_code": 404, "headers": {}})()
             if json["method"] == "tools/list":
                 Up.listed.append(headers)
                 if isinstance(Up.tools, Exception):
@@ -193,7 +195,7 @@ def gw(monkeypatch, tmp_path):
                  "registry": g.LocalRegistry(), "UPSTREAMS": {"s": URL}, "_POLICY": None,
                  "_BRAKES": B.Brakes(audience="gw"), "_WATCH": Watch(), "_TOLD": set(),
                  "_JOURNAL": J.Journal(str(tmp_path / "j")), "_PINS": pins(ttl=0),
-                 "_upstream_client": lambda: Up()}.items():
+                 "_upstream_client": lambda: Up(), "_MCP": g._McpUpstreams()}.items():
         monkeypatch.setattr(g, k, v, raising=False)
     g._ALERTS.clear()
     g.registry.bind(7, A, tier="A2xH2")
