@@ -27,10 +27,12 @@ Status: XCP is a draft proposal.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import time
+from collections import OrderedDict
 from typing import Any, Iterable, Optional
 
 from .hashing import digest, keccak256
@@ -142,6 +144,40 @@ def _in_tree(leaf: str, proof: Any, root: str) -> bool:
         return False
 
 
+#: Who signed what was seen lately. An agent shows the same mandate with every call,
+#: and recovering a signature costs more than every other check together.
+_SIGNERS: OrderedDict[bytes, str] = OrderedDict()
+MAX_REMEMBERED = 4096
+
+
+def _signer(m: dict[str, Any], chain_id: int) -> str:
+    """
+    Who signed exactly this content, or "" if nobody did. Only that is remembered,
+    under a digest of everything that decides it. Expiry, scope, agent and trust are
+    judged afresh every time.
+    """
+    if len(m["signature"]) > 1024:
+        return ""
+    key = hashlib.sha256(json.dumps([chain_id, _fields(m), m["signature"]],
+                                    sort_keys=True).encode()).digest()
+    who = _SIGNERS.get(key)
+    if who is None:
+        from eth_account import Account
+        from eth_account.messages import encode_typed_data
+        try:
+            who = Account.recover_message(
+                encode_typed_data(full_message=_typed(m, chain_id)),
+                signature=m["signature"]).lower()
+        except Exception:                               # noqa: BLE001
+            return ""                   # not remembered: a stranger can send any number
+        if who != m["delegator"].lower():
+            return who
+        _SIGNERS[key] = who
+        while len(_SIGNERS) > MAX_REMEMBERED:
+            _SIGNERS.popitem(last=False)
+    return who
+
+
 def refusal(m: Any, *, footprint: str, scope: str, signers: Iterable[str] = (),
             root: str = "", chain_id: int = DEFAULT_CHAIN_ID,
             now: Optional[int] = None) -> str:
@@ -160,13 +196,8 @@ def refusal(m: Any, *, footprint: str, scope: str, signers: Iterable[str] = (),
         return f"scope {scope} not granted"
     if not (isinstance(m.get("signature"), str) and m["signature"]):
         return "mandate is not signed"
-    from eth_account import Account
-    from eth_account.messages import encode_typed_data
-    try:
-        who = Account.recover_message(
-            encode_typed_data(full_message=_typed(m, chain_id)),
-            signature=m["signature"]).lower()
-    except Exception:                                   # noqa: BLE001
+    who = _signer(m, chain_id)
+    if not who:
         return "mandate signature is invalid"
     if who != m["delegator"].lower():
         return "mandate was not signed by its delegator"

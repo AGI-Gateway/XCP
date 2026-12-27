@@ -29,6 +29,11 @@ case "${ROLE:-gateway}" in
     fi
     exec uvicorn "$@"
     ;;
+  fast)
+    # The compiled gateway: every core, no Python in the way of a call. It refuses to
+    # start if the settings need something only the gateway above has.
+    exec python -m core.fastpath.launch
+    ;;
   shipper)
     # Copies the journal to a security tool. Runs beside the gateway, on its volume.
     exec python -m telemetry.ship
@@ -42,7 +47,7 @@ case "${ROLE:-gateway}" in
          --host "${HOST:-0.0.0.0}" --port "${PORT:-8500}"
     ;;
   *)
-    echo "unknown ROLE '${ROLE}' — expected gateway, server, verifier or shipper" >&2
+    echo "unknown ROLE '${ROLE}' — expected gateway, fast, server, verifier or shipper" >&2
     exit 2
     ;;
 esac

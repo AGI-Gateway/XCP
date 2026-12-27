@@ -324,6 +324,78 @@
         "unsafe": false
       },
       {
+        "default": "256",
+        "description": "ROLE=fast: memory for answers given again to a retry. One that no longer fits is not repeated, and the call is not made again.",
+        "name": "XCP_FAST_ANSWER_MB",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "ROLE=fast: where the compiled gateway is, if not beside core/fastpath.",
+        "name": "XCP_FAST_BINARY",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "1024",
+        "description": "ROLE=fast: size at which the journal goes on in a new file.",
+        "name": "XCP_FAST_JOURNAL_FILE_MB",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "5000000",
+        "description": "ROLE=fast: retry keys held for their 24 hours. Calls with a new key are refused when it is full.",
+        "name": "XCP_FAST_MAX_KEYS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "ROLE=fast, several gateways: which one in XCP_FAST_NODES this is.",
+        "name": "XCP_FAST_NODE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "ROLE=fast: the gateways that share the agents, as {\"a\": {\"url\": \"https://a:8080\", \"footprint\": \"0x\u2026\"}, \u2026}. Each agent is decided for by one of them, and any of them can be called.",
+        "name": "XCP_FAST_NODES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "0",
+        "description": "ROLE=fast: 1 starts once after XCP_FAST_NODES changed. Agents that move begin new budgets and forget their retry keys.",
+        "name": "XCP_FAST_RING_RESET",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "0",
+        "description": "ROLE=fast: processor cores to use. 0 is all it is given.",
+        "name": "XCP_FAST_THREADS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "gw-local",
         "description": "Identifier stamped on audit records and forwarded downstream as XCP-Verified-By.",
         "name": "XCP_GATEWAY_ID",
@@ -444,6 +516,15 @@
         "default": "8192",
         "description": "Maximum bytes the gateway will relay in XCP-Upstream-Credential. The value is never read, logged or stored; this bounds what the pass-through will carry.",
         "name": "XCP_MAX_UPSTREAM_CREDENTIAL",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "Comma-separated web origins that may use the standard MCP endpoint, /mcp, from a browser. Unset, a request with an Origin header is refused.",
+        "name": "XCP_MCP_ORIGINS",
         "required": false,
         "role": "gateway",
         "secret": false,
@@ -765,6 +846,15 @@
         "unsafe": false
       },
       {
+        "default": "64",
+        "description": "Threads that wait for shared state (XCP_SHARED_STATE) or the verifier (XCP_VERIFY_URL), so one agent's wait does not hold up the others.",
+        "name": "XCP_SHARED_THREADS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "",
         "description": "CA file for XCP_SIEM_URL when it is signed by your own authority.",
         "name": "XCP_SIEM_CA",
@@ -904,6 +994,15 @@
         "description": "JSON map of name to MCP url, e.g. {\"research\":\"https://.../mcp\"}. Empty means every a2t call 404s.",
         "name": "XCP_UPSTREAMS",
         "required": true,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "auto",
+        "description": "Library that calls tool servers. `auto` uses aiohttp where it is installed, which costs a quarter of the processor time. `httpx` uses httpx.",
+        "name": "XCP_UPSTREAM_CLIENT",
+        "required": false,
         "role": "gateway",
         "secret": false,
         "unsafe": false
@@ -1134,6 +1233,18 @@
       "handler": "health",
       "method": "GET",
       "path": "/health"
+    },
+    {
+      "group": "discovery",
+      "handler": "mcp_all",
+      "method": "POST",
+      "path": "/mcp"
+    },
+    {
+      "group": "discovery",
+      "handler": "mcp_one",
+      "method": "POST",
+      "path": "/mcp/{server}"
     },
     {
       "group": "discovery",

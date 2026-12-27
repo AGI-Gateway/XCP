@@ -58,8 +58,10 @@ Status: XCP is a draft proposal.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass
 from enum import Enum
@@ -160,11 +162,21 @@ def vote(case: dict[str, Any], private_key: str) -> dict[str, Any]:
     return {**case, "signatures": [*case.get("signatures", []), sig]}
 
 
+def _one_at_a_time(method):
+    """A decision reads and changes the record as one step, whichever thread asks."""
+    @functools.wraps(method)
+    def held(self, *args: Any, **kw: Any) -> Any:
+        with self._lock:
+            return method(self, *args, **kw)
+    return held
+
+
 class Standing:
     def __init__(self, register: Register, *, judges: Iterable[str] = (),
                  audience: str = "", reach: Optional[Reach] = None, path: str = "",
                  clock: Callable[[], float] = time.time) -> None:
         self.register, self.audience = register, audience
+        self._lock = threading.RLock()
         self.reach = reach or Reach()
         self.judges = {j.strip().lower() for j in judges if j.strip()}
         if self.judges and len(self.judges) < MIN_JUDGES:
@@ -240,6 +252,7 @@ class Standing:
             return Tier.HELL, "purpose is due for human review"
         return Tier.HEARTH, ""
 
+    @_one_at_a_time
     def admit(self, fp: str, pid: str, scope: str,
               targets: list[str], proven: bool = True, signed: bool = True) -> Outcome:
         """
@@ -271,6 +284,7 @@ class Standing:
             self.register.spend(pid)
         return Outcome(tier, purpose=pid)
 
+    @_one_at_a_time
     def conflict(self, fp: str, pid: str, scope: str, reason: str,
                  proven: bool = True) -> str:
         """
@@ -297,6 +311,7 @@ class Standing:
         self._changed()
         return "recorded for the judges"
 
+    @_one_at_a_time
     def suspend(self, pid: str, reason: str) -> bool:
         if not self.register.suspend(pid, reason):
             return False
@@ -305,6 +320,7 @@ class Standing:
         return True
 
     # ── judgment ──
+    @_one_at_a_time
     def judge(self, case: Any) -> str:
         """Apply a signed case. Raises StandingError, or returns the new standing."""
         from eth_account import Account
@@ -368,6 +384,7 @@ class Standing:
         return verdict
 
     # ── for people ──
+    @_one_at_a_time
     def report(self) -> dict[str, Any]:
         flows = []
         for pid, e in self.register.entries.items():

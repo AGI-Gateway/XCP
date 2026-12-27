@@ -40,6 +40,8 @@ test: ## run every test suite
 	@echo "── brakes ──"             && $(PY) tests/test_brakes.py
 	@echo "── tracing ──"            && $(PY) tests/test_trace.py
 	@echo "── paved lane ──"         && $(PY) tests/test_lane.py
+	@echo "── standard MCP ──"      && $(PY) tests/test_mcp.py
+	@echo "── compiled gateway ──"   && $(PY) tests/test_fastpath.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py
 	@echo "── shared state ──"      && $(PY) tests/test_shared.py
@@ -60,6 +62,9 @@ test: ## run every test suite
 	@echo "── trust firewall ──"     && $(PY) tests/test_trustfirewall.py
 	@echo "── security library ──"   && $(PY) security/tests/test_xcpsec.py
 	@echo "── sandbox ──"            && $(PY) security/tests/test_sandbox.py
+
+fast: ## build the compiled gateway (needs Go)
+	cd core/fastpath && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xcp-fast .
 
 lint: ## byte-compile everything
 	@find . -name '*.py' -not -path './.git/*' -exec $(PY) -m py_compile {} + && echo "ok"

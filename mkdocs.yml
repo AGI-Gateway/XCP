@@ -94,6 +94,8 @@ nav:
       - Deployment: deployment.md
       - Operator runbook: runbook.md
       - Performance: performance.md
+      - Scaling: scaling.md
+      - The compiled gateway: compiled-gateway.md
       - Run a node — the Agentic Internet: agentic-internet.md
   - Project:
       - Contributing: contributing.md

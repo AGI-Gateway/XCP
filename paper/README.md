@@ -14,7 +14,9 @@ unauthorised access to real computer systems during evaluation — were
 
 Capability is governed by training; **reach** is governed by infrastructure.
 Reach pacing is buildable now, adoptable unilaterally, verifiable by third
-parties, and costs 0.21 ms per call. It does not require anyone to stop, which
+parties, and costs 0.2 ms (compiled) to 2 ms (Python) of processor time per call. (The
+papers say 0.21 ms, which was the added delay over a bare proxy without TLS or a journal;
+see [performance](../docs/performance.md).) It does not require anyone to stop, which
 matters in a political environment where stopping is not on offer.
 
 ## Citations

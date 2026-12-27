@@ -127,6 +127,31 @@ Scope required: `mcp:tools/<tool>`. On success the gateway forwards a JSON-RPC
 `tools/call` to the upstream MCP server named by `server` (resolved through
 `XCP_UPSTREAMS`) and returns its result.
 
+### Standard MCP
+
+```
+POST /mcp              the only tool server, or all of them with names like server__tool
+POST /mcp/{server}     one tool server, under its own tool names
+```
+
+For any MCP client: 2026-07-28 and the revisions that begin with `initialize`. It needs
+two fixed headers, `XCP-Agent-Identity` and `XCP-Mandate`, and only the mandate where TLS
+ends at the gateway, because the certificate says who is calling. There is no separate
+session to open. Every check is the same as for `/v1/a2t/call`.
+
+- A refused call is a tool result with `isError`, so that the model reads why. The
+  details are in `_meta["xcp/refusal"]`. An unknown caller gets HTTP 401.
+- To make a retry safe, put a key in the call's `_meta["xcp/idempotency-key"]`.
+- `tools/list` shows approved tools if you use tool pins, and only those the mandate
+  covers.
+- A web page may use it only from an origin named in `XCP_MCP_ORIGINS`.
+
+Not offered: resources, prompts, notifications, batches, and requests from a tool server
+back to the agent. The Node gateway does not have this endpoint yet.
+
+Tool servers may speak any revision too. The gateway asks each one once an hour, with
+requests that do nothing, and keeps a separate session for each agent where one is needed.
+
 ### A2A — Agent ↔ Agent
 
 ```

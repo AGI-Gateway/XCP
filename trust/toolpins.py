@@ -160,17 +160,18 @@ class ToolPins:
                 self._locks.pop(key, None)
 
 
-async def list_tools(client, url: str, headers: Optional[dict[str, str]] = None) -> list:
+async def list_tools(client, url: str, headers: Optional[dict[str, str]] = None,
+                     mcp=None, who: str = "") -> list:
     """Every tool a server lists. Raises Unavailable if it can't be read to the end."""
+    from protocol.mcp_client import McpUpstreams
+    mcp = mcp or McpUpstreams()
     tools: list = []
     cursor, size = None, 0
     try:
         for _ in range(MAX_PAGES):
-            rpc: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": "tools/list",
-                                   "params": {"cursor": cursor} if cursor else {}}
-            r = await client.post(url, json=rpc, headers={
-                "Accept": "application/json", "Mcp-Method": "tools/list",
-                **(headers or {})})
+            r = await mcp.request(client, url, "tools/list",
+                                  {"cursor": cursor} if cursor else {},
+                                  headers=headers, who=who)
             size += len(r.content)
             if r.status_code != 200 or size > MAX_BYTES:
                 raise Unavailable(f"tools/list answered {r.status_code}, {size} bytes")

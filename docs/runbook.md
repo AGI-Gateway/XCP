@@ -833,15 +833,17 @@ Measured, not estimated — see [performance](performance.md).
 
 | | |
 |---|---|
-| Trust-layer overhead | **+0.21 ms p50**, +0.27 ms p95 over a bare proxy |
+| Calls per second, one core, every control on | 440 to 540 |
+| Processor time per call | 1.6 to 1.9 ms |
+| The same with the [compiled gateway](compiled-gateway.md) | 3,140, and 0.22 ms |
 | Rejected call | 0.59 ms, metered pre-auth so floods stay bounded |
-| Dominant cost | signature verification, ~185 µs |
-| Everything else | single-digit microseconds |
+| Several Python gateways on one Redis | 380 each if Redis is 0.5 ms away, 290 at 2 ms |
 
-The overhead is roughly **0.7% of one 30 ms cross-region RTT**. If your node is
-slow, the cause is almost certainly upstream latency or connection handling, not
-verification — that was true of this codebase itself, where a missing connection
-pool accounted for 99% of observed latency while the trust layer measured 225 µs.
+One call still asks Redis several times, one after another, so keep it near. If calls queue
+with processor time to spare, raise `XCP_SHARED_THREADS`. [Scaling](scaling.md) has more.
+
+The compiled gateway writes about 1.2 KB of journal for each call, and reads the last 24
+hours of it when it starts. Plan the disk and the restart.
 
 Re-measure on your own hardware with `make bench`.
 

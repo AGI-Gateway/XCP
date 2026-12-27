@@ -23,6 +23,7 @@
 .venv/
 .vscode/
 /client/go/vendor/
+/core/fastpath/xcp-fast
 __pycache__/
 deploy/certs/*.crt
 deploy/certs/*.key

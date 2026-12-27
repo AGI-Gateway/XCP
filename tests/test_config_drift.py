@@ -34,6 +34,8 @@ ENV_READ_VIA = re.compile(r'os\.(?:getenv|environ\.get)\(\s*([A-Z][A-Z0-9_]*)\s*
 #: unrelated literal happened to mention it. The os.environ requirement keeps
 #: this from matching every dictionary lookup in the codebase.
 ENV_READ_MAPPING = re.compile(r'\.get\(\s*["\']([A-Z][A-Z0-9_]*)["\']')
+#: The compiled gateway's launcher reads through two short helpers of its own.
+ENV_READ_HELPER = re.compile(r'\b(?:get|number)\(\s*["\'](XCP_[A-Z0-9_]*)["\']')
 
 #: A module-level constant holding an environment variable name.
 ENV_CONST = re.compile(r'^([A-Z][A-Z0-9_]*)\s*=\s*["\']([A-Z][A-Z0-9_]*)["\']',
@@ -62,7 +64,7 @@ def _read_by_code() -> set[str]:
             continue
         found |= set(ENV_READ.findall(src))
         if "os.environ" in src:
-            found |= set(ENV_READ_MAPPING.findall(src))
+            found |= set(ENV_READ_MAPPING.findall(src)) | set(ENV_READ_HELPER.findall(src))
         consts = dict(ENV_CONST.findall(src))
         for ident in ENV_READ_VIA.findall(src):
             if ident in consts:

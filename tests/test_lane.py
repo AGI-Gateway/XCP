@@ -135,6 +135,8 @@ def test_lists_are_read_to_the_end_or_not_at_all():
 
         class C:
             async def post(self, url, json=None, headers=None):
+                if json["method"] != "tools/list":  # being asked what it speaks
+                    return type("R", (), {"status_code": 404, "content": b""})()
                 calls.append(json["params"])
                 r = pages(len(calls))
                 return type("R", (), {"status_code": 200, "content": r})()

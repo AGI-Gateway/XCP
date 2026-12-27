@@ -26,7 +26,9 @@ def test_upstream_client_is_pooled():
     routing = src[src.index("async def a2t_call"):]
     assert "AsyncClient(timeout=30)" not in routing, \
         "the routing path must not construct a client per request"
-    assert "max_keepalive_connections" in src, "the pool must keep connections"
+    pool = (ROOT / "protocol" / "upstream_http.py").read_text()
+    assert "max_keepalive_connections" in pool and "keepalive_timeout" in pool, \
+        "the pool must keep connections"
 
 
 def test_native_ecdsa_backend_is_required_and_surfaced():

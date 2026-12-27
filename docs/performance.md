@@ -1,9 +1,26 @@
 # Measured performance
 
+## What a gateway can carry
+
+One gateway on one core, 16 callers at once, loopback, December 2026:
+
+| | Calls per second | Processor time per call |
+|---|---:|---:|
+| Identity and a signed mandate | 1,160 | 0.86 ms |
+| Everything: TLS and certificates, policy, limits, retry keys, journal | 440 to 540 | 1.6 to 1.9 ms |
+
+**Plan capacity with these.** The [compiled gateway](compiled-gateway.md) carries 3,140 on
+the same core with every control it has. [Scaling](scaling.md) covers several gateways.
+
+The figures below are older and answer a narrower question: how much later one call at a
+time arrives than through a bare Python proxy. Both sides pay for the same HTTP code, so
+the difference hides that cost, and it was taken without TLS, saved budgets or the
+journal. This page used to present its 0.21 ms as the cost of XCP. It is not.
+
 Run it yourself: `make bench`. Numbers below are from a containerised CI-class
 machine over loopback, Python reference implementation.
 
-## End-to-end: what the trust layer costs
+## One call at a time: added delay over a bare proxy
 
 | | p50 | p95 | p99 |
 |---|---:|---:|---:|
@@ -11,8 +28,8 @@ machine over loopback, Python reference implementation.
 | XCP gateway, enforce, all controls | 2.12 ms | 2.38 ms | 2.55 ms |
 | **overhead** | **+0.211 ms** | **+0.269 ms** | |
 
-**0.21 ms** to verify identity, gate the mandate, meter the caller and
-route — about **0.7% of a single 30 ms cross-region RTT**.
+**0.21 ms** later than the bare proxy, to verify identity, gate the mandate, meter the
+caller and route — about **0.7% of a single 30 ms cross-region RTT**.
 
 A rejected call costs 0.59 ms, and is metered pre-auth so an
 unauthenticated flood stays bounded.
@@ -64,9 +81,8 @@ startup, and `/health` reports `cryptoBackend` and `cryptoFastPath`.
 - **Loopback removes network latency**, which makes the relative overhead look
   larger than in production. A real call pays 1–50 ms of RTT that dwarfs all of
   this.
-- **Python is the reference, not the fast path.** A Go or Rust gateway would
-  move the CPU-bound numbers; the protocol's inherent cost is lower than
-  measured.
+- **Python is the reference, not the fast path.** The [compiled gateway](compiled-gateway.md)
+  is.
 - Single machine, no contention, no GC pressure from a real workload.
 - Signature verification dominates. Everything else — scope derivation, the
   lattice, the rate limiter — is single-digit microseconds.

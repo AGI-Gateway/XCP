@@ -338,8 +338,14 @@ def test_every_mutating_endpoint_is_metered():
         i = src.index(f"async def {fn}(")
         j = src.find("@app.", i)
         body = src[i:j if j > 0 else len(src)]
-        assert "_limit(" in body or "_LIMITS.check" in body, \
+        if "_mcp(r, " in body:                  # both /mcp routes share one handler
+            i = src.index("async def _mcp(")
+            body = src[i:src.index("\n\n\n", i)]
+        assert re.search(r"_limit\(|_LIMITS\.check|_off\((_arrive|_mcp_arrive|_fed_limit),", body), \
             f"{path} accepts writes without metering"
+    for helper in ("_arrive", "_mcp_arrive"):
+        i = src.index(f"def {helper}(")
+        assert "_limit(" in src[i:src.index("\n\n\n", i)], f"{helper} no longer meters"
 
 
 # ── independent review findings (GPT-5.6) ──────────────────────────────────

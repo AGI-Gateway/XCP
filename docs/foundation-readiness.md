@@ -73,11 +73,15 @@ Stated plainly, because the blockers above are not the whole picture.
   A2A — the protocols — and agentgateway — a data plane. It does not host a
   trust and delegated-authority model for the traffic those protocols carry.
   XCP is aimed precisely there.
-- **It is complementary rather than competitive.** agentgateway's authorization
-  stops at the name level; its own documentation notes that name-based CEL
-  cannot tell whether `deploy` targets staging or production, and that
-  argument-level decisions need an external ExtMCP processor. XCP's mandate and
-  lattice semantics are a natural fit for exactly that hook. A proposal that
+- **It is complementary rather than competitive.** agentgateway (1.8.1, tested in
+  December 2026) blocks forged, expired and stolen credentials and tools that were
+  not granted, and its built-in guardrails can refuse a call by its arguments. An
+  earlier version of this page said that needed an external processor; it no longer
+  does. What it has no feature for is what lasts longer than one call: a spending
+  total for a day, a retry that is not a second payment, a mandate a person signed,
+  a journal that shows tampering. In a test it ran three 50s against a limit of 100
+  a day, and one call twice under one retry key. It is also about 7 times faster
+  than XCP's gateway. A proposal that
   positions XCP as a layer *for* an existing AAIF project is far stronger than
   one that positions it against.
 - **Engineering practice is foundation-grade.** 847 tests, a conformance suite
