@@ -54,6 +54,7 @@ spec:
           ports: [{containerPort: 8080, name: http}]
           env:
             - {name: ROLE,          value: "gateway"}
+            - {name: XCP_PQ, value: {{ .Values.postQuantum | quote }}}
             - {name: XCP_POSTURE,   value: {{ .Values.gateway.posture | quote }}}
             {{- if .Values.telemetry.enabled }}
             - {name: XCP_OTEL, value: "1"}
@@ -176,6 +177,7 @@ spec:
           securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
           env:
             - {name: ROLE, value: "shipper"}
+            - {name: XCP_PQ, value: {{ .Values.postQuantum | quote }}}
             - {name: XCP_JOURNAL, value: "/var/lib/xcp/journal.jsonl"}
             - {name: XCP_SIEM_URL, value: {{ $p.siem.url | quote }}}
             - {name: XCP_SIEM_FORMAT, value: {{ $p.siem.format | quote }}}

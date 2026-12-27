@@ -49,7 +49,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Iterable, Optional
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
     _ETH = True
 except ImportError:                                   # pragma: no cover
@@ -137,12 +137,11 @@ def _typed(payload: dict[str, Any], chain_id: int) -> dict:
 def sign_link(private_key: str, link: Link, chain_id: int = 8453) -> Link:
     if not _ETH:
         raise DelegationError("eth-account required to sign a delegation")
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(link.payload(), chain_id)),
-        private_key=private_key).signature.hex()
-    link.signer = acct.address
-    link.signature = sig if sig.startswith("0x") else "0x" + sig
+    signed_by = _who(private_key)
+    sig = _sign(
+        encode_typed_data(full_message=_typed(link.payload(), chain_id)), private_key)
+    link.signer = signed_by
+    link.signature = sig
     return link
 
 
@@ -219,10 +218,9 @@ def verify_chain(chain: list[Link], *, required_scope: str = "",
             problems.append(f"link {i} is unsigned")
         elif _ETH:
             try:
-                rec = Account.recover_message(
+                rec = _signer(
                     encode_typed_data(
-                        full_message=_typed(link.payload(), chain_id)),
-                    signature=link.signature)
+                        full_message=_typed(link.payload(), chain_id)), link.signature)
                 if link.signer and rec.lower() != link.signer.lower():
                     problems.append(f"link {i} signature does not match signer")
             except Exception as e:

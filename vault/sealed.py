@@ -23,10 +23,16 @@ never a custodian.
 
 CONSTRUCTION
 ------------
-Standard sealed-box: an ephemeral X25519 keypair per message, HKDF-SHA256 over
-the shared secret, AES-256-GCM for the payload. The ephemeral public key travels
+Standard sealed-box, hybrid since version 2: an ephemeral X25519 keypair per message
+and an ML-KEM-768 encapsulation (FIPS 203), HKDF-SHA256 over both shared secrets,
+AES-256-GCM for the payload. The ephemeral public key and the encapsulation travel
 with the ciphertext; the sender discards its private half immediately, so even
 the sender cannot decrypt afterwards.
+
+A blob recorded today stays closed unless BOTH schemes are broken, which matters more
+here than anywhere: an API key is often still good years later. A version 1 key
+(X25519 alone) still opens version 1 blobs. The kind of key decides, so a blob cannot
+ask to be read as the weaker one.
 
 Binding: the recipient's public key and a caller-supplied context string are
 mixed into the AAD, so a blob sealed for one wrapper cannot be replayed against
@@ -63,8 +69,10 @@ try:
 except ImportError:                                   # pragma: no cover
     _CRYPTO = False
 
-SEALED_VERSION = 1
+SEALED_VERSION = 2
 HKDF_INFO = b"xcp-sealed-credential-v1"
+HKDF_INFO_2 = b"xcp-sealed-credential-v2"
+_X, _KEM_PUBLIC, _KEM_SEED = 32, 1184, 64
 
 
 class SealError(Exception):
@@ -87,8 +95,32 @@ class RecipientKey:
         return base64.urlsafe_b64decode(self.public_b64 + "==")
 
     def to_dict(self) -> dict:
-        return {"alg": "X25519", "version": SEALED_VERSION,
+        v = _version(self.raw())
+        return {"alg": "X25519" if v == 1 else "X25519MLKEM768", "version": v,
                 "publicKey": self.public_b64}
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _version(public: bytes) -> int:
+    v = {_X: 1, _X + _KEM_PUBLIC: 2}.get(len(public))
+    if v is None:
+        raise SealError("not a sealing key")
+    if v == 1:
+        from protocol.signing import required
+        if required():
+            raise SealError("this sealing key is not post-quantum, and XCP_PQ=require")
+    return v
+
+
+def _mlkem():
+    try:
+        from cryptography.hazmat.primitives.asymmetric import mlkem
+        return mlkem
+    except ImportError:
+        raise SealError("sealing needs cryptography 48 or later") from None
 
 
 def generate_recipient_key() -> tuple[str, RecipientKey]:
@@ -98,33 +130,38 @@ def generate_recipient_key() -> tuple[str, RecipientKey]:
     `/xcp/credential-key` so callers can seal to it.
     """
     _require()
-    priv = X25519PrivateKey.generate()
-    priv_b = priv.private_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PrivateFormat.Raw,
-        encryption_algorithm=serialization.NoEncryption())
-    pub_b = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw)
-    return (base64.urlsafe_b64encode(priv_b).decode().rstrip("="),
-            RecipientKey(base64.urlsafe_b64encode(pub_b).decode().rstrip("=")))
+    private = os.urandom(_X + _KEM_SEED)
+    return _b64(private), seal_public_from_private(_b64(private))
 
 
 def seal_public_from_private(private_b64: str) -> "RecipientKey":
-    """Recover the published public key from a persisted private key."""
+    """Recover the published public key from a persisted private key, of either version."""
     _require()
-    priv = X25519PrivateKey.from_private_bytes(
-        base64.urlsafe_b64decode(private_b64 + "=="))
-    pub = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw)
-    return RecipientKey(base64.urlsafe_b64encode(pub).decode().rstrip("="))
+    private = base64.urlsafe_b64decode(private_b64 + "==")
+    if len(private) not in (_X, _X + _KEM_SEED):
+        raise SealError("not a private sealing key")
+    pub = X25519PrivateKey.from_private_bytes(private[:_X]).public_key().public_bytes(
+        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
+    if len(private) > _X:
+        pub += _mlkem().MLKEM768PrivateKey.from_seed_bytes(
+            private[_X:]).public_key().public_bytes_raw()
+    return RecipientKey(_b64(pub))
 
 
 def _derive(shared: bytes, recipient_pub: bytes, context: str) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
                 info=HKDF_INFO + b"|" + recipient_pub + b"|"
                      + context.encode("utf-8")).derive(shared)
+
+
+def _derive_2(kem: bytes, x: bytes, recipient_pub: bytes, epk: bytes, encapsulated: bytes,
+              context: str) -> bytes:
+    """Both secrets, and everything that was public when they were agreed."""
+    said = hashes.Hash(hashes.SHA256())
+    said.update(recipient_pub + epk + encapsulated)
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                info=HKDF_INFO_2 + b"|" + said.finalize() + b"|"
+                     + context.encode("utf-8")).derive(kem + x)
 
 
 # ── seal / unseal ──────────────────────────────────────────────────────────
@@ -141,23 +178,26 @@ def seal(credential: str, recipient: RecipientKey, context: str = "") -> str:
     if not credential:
         raise SealError("refusing to seal an empty credential")
     recipient_pub = recipient.raw()
+    version = _version(recipient_pub)
     eph = X25519PrivateKey.generate()
-    shared = eph.exchange(X25519PublicKey.from_public_bytes(recipient_pub))
-    key = _derive(shared, recipient_pub, context)
+    # The sender's ephemeral private key goes out of scope here and is never retained,
+    # so even the sender cannot reopen this blob.
+    shared = eph.exchange(X25519PublicKey.from_public_bytes(recipient_pub[:_X]))
+    eph_pub = eph.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
+    blob = {"v": version, "epk": _b64(eph_pub)}
+    if version == 1:
+        key = _derive(shared, recipient_pub, context)
+    else:
+        kem, encapsulated = _mlkem().MLKEM768PublicKey.from_public_bytes(
+            recipient_pub[_X:]).encapsulate()
+        key = _derive_2(kem, shared, recipient_pub, eph_pub, encapsulated, context)
+        blob["kem"] = _b64(encapsulated)
     nonce = os.urandom(12)
     ct = AESGCM(key).encrypt(nonce, credential.encode("utf-8"),
                              recipient_pub + context.encode("utf-8"))
-    eph_pub = eph.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw)
-    # the sender's ephemeral private key goes out of scope here and is never
-    # retained, so even the sender cannot reopen this blob
-    blob = {"v": SEALED_VERSION,
-            "epk": base64.urlsafe_b64encode(eph_pub).decode().rstrip("="),
-            "n": base64.urlsafe_b64encode(nonce).decode().rstrip("="),
-            "ct": base64.urlsafe_b64encode(ct).decode().rstrip("=")}
-    return base64.urlsafe_b64encode(
-        json.dumps(blob, separators=(",", ":")).encode()).decode().rstrip("=")
+    blob.update(n=_b64(nonce), ct=_b64(ct))
+    return _b64(json.dumps(blob, separators=(",", ":")).encode())
 
 
 def unseal(blob_b64: str, private_b64: str, recipient: RecipientKey,
@@ -171,15 +211,23 @@ def unseal(blob_b64: str, private_b64: str, recipient: RecipientKey,
         blob = json.loads(base64.urlsafe_b64decode(blob_b64 + "==="[:(-len(blob_b64)) % 4]))
     except Exception as e:
         raise SealError(f"malformed sealed credential: {e}")
-    if blob.get("v") != SEALED_VERSION:
-        raise SealError(f"unsupported sealed-credential version {blob.get('v')}")
+    recipient_pub = recipient.raw()
+    version = _version(recipient_pub)
+    # The key says which, not the blob: nobody may ask for the weaker one.
+    if not isinstance(blob, dict) or blob.get("v") != version:
+        raise SealError("this credential was sealed for another version of key")
     try:
-        priv = X25519PrivateKey.from_private_bytes(
-            base64.urlsafe_b64decode(private_b64 + "=="))
-        epk = X25519PublicKey.from_public_bytes(
-            base64.urlsafe_b64decode(blob["epk"] + "=="))
-        recipient_pub = recipient.raw()
-        key = _derive(priv.exchange(epk), recipient_pub, context)
+        private = base64.urlsafe_b64decode(private_b64 + "==")
+        epk = base64.urlsafe_b64decode(blob["epk"] + "==")
+        shared = X25519PrivateKey.from_private_bytes(private[:_X]).exchange(
+            X25519PublicKey.from_public_bytes(epk))
+        if version == 1:
+            key = _derive(shared, recipient_pub, context)
+        else:
+            encapsulated = base64.urlsafe_b64decode(blob["kem"] + "==")
+            kem = _mlkem().MLKEM768PrivateKey.from_seed_bytes(
+                private[_X:]).decapsulate(encapsulated)
+            key = _derive_2(kem, shared, recipient_pub, epk, encapsulated, context)
         pt = AESGCM(key).decrypt(
             base64.urlsafe_b64decode(blob["n"] + "=="),
             base64.urlsafe_b64decode(blob["ct"] + "=="),

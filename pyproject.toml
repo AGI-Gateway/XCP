@@ -67,7 +67,7 @@ client = [
   "eth-account>=0.13",
   "eth-utils>=4.0",
   "coincurve>=19.0",
-  "cryptography>=42.0",
+  "cryptography>=48.0",
 ]
 # Run a node: gateway, server or verifier.
 gateway = [
@@ -78,7 +78,7 @@ gateway = [
   "eth-account>=0.13",
   "eth-utils>=4.0",
   "coincurve>=19.0",
-  "cryptography>=42.0",
+  "cryptography>=48.0",
   "PyJWT>=2.8",
   "prometheus-client>=0.20",
   "pyyaml>=6.0",
@@ -89,7 +89,7 @@ admin = [
   "web3>=7.0",
   "eth-account>=0.13",
   "eth-utils>=4.0",
-  "cryptography>=42.0",
+  "cryptography>=48.0",
   "pyyaml>=6.0",
 ]
 # The decision engine's model backends. The engine's CORE is standard library
@@ -151,6 +151,7 @@ sdk = ["contract/*.json", "vectors/*.json"]
 connectors = ["snapshot/*.json", "catalog/*"]
 core = ["contracts/build/*.json", "proto/*.proto"]
 policy = ["*.yaml", "*.yml"]
+protocol = ["*.cnf"]
 
 # NOTE: no [tool.setuptools] license-files key. It is deprecated in favour of
 # project.license-files (setuptools>=77), and setting both forms conflicts under

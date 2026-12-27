@@ -154,9 +154,9 @@ class Journal:
             finally:
                 fcntl.flock(self._f, fcntl.LOCK_UN)
         if self._key:
-            from eth_account import Account
-            sig = Account.sign_message(_message(c), private_key=self._key).signature.hex()
-            c["signature"] = sig if sig.startswith("0x") else "0x" + sig
+            from protocol.signing import sign as _sign
+            sig = _sign(_message(c), self._key)
+            c["signature"] = sig
         return c
 
 
@@ -199,10 +199,9 @@ def verify(path: str, checkpoint: Optional[dict[str, Any]] = None,
         # A shipped record says where the chain stood just as well.
         checkpoint = {**checkpoint, "head": checkpoint.get("head") or checkpoint.get("hash")}
         if signer:
-            from eth_account import Account
+            from protocol.signing import signer as _signer
             try:
-                who = Account.recover_message(_message(checkpoint),
-                                              signature=checkpoint["signature"])
+                who = _signer(_message(checkpoint), checkpoint["signature"])
             except Exception:                           # noqa: BLE001
                 who = ""
             if who.lower() != signer.lower():

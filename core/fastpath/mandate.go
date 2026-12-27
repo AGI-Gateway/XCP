@@ -4,8 +4,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/mldsa"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -80,7 +83,8 @@ func readMandate(header string) (*mandate, string) {
 	return m, ""
 }
 
-func (m *mandate) hash(chain uint64) []byte {
+// signedBytes is what its delegator signed (EIP-712).
+func (m *mandate) signedBytes(chain uint64) []byte {
 	sc := []byte{'['}
 	for i, s := range m.scopes {
 		if i > 0 {
@@ -95,8 +99,7 @@ func (m *mandate) hash(chain uint64) []byte {
 	body := keccak(bytes.Join([][]byte{
 		ks("Mandate(string mandateId,string delegator,string agent,string scope,uint64 notAfter)"),
 		ks(m.id), ks(m.delegator), ks(m.agent), ks(string(sc)), word(uint64(m.notAfter))}, nil))
-	h := keccak(bytes.Join([][]byte{{0x19, 1}, domain[:], body[:]}, nil))
-	return h[:]
+	return bytes.Join([][]byte{{0x19, 1}, domain[:], body[:]}, nil)
 }
 
 func address(pub *secp256k1.PublicKey) string {
@@ -106,7 +109,14 @@ func address(pub *secp256k1.PublicKey) string {
 
 func recoverAddress(hash []byte, signature string) string {
 	sig, e := hex.DecodeString(strings.TrimPrefix(signature, "0x"))
-	if e != nil || len(sig) != 65 {
+	if e != nil {
+		return ""
+	}
+	return recoverBytes(hash, sig)
+}
+
+func recoverBytes(hash, sig []byte) string {
+	if len(sig) != 65 {
 		return ""
 	}
 	v := sig[64]
@@ -123,11 +133,81 @@ func recoverAddress(hash []byte, signature string) string {
 	return address(pub)
 }
 
-// signText is eth_account's encode_defunct(text=...), signed.
-func signText(key *secp256k1.PrivateKey, s string) string {
-	h := keccak([]byte("\x19Ethereum Signed Message:\n" + strconv.Itoa(len(s)) + s))
-	c := ecdsa.SignCompact(key, h[:], false)
-	return "0x" + hex.EncodeToString(append(c[1:65:65], c[0]))
+// ── hybrid signatures: protocol/signing.py ──
+
+const (
+	hybridPrefix = "mldsa65:"
+	hybridMark   = "+mldsa65:"
+	pqPublic     = 1952
+	pqSignature  = 3309
+)
+
+var pqOptions = &mldsa.Options{Context: "XCP"}
+
+// signerOf is who signed these bytes, or "". A hybrid is one name for both of its keys, so
+// a signature with one half missing is somebody else's.
+func signerOf(signed []byte, signature string) string {
+	h := keccak(signed)
+	text, hybrid := strings.CutPrefix(signature, hybridPrefix)
+	if !hybrid {
+		return recoverAddress(h[:], signature)
+	}
+	b, e := base64.RawURLEncoding.Strict().DecodeString(text)
+	if e != nil || len(b) != 65+pqPublic+pqSignature || strings.ContainsAny(text, "\r\n") {
+		return ""
+	}
+	raw := b[65 : 65+pqPublic]
+	pub, e := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+	if e != nil || mldsa.Verify(pub, signed, b[65+pqPublic:], pqOptions) != nil {
+		return ""
+	}
+	who := recoverBytes(h[:], b[:65])
+	if who == "" {
+		return ""
+	}
+	return who + hybridMark + digest(raw)
+}
+
+// signingKey is XCP_NODE_KEY: classical, or hybrid.
+type signingKey struct {
+	classical *secp256k1.PrivateKey
+	pq        *mldsa.PrivateKey
+}
+
+func readKey(s string) (*signingKey, error) {
+	bad := errors.New("XCP_NODE_KEY is not a private key")
+	c, seed, hybrid := strings.Cut(s, hybridMark)
+	b, e := hex.DecodeString(strings.TrimPrefix(c, "0x"))
+	if e != nil || len(b) != 32 {
+		return nil, bad
+	}
+	k := &signingKey{classical: secp256k1.PrivKeyFromBytes(b)}
+	if hybrid {
+		if b, e = hex.DecodeString(strings.TrimPrefix(seed, "0x")); e != nil || len(b) != 32 {
+			return nil, bad
+		}
+		if k.pq, e = mldsa.NewPrivateKey(mldsa.MLDSA65(), b); e != nil {
+			return nil, e
+		}
+	}
+	return k, nil
+}
+
+// signText is protocol.signing.sign of eth_account's encode_defunct(text=...).
+func signText(key *signingKey, s string) (string, error) {
+	signed := []byte("\x19Ethereum Signed Message:\n" + strconv.Itoa(len(s)) + s)
+	h := keccak(signed)
+	c := ecdsa.SignCompact(key.classical, h[:], false)
+	sig := append(c[1:65:65], c[0])
+	if key.pq == nil {
+		return "0x" + hex.EncodeToString(sig), nil
+	}
+	p, e := key.pq.Sign(nil, signed, pqOptions)
+	if e != nil {
+		return "", e
+	}
+	sig = append(append(sig, key.pq.PublicKey().Bytes()...), p...)
+	return hybridPrefix + base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
 // ── signatures seen lately ──
@@ -155,7 +235,7 @@ func trustedMandate(header string) (*mandate, string) {
 	if why != "" {
 		return nil, why
 	}
-	who := recoverAddress(m.hash(conf.ChainID), m.signature)
+	who := signerOf(m.signedBytes(conf.ChainID), m.signature)
 	switch {
 	case m.signature == "":
 		return nil, "mandate is not signed"

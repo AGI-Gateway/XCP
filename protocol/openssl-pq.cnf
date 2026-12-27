@@ -1,0 +1,11 @@
+# XCP_PQ=require. Every TLS connection of this process, in and out, agrees its keys with
+# ML-KEM as well as an elliptic curve, or fails. Needs OpenSSL 3.5. Set by entrypoint.sh:
+#     OPENSSL_CONF=protocol/openssl-pq.cnf
+openssl_conf = xcp
+[xcp]
+ssl_conf = tls
+[tls]
+system_default = hybrid
+[hybrid]
+MinProtocol = TLSv1.3
+Groups = X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024

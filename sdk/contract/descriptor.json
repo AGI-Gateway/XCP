@@ -459,6 +459,15 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "The key that `python -m protocol.signing upgrade` or `who` reads.",
+        "name": "XCP_KEY",
+        "required": false,
+        "role": "tooling",
+        "secret": true,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Serve traffic if the limiter itself fails. Turns any limiter bug into an abuse bypass; only for private deployments behind another limiter.",
         "name": "XCP_LIMIT_FAIL_OPEN",
@@ -684,6 +693,15 @@
         "unsafe": true
       },
       {
+        "default": "prefer",
+        "description": "Post-quantum cryptography. `prefer` uses it wherever both sides can. `require` refuses TLS connections agreed with a curve alone, in and out, and signatures without an ML-DSA half, and does not start where it cannot. Every role reads it. `python -m protocol.pq` shows where you stand.",
+        "name": "XCP_PQ",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "",
         "description": "Comma-separated internal ranges that may hold federation peers, e.g. \"10.40.0.0/16,fd00:dc1::/48\". Without this a peer on a private address is unreachable, which made a private federation across datacentres impossible to run under the production profile. Narrower than XCP_ALLOW_INSECURE_PEERS in two ways: a host that resolves outside every declared range is still refused, and loopback, link-local and cloud-metadata addresses stay refused even when a declaration contains them. TLS is still required. Declarations broader than /8 (IPv4) or /7 (IPv6) are refused as a disguised bypass, and a malformed entry stops the node starting rather than silently narrowing what you declared.",
         "name": "XCP_PRIVATE_PEER_CIDRS",
@@ -802,7 +820,7 @@
       },
       {
         "default": "",
-        "description": "X25519 private key for sealed credentials. Without it a sealed wrapper refuses to start, because regenerating silently invalidates every credential already sealed to it.",
+        "description": "Private key for sealed credentials. Without it a sealed wrapper refuses to start, because regenerating silently invalidates every credential already sealed to it.",
         "name": "XCP_SEAL_PRIVATE",
         "required": false,
         "role": "wrapper",

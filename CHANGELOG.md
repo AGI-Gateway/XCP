@@ -12,6 +12,18 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Ready for quantum computers
+
+- **Every XCP signature can be a hybrid**: secp256k1 and ML-DSA-65, and both must hold.
+  Give a signer a hybrid key and put its new name on the list; nobody can cut the new half
+  off. Python, compiled and Node gateways agree. See `docs/post-quantum.md`.
+- **Credentials are sealed with ML-KEM-768 as well as X25519.** Old sealing keys still open
+  what was sealed to them.
+- **`XCP_PQ=require`** refuses connections and signatures that rest on a curve alone.
+  `python -m protocol.pq` shows where you stand. TLS already used a hybrid wherever both
+  sides could.
+- Lists of who may sign are checked for typos in every setting. Needs `cryptography` 48.
+
 ### Many times faster, on every core
 
 - **A compiled gateway** (`ROLE=fast`), written in Go. It carries about 7 times as many

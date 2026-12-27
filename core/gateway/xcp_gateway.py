@@ -332,7 +332,7 @@ from trust.brakes import (Brakes as _Brakes, Call as _Call, Charge as _Charge,
                           _is_error)
 from trust.tiers import AgentTier as _AT, HumanTier as _HT, resolve as _cell
 _brake_settings = dict(audience=GATEWAY_ID,
-                       approvers=signers_from(os.getenv("XCP_APPROVERS", "")),
+                       approvers=signers_from(os.getenv("XCP_APPROVERS", ""), "XCP_APPROVERS"),
                        loop=_loop_from(os.getenv("XCP_LOOP_LIMIT", "")))
 if _SHARED is not None:
     from trust.shared import SharedBrakes as _SharedBrakes, SharedStateDown as _SharedDown
@@ -896,6 +896,13 @@ _PROFILE = os.getenv("XCP_PROFILE", "development").strip().lower()
 if _PROFILE not in ("development", "production"):
     raise RuntimeError(f"XCP_PROFILE must be development or production, "
                        f"not {_PROFILE!r}")
+
+# XCP_PQ=require: hybrid key agreement and hybrid signatures, or no start.
+from protocol.pq import problems as _pq_problems
+_pq = _pq_problems()
+if _pq:
+    raise RuntimeError("XCP_PQ=require cannot be kept:\n  - " + "\n  - ".join(_pq)
+                       + "\nRefusing to start.")
 
 if _PROFILE == "production":
     _missing = []

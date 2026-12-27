@@ -41,6 +41,15 @@ var (
 	names     []string
 )
 
+// agreements is how TLS may agree its keys: Go's own choice, which prefers a hybrid, or
+// with XCP_PQ=require nothing else.
+func agreements() []tls.CurveID {
+	if !conf.PQ {
+		return nil
+	}
+	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+}
+
 func setupNodes(own tls.Certificate) error {
 	lastRing.Store("")
 	ringWrong.Store("")
@@ -64,7 +73,7 @@ func setupNodes(own tls.Certificate) error {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 			Transport: &http.Transport{MaxIdleConnsPerHost: 1024, IdleConnTimeout: time.Minute,
 				TLSHandshakeTimeout: 5 * time.Second,
-				TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{own},
+				TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{own}, CurvePreferences: agreements(),
 					// The certificate itself is named in the list, which says more than
 					// that somebody signed it.
 					InsecureSkipVerify: true,

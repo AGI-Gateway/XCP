@@ -11,6 +11,7 @@ WHAT MAKES A MANDATE GOOD
   · it names the AGENT it was given to, by certificate footprint. Without that a
     signed mandate works for whoever is holding it.
   · its delegator signed exactly this content (EIP-712)
+    or, with a hybrid key, that and ML-DSA-65: see protocol.signing
   · that delegator is TRUSTED: listed by the operator in XCP_MANDATE_SIGNERS, or
     committed to in the session's on-chain mandate root
   · it has a scope, and an expiry no more than 90 days away
@@ -45,16 +46,10 @@ NO_ROOT = "0x" + "00" * 32
 _FOOTPRINT = re.compile(r"^0x[0-9a-f]{64}$")
 
 
-def signers_from(text: str) -> frozenset[str]:
-    """Parse XCP_MANDATE_SIGNERS. A typo must not silently trust nobody."""
-    out = set()
-    for s in (x.strip().lower() for x in text.split(",")):
-        if not s:
-            continue
-        if not re.match(r"^0x[0-9a-f]{40}$", s):
-            raise ValueError(f"XCP_MANDATE_SIGNERS: {s!r} is not an address")
-        out.add(s)
-    return frozenset(out)
+def signers_from(text: str, where: str = "XCP_MANDATE_SIGNERS") -> frozenset[str]:
+    """Parse a list of who may sign. A typo must not silently trust nobody."""
+    from .signing import names
+    return names(text.split(","), where)
 
 
 def scope_covers(granted: str, requested: str) -> bool:
@@ -95,18 +90,17 @@ def _typed(m: dict[str, Any], chain_id: int) -> dict[str, Any]:
 
 def sign(private_key: str, *, agent: str, scope: list[str], not_after: int,
          mandate_id: str, chain_id: int = DEFAULT_CHAIN_ID) -> dict[str, Any]:
-    from eth_account import Account
+    from .signing import sign as _sign, who_has as _who
     from eth_account.messages import encode_typed_data
     m: dict[str, Any] = {
-        "mandateId": mandate_id, "delegator": Account.from_key(private_key).address,
+        "mandateId": mandate_id, "delegator": _who(private_key),
         "agent": agent.lower(), "mandateScope": list(scope), "notAfter": not_after}
     bad = malformed(m)
     if bad:
         raise ValueError(bad)
-    sig = Account.sign_message(encode_typed_data(full_message=_typed(m, chain_id)),
-                               private_key=private_key).signature.hex()
+    sig = _sign(encode_typed_data(full_message=_typed(m, chain_id)), private_key)
     return {**m, "leaf": leaf_of(m), "proof": [],
-            "signature": sig if sig.startswith("0x") else "0x" + sig}
+            "signature": sig}
 
 
 def malformed(m: Any) -> str:
@@ -156,18 +150,18 @@ def _signer(m: dict[str, Any], chain_id: int) -> str:
     under a digest of everything that decides it. Expiry, scope, agent and trust are
     judged afresh every time.
     """
-    if len(m["signature"]) > 1024:
+    from .signing import MAX_TEXT, PREFIX, required, signer
+    if len(m["signature"]) > MAX_TEXT or (
+            required() and not m["signature"].startswith(PREFIX)):
         return ""
     key = hashlib.sha256(json.dumps([chain_id, _fields(m), m["signature"]],
                                     sort_keys=True).encode()).digest()
     who = _SIGNERS.get(key)
     if who is None:
-        from eth_account import Account
         from eth_account.messages import encode_typed_data
         try:
-            who = Account.recover_message(
-                encode_typed_data(full_message=_typed(m, chain_id)),
-                signature=m["signature"]).lower()
+            who = signer(encode_typed_data(full_message=_typed(m, chain_id)),
+                         m["signature"])
         except Exception:                               # noqa: BLE001
             return ""                   # not remembered: a stranger can send any number
         if who != m["delegator"].lower():

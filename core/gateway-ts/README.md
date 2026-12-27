@@ -62,6 +62,9 @@ something that matters.
 
 ## Its one dependency
 
+[Post-quantum](../../docs/post-quantum.md) signatures (ML-DSA-65) are checked by Node itself,
+from 24.7. An older Node does not start if a signer on its lists has a hybrid key.
+
 Signatures are checked with [`@noble/curves`](https://github.com/paulmillr/noble-curves)
 **2.3.0**. Its authors say Trail of Bits audited that release in August 2026, all of it.
 Later releases came after the audit, so the version is exact and `package-lock.json` holds

@@ -41,6 +41,7 @@ test: ## run every test suite
 	@echo "── tracing ──"            && $(PY) tests/test_trace.py
 	@echo "── paved lane ──"         && $(PY) tests/test_lane.py
 	@echo "── standard MCP ──"      && $(PY) tests/test_mcp.py
+	@echo "── post-quantum ──"       && $(PY) tests/test_pq.py
 	@echo "── compiled gateway ──"   && $(PY) tests/test_fastpath.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py

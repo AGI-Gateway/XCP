@@ -285,6 +285,11 @@ SETTINGS: tuple[Setting, ...] = (
             "evaluated against it and the gateway REFUSES TO START if the "
             "document cannot be loaded — a policy you asked for and did not get "
             "is a control you believe you have.", ),
+    Setting("XCP_PQ", R.GATEWAY, "prefer",
+            "Post-quantum cryptography. `prefer` uses it wherever both sides can. "
+            "`require` refuses TLS connections agreed with a curve alone, in and out, "
+            "and signatures without an ML-DSA half, and does not start where it cannot. "
+            "Every role reads it. `python -m protocol.pq` shows where you stand."),
     Setting("XCP_APPROVERS", R.GATEWAY, "",
             "Comma-separated addresses of the people who may approve calls that "
             "policy holds for a person. Unset, those calls stay refused."),
@@ -479,7 +484,7 @@ SETTINGS: tuple[Setting, ...] = (
             "Calls a wrapper process may have waiting on the upstream at once, "
             "for all agents together."),
     Setting("XCP_SEAL_PRIVATE", R.WRAPPER, "",
-            "X25519 private key for sealed credentials. Without it a sealed "
+            "Private key for sealed credentials. Without it a sealed "
             "wrapper refuses to start, because regenerating silently "
             "invalidates every credential already sealed to it.", secret=True),
     Setting("XCP_SEAL_PREVIOUS", R.WRAPPER, "",
@@ -519,6 +524,9 @@ SETTINGS: tuple[Setting, ...] = (
             "this name by convention; a running node never needs either.",
             secret=True),
     Setting("SOLC", R.TOOLING, "", "Path to solc for contract compilation."),
+    Setting("XCP_KEY", R.TOOLING, "",
+            "The key that `python -m protocol.signing upgrade` or `who` reads.",
+            secret=True),
     Setting("RPC_URL", R.TOOLING, "", "RPC endpoint for contract deployment."),
     Setting("DEPLOYER_KEY", R.TOOLING, "",
             "Deployment key. Read from the environment and never written "

@@ -34,8 +34,6 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-
-	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
 
 type config struct {
@@ -61,12 +59,12 @@ type config struct {
 	MaxConnections, MaxPerAddress   int
 	Node                            string
 	Nodes                           map[string]*nodeConf
-	RingReset                       bool
+	RingReset, PQ                   bool
 	ShellMeta, InjectHints          string
 	Signatures                      [][2]string
 
 	signers map[string]bool
-	nodeKey *secp256k1.PrivateKey
+	nodeKey *signingKey
 	admin   string
 }
 
@@ -859,7 +857,12 @@ func routes() http.Handler {
 	})
 	mux.HandleFunc("GET /admin/journal/checkpoint", func(w http.ResponseWriter, r *http.Request) {
 		if adminOK(w, r) {
-			sendJSON(w, 200, jr.checkpoint())
+			c, e := jr.checkpoint()
+			if e != nil {
+				sendJSON(w, 500, []byte(`{"error":"the checkpoint cannot be signed"}`))
+				return
+			}
+			sendJSON(w, 200, c)
 		}
 	})
 	fromNode := func(f http.HandlerFunc) http.HandlerFunc {
@@ -979,12 +982,10 @@ func run(path string) error {
 		return errors.New("signers, upstreams, a journal and a client CA are all needed")
 	}
 	conf.admin = os.Getenv("XCP_ADMIN_TOKEN")
-	if k := strings.TrimPrefix(os.Getenv("XCP_NODE_KEY"), "0x"); k != "" {
-		kb, e := hex.DecodeString(k)
-		if e != nil || len(kb) != 32 {
-			return errors.New("XCP_NODE_KEY is not a private key")
+	if k := os.Getenv("XCP_NODE_KEY"); k != "" {
+		if conf.nodeKey, e = readKey(k); e != nil {
+			return e
 		}
-		conf.nodeKey = secp256k1.PrivKeyFromBytes(kb)
 	}
 	os.Unsetenv("XCP_ADMIN_TOKEN")
 	os.Unsetenv("XCP_NODE_KEY")
@@ -997,6 +998,10 @@ func run(path string) error {
 	sort.Slice(serverNames, func(i, j int) bool {
 		return len(serverNames[i]) > len(serverNames[j]) || len(serverNames[i]) == len(serverNames[j]) && serverNames[i] < serverNames[j]
 	})
+	if conf.PQ {
+		client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{
+			MinVersion: tls.VersionTLS13, CurvePreferences: agreements()}
+	}
 	if e = compilePatterns(); e != nil {
 		return e
 	}
@@ -1057,7 +1062,8 @@ func run(path string) error {
 		ErrorLog: stdlog.New(io.Discard, "", 0),
 	}
 	tc := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert},
-		ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: pool, NextProtos: []string{"http/1.1"}}
+		ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: pool, NextProtos: []string{"http/1.1"},
+		CurvePreferences: agreements()}
 	fmt.Printf("[fast] listening on %s, %d threads, %d journals, %d agents remembered (%s)\n",
 		conf.Listen, runtime.GOMAXPROCS(0), n, live, time.Since(t0).Round(time.Millisecond))
 	stop := make(chan os.Signal, 1)

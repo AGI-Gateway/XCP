@@ -67,6 +67,7 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
     from policy import parse_text
     from protocol.http_limits import seconds
     from protocol.mandate import signers_from
+    from protocol.signing import MARK, is_hybrid
     from security.xcpsec import argfirewall, contentfirewall
     from trust.brakes import loop_from
     from trust.registrar import Registrar, from_env as registrar
@@ -117,6 +118,14 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
     except ValueError as e:
         signers = []
         wrong.append(str(e))
+    pq = get("XCP_PQ", "prefer") == "require"
+    if get("XCP_PQ", "prefer") not in ("prefer", "require"):
+        wrong.append("XCP_PQ must be prefer or require")
+    if pq:
+        wrong += [f"XCP_MANDATE_SIGNERS: {s} has no post-quantum key, and XCP_PQ=require"
+                  for s in signers if not is_hybrid(s)]
+        if get("XCP_NODE_KEY") and MARK not in get("XCP_NODE_KEY"):
+            wrong.append("XCP_NODE_KEY is not a hybrid key, and XCP_PQ=require")
     security = get("XCP_SECURITY", "1") == "1"
     if production:
         if not security:
@@ -206,7 +215,7 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
         "MaxConnections": number("XCP_MAX_CONNECTIONS", "20000", 1),
         "MaxPerAddress": number("XCP_MAX_CONNECTIONS_PER_ADDRESS", "2048"),
         "Node": get("XCP_FAST_NODE"), "Nodes": nodes,
-        "RingReset": get("XCP_FAST_RING_RESET", "0") == "1",
+        "RingReset": get("XCP_FAST_RING_RESET", "0") == "1", "PQ": pq,
         "ShellMeta": argfirewall._SHELL_META.pattern,
         "InjectHints": argfirewall._INJECT_HINTS.pattern,
         "Signatures": [[n, rx.pattern] for n, rx in contentfirewall._SIGNATURES]}

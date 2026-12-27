@@ -57,7 +57,7 @@ from typing import Any, Mapping, Optional
 from protocol.hashing import digest as _canonical_digest
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_defunct
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -245,11 +245,11 @@ def mint(private_key: str, *, agent_id: int, chain_id: int, footprint: str,
         bind=bind_digest(mcp_method, mcp_name, body),
         exp=now + max(1, ttl_seconds), flow=flow,
         mandate_root=mandate_root, spend_cap_minor=spend_cap_minor)
-    acct = Account.from_key(private_key)
+    signed_by = _who(private_key)
     msg = encode_defunct(text=digest(canonical(cred.payload())))
-    sig = Account.sign_message(msg, private_key=private_key).signature.hex()
-    cred.signer = acct.address
-    cred.sig = sig if sig.startswith("0x") else "0x" + sig
+    sig = _sign(msg, private_key)
+    cred.signer = signed_by
+    cred.sig = sig
     return cred
 
 
@@ -292,7 +292,7 @@ def verify(cred: RequestCredential, *, mcp_method: str, mcp_name: str = "",
     elif _ETH:
         try:
             msg = encode_defunct(text=digest(canonical(cred.payload())))
-            rec = Account.recover_message(msg, signature=cred.sig)
+            rec = _signer(msg, cred.sig)
             if cred.signer and rec.lower() != cred.signer.lower():
                 problems.append("signature does not match the declared signer")
             if expected_signer and rec.lower() != expected_signer.lower():

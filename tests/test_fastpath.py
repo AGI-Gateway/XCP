@@ -34,9 +34,13 @@ import policy  # noqa: E402
 from core.fastpath import launch as L  # noqa: E402
 from protocol import mandate as M  # noqa: E402
 from protocol.hashing import digest  # noqa: E402
+from protocol.signing import address_of, signer, who_has  # noqa: E402
+from test_pq import spoiled  # noqa: E402
 
 GO = ROOT / "core" / "fastpath"
 SPONSOR, NODE = "0x" + "51" * 32, "0x" + "53" * 32
+HYBRID = "0x" + "61" * 32 + "+mldsa65:0x" + "62" * 32
+HYBRID_2 = "0x" + "63" * 32 + "+mldsa65:0x" + "64" * 32
 POLICY = ("* MAY mcp:tools/read [reversible]\n"
           "* MAY mcp:tools/pay up to 60 USD in cents and 100 per day [reversible]\n")
 
@@ -172,7 +176,8 @@ def test_the_two_gateways_give_the_same_answers(pki, tmp_path):
     seed = int(os.getenv("XCP_SEED", "0")) or random.randrange(1 << 30)
     r = random.Random(seed)
     print("seed", seed)
-    out = {"Conf": L.configuration(base_env(pki, tmp_path)), "JSON": [], "Policy": [],
+    out = {"Conf": L.configuration(base_env(pki, tmp_path, XCP_MANDATE_SIGNERS=",".join(
+        (addr(SPONSOR), who_has(HYBRID))))), "JSON": [], "Policy": [],
            "Args": [], "Results": [], "Mandate": []}
     for _ in range(3000):
         v = some_json(r)
@@ -245,7 +250,7 @@ def test_the_two_gateways_give_the_same_answers(pki, tmp_path):
 
     fp, now = "0x" + "9a" * 32, int(time.time())
     for i in range(300):
-        key = r.choice([SPONSOR, SPONSOR, SPONSOR, "0x" + "77" * 32])
+        key = r.choice([SPONSOR, SPONSOR, SPONSOR, HYBRID, HYBRID, "0x" + "77" * 32])
         m = M.sign(key, agent=r.choice([fp, fp, "0x" + "9b" * 32]), mandate_id=r.choice(["m", "é𝄞"]),
                    scope=r.choice([["mcp:tools/read"], ["mcp:*", "é\u2028"], ["x"], ["*"]]),
                    not_after=now + r.choice([60, 60, -5, 91 * 86400, 89 * 86400]))
@@ -254,8 +259,13 @@ def test_the_two_gateways_give_the_same_answers(pki, tmp_path):
                                 {"mandateScope": "*"}, {"agent": None}, {"notAfter": True},
                                 {"delegator": "0x" + "00" * 20}], 2):
             x = {**m, **change}
-            why = M.refusal(x, footprint=fp, scope="mcp:tools/read", signers={addr(SPONSOR)},
-                            now=now)
+            if key == HYBRID and r.random() < .6:
+                other = M.sign(HYBRID_2, agent=fp, mandate_id="m", scope=["*"], not_after=now + 60)
+                x["signature"] = r.choice(list(spoiled(m["signature"],
+                                                       other["signature"]).values()))
+                x["delegator"] = r.choice([m["delegator"], address_of(m["delegator"])])
+            why = M.refusal(x, footprint=fp, scope="mcp:tools/read", now=now,
+                            signers={addr(SPONSOR), who_has(HYBRID)})
             out["Mandate"].append({"Header": json.dumps(x), "Agent": fp, "Scope": "mcp:tools/read",
                                    "Now": now, "OK": why == "", "Why": why})
     for part, field in (("Policy", "Allowed"), ("Args", "Blocked"), ("Mandate", "OK")):
@@ -795,6 +805,59 @@ def test_any_gateway_can_be_called_and_one_counts(group, tool, pki, tmp_path):
     assert gs[0].client("b").get("/v1/home").status_code == 403
 
 
+def test_hybrid_signatures_and_connections(gw, tool, pki, tmp_path):
+    from telemetry import journal as J
+    base = {"XCP_MANDATE_SIGNERS": who_has(HYBRID), "XCP_NODE_KEY": HYBRID, "XCP_PQ": "require"}
+    g = gw(XCP_FAST_THREADS="1", **base)
+    for key, code in ((HYBRID, 200), (HYBRID_2, 403), (HYBRID.split("+")[0], 403)):
+        r = g.call(key=key)
+        assert r.status_code == code, r.text
+    assert len(tool.ran) == 1
+    c = g.client().get("/admin/journal/checkpoint", headers={"authorization": "Bearer t"}).json()
+    assert signer(J._message(c), c["signature"]) == who_has(HYBRID)
+    for curve in ("X25519", "prime256v1"):
+        ctx = ssl.create_default_context(cafile=str(pki.dir / "ca.pem"))
+        ctx.set_ecdh_curve(curve)
+        with pytest.raises(httpx.ConnectError):
+            httpx.get(f"https://localhost:{g.port}/health", verify=ctx)
+    g.stop()
+    # The tool server may not be reached over a curve alone either.
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    c.load_cert_chain(pki.dir / "g0.pem", pki.dir / "g0.key")
+    c.set_ecdh_curve("X25519")
+    old = Tool()
+    old.server.socket = c.wrap_socket(old.server.socket, server_side=True)
+    up = json.dumps({"s": old.url.replace("http://127.0.0.1", "https://localhost")})
+    try:
+        for want, code, ran in (("require", 502, 0), ("prefer", 200, 1)):
+            g = gw(XCP_UPSTREAMS=up, SSL_CERT_FILE=str(pki.dir / "ca.pem"),
+                   **{**base, "XCP_PQ": want})
+            r = g.call(key=HYBRID)
+            assert r.status_code == code and len(old.ran) == ran, r.text
+            g.stop()
+    finally:
+        old.server.shutdown()
+
+
+@pytest.mark.skipif(ssl.OPENSSL_VERSION_INFO < (3, 5), reason="needs OpenSSL 3.5")
+def test_an_agent_with_an_mldsa_certificate(exe, tool, tmp_path):
+    from test_pq import certificates
+    # From a classical CA: OpenSSL 3.5 clients send a Go server no certificate that an
+    # ML-DSA CA signed. Go clients do. See docs/post-quantum.md.
+    fp = certificates(tmp_path, "mldsa", ca_kind="classical")
+    p = type("P", (), {"dir": tmp_path, "fp": {"a": fp}})()
+    for kind in ("pem", "key"):
+        (tmp_path / f"agent.{kind}").rename(tmp_path / f"a.{kind}")
+    g = Gateway(exe, p, tmp_path, tool, XCP_TLS_CERT=str(tmp_path / "server.pem"),
+                XCP_TLS_KEY=str(tmp_path / "server.key"), XCP_PQ="require",
+                XCP_MANDATE_SIGNERS=who_has(HYBRID))
+    try:
+        r = g.call(key=HYBRID)
+        assert r.status_code == 200, r.text
+    finally:
+        g.stop()
+
+
 def test_when_the_home_is_away_its_agents_wait(group, tool, pki):
     gs = {n: group(n) for n in ("g0", "g1", "g2")}
     assert gs["g0"].call("pay", {"cents": 60}).status_code == 200
@@ -922,6 +985,7 @@ def test_a_new_list_does_not_hand_out_new_budgets(group):
     ({"XCP_PROFILE": "production", "XCP_SECURITY": "0"}, "XCP_SECURITY"),
     ({"XCP_PROFILE": "production", "XCP_ADMIN_TOKEN": ""}, "XCP_ADMIN_TOKEN"),
     ({"XCP_POLICY_APPROVED_DIGEST": "0x1"}, "approved"),
+    ({"XCP_PQ": "require"}, "no post-quantum key"),
     ({"XCP_FAST_NODES": '{"a": {}}'}, "XCP_FAST_NODES"), ({"XCP_FAST_NODE": "a"}, "XCP_FAST_NODES")])
 def test_what_it_cannot_enforce_stops_it(pki, tmp_path, change, why):
     L.configuration(base_env(pki, tmp_path))

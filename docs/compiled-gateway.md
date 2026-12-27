@@ -12,7 +12,7 @@ lacks, it refuses to start and lists every such setting.
 | Does | Does not, so refuses to start |
 |---|---|
 | TLS 1.3, and the caller's certificate as its identity | Verifier services, ERC-8004, OAuth tokens |
-| Signed mandates, tiers, revocation | Purposes and the three tiers (Hell, Hearth, Heaven) |
+| Signed mandates, tiers, revocation, [post-quantum](post-quantum.md) signatures and TLS | Purposes and the three tiers (Hell, Hearth, Heaven) |
 | Policy: scopes, amounts, daily totals | Rules that need a person's approval |
 | Rate, in-flight and loop limits, retry keys | Approved tools (tool pins) |
 | Argument checks, and marking results that read like instructions | The decision engine |

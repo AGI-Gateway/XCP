@@ -46,7 +46,7 @@ from typing import Any, Optional
 from protocol.hashing import digest as _canonical_digest
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -289,11 +289,10 @@ def sign_receipt(private_key: str, receipt: Receipt) -> Receipt:
     if not _ETH:
         raise ReceiptError("eth-account required to sign receipts")
     typed = _typed(receipt.signing_payload(), receipt.chain_id, "Delivery")
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(encode_typed_data(full_message=typed),
-                               private_key=private_key).signature.hex()
-    receipt.payee_address = acct.address
-    receipt.signature = sig if sig.startswith("0x") else "0x" + sig
+    signed_by = _who(private_key)
+    sig = _sign(encode_typed_data(full_message=typed), private_key)
+    receipt.payee_address = signed_by
+    receipt.signature = sig
     return receipt
 
 
@@ -302,12 +301,11 @@ def accept_receipt(private_key: str, receipt: Receipt, payer_agent: int) -> Rece
     if not _ETH:
         raise ReceiptError("eth-account required to accept receipts")
     typed = _typed(receipt.signing_payload(), receipt.chain_id, "Acceptance")
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(encode_typed_data(full_message=typed),
-                               private_key=private_key).signature.hex()
+    signed_by = _who(private_key)
+    sig = _sign(encode_typed_data(full_message=typed), private_key)
     receipt.accepted_by = payer_agent
-    receipt.acceptor_address = acct.address
-    receipt.acceptance_sig = sig if sig.startswith("0x") else "0x" + sig
+    receipt.acceptor_address = signed_by
+    receipt.acceptance_sig = sig
     return receipt
 
 
@@ -351,8 +349,7 @@ def verify_receipt(receipt: Receipt, task: TaskSpec,
     elif _ETH:
         try:
             typed = _typed(receipt.signing_payload(), receipt.chain_id, "Delivery")
-            rec = Account.recover_message(encode_typed_data(full_message=typed),
-                                          signature=receipt.signature)
+            rec = _signer(encode_typed_data(full_message=typed), receipt.signature)
             if receipt.payee_address and rec.lower() != receipt.payee_address.lower():
                 problems.append("signature does not match the declared payee address")
             if expected_payee_address and rec.lower() != expected_payee_address.lower():
@@ -363,8 +360,7 @@ def verify_receipt(receipt: Receipt, task: TaskSpec,
     if receipt.acceptance_sig and _ETH:
         try:
             typed = _typed(receipt.signing_payload(), receipt.chain_id, "Acceptance")
-            rec = Account.recover_message(encode_typed_data(full_message=typed),
-                                          signature=receipt.acceptance_sig)
+            rec = _signer(encode_typed_data(full_message=typed), receipt.acceptance_sig)
             if receipt.acceptor_address and rec.lower() != receipt.acceptor_address.lower():
                 problems.append("acceptance signature does not match the acceptor address")
         except Exception as e:

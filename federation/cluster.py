@@ -65,7 +65,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -321,16 +321,15 @@ def sign_charter(authority_key: str, member_set: MemberSet, *,
         raise ClusterError("eth-account required to sign a cluster charter")
     if epoch < 1:
         raise ClusterError("epoch starts at 1")
-    acct = Account.from_key(authority_key)
+    signed_by = _who(authority_key)
     n = now or int(time.time())
     c = ClusterCharter(
         cluster_id=member_set.cluster_id, membership_root=member_set.root,
         policy_hash=policy_hash, epoch=epoch, not_before=n, not_after=n + ttl,
-        authority=acct.address, open=open)
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(c.payload(), chain_id)),
-        private_key=authority_key).signature.hex()
-    c.signature = sig if sig.startswith("0x") else "0x" + sig
+        authority=signed_by, open=open)
+    sig = _sign(
+        encode_typed_data(full_message=_typed(c.payload(), chain_id)), authority_key)
+    c.signature = sig
     return c
 
 
@@ -371,10 +370,9 @@ def verify_charter(charter: ClusterCharter, *, expected_cluster_id: str = "",
         problems.append("charter is unsigned")
     elif _ETH:
         try:
-            rec = Account.recover_message(
+            rec = _signer(
                 encode_typed_data(
-                    full_message=_typed(charter.payload(), chain_id)),
-                signature=bytes.fromhex(charter.signature[2:]))
+                    full_message=_typed(charter.payload(), chain_id)), charter.signature)
         except Exception as e:                      # noqa: BLE001
             problems.append(f"charter signature is malformed: {type(e).__name__}")
         else:
@@ -564,10 +562,9 @@ def sign_access_request(node_key: str, claim: MembershipClaim, *,
     n = now or int(time.time())
     req = AccessRequest(claim=claim, audience=audience.strip().lower(),
                         issued_at=n, expires_at=n + max(1, ttl))
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed_access(req.payload(), chain_id)),
-        private_key=node_key).signature.hex()
-    req.signature = sig if sig.startswith("0x") else "0x" + sig
+    sig = _sign(
+        encode_typed_data(full_message=_typed_access(req.payload(), chain_id)), node_key)
+    req.signature = sig
     return req
 
 
@@ -603,10 +600,9 @@ def verify_access_request(charter: ClusterCharter, req: AccessRequest, *,
         problems.append("access request is unsigned")
     elif _ETH:
         try:
-            rec = Account.recover_message(
+            rec = _signer(
                 encode_typed_data(
-                    full_message=_typed_access(req.payload(), chain_id)),
-                signature=bytes.fromhex(req.signature[2:]))
+                    full_message=_typed_access(req.payload(), chain_id)), req.signature)
         except Exception as e:                      # noqa: BLE001
             problems.append(f"access signature is malformed: {type(e).__name__}")
         else:

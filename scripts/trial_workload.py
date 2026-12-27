@@ -32,7 +32,7 @@ def prepare(d: Path, image: str, digest_: str) -> None:
     from cryptography.hazmat.primitives import hashes, serialization as ser
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
-    from eth_account import Account
+    from protocol.signing import generate, who_has
     from protocol import mandate as M
     from protocol.hashing import digest
     from trust import toolpins as P
@@ -68,26 +68,28 @@ def prepare(d: Path, image: str, digest_: str) -> None:
     cert("desk", ca, [DESK])
     cert("redis", ca, [REDIS])
     fp = digest(cert("agent", ca)[1].public_bytes(ser.Encoding.DER))
-    sponsor, approver, node = (Account.create() for _ in range(3))
+    sponsor, approver, node = (generate() for _ in range(3))       # hybrid keys
     url = f"http://{DESK}:9001/mcp"
     (d / "tools.json").write_text(json.dumps(P.sign(
-        {"servers": {"crm": {"url": url, "tools": [TOOL]}}}, approver.key.hex())))
+        {"servers": {"crm": {"url": url, "tools": [TOOL]}}}, approver)))
     (d / "policy.txt").write_text("* MAY mcp:tools/* [reversible]\n")
-    (d / "node").write_text("0x" + node.key.hex().removeprefix("0x"))
+    (d / "node").write_text(node)
     (d / "token").write_text(secrets.token_hex(32))
     (d / "redis-password").write_text(password := secrets.token_hex(24))
     (d / "redis-url").write_text(f"rediss://:{password}@{REDIS}:6379/0"
                                  "?ssl_ca_certs=/etc/xcp/tls/ca.crt")
     (d / "agent.json").write_text(json.dumps({"footprint": fp, "mandate": M.sign(
-        "0x" + sponsor.key.hex().removeprefix("0x"), agent=fp, scope=["mcp:tools/*"],
+        sponsor, agent=fp, scope=["mcp:tools/*"],
         not_after=int(time.time()) + 3600, mandate_id="trial")}))
     ns = lambda n: {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": n}}}
     (d / "values.yaml").write_text(yaml.safe_dump({
         "image": {"repository": image, "digest": digest_},
         "gateway": {"upstreams": {"crm": url}},
-        "authority": {"mandateSigners": [sponsor.address]},
+        # Nothing here rests on an elliptic curve alone but the certificates.
+        "postQuantum": "require",
+        "authority": {"mandateSigners": [who_has(sponsor)]},
         "production": {
-            "toolApprovers": [approver.address], "storage": {"size": "100Mi"},
+            "toolApprovers": [who_has(approver)], "storage": {"size": "100Mi"},
             "siem": {"url": f"https://{DESK}:8443/xcp", "caInTlsSecret": True},
             "network": {
                 "clients": [{"podSelector": {"matchLabels": {"xcp-client": "yes"}}}],

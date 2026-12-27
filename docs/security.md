@@ -34,6 +34,8 @@ expiry. Sessions are authenticated by channel-bound certificates, not bearer
 tokens — there's nothing in a request to lift and replay, which is exactly
 OWASP's prescription for MCP01.
 
+Signatures and connections can be [post-quantum](post-quantum.md).
+
 ### Accounting — what happened, provably
 *Addresses OWASP MCP08 (Lack of Audit/Telemetry).*
 

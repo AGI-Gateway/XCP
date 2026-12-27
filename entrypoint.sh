@@ -10,6 +10,11 @@ case "${ROLE:-gateway}" in
     export XCP_MAX_CONNECTIONS_PER_ADDRESS="${XCP_MAX_CONNECTIONS_PER_ADDRESS:-0}" ;;
 esac
 
+# Read by OpenSSL before any of our code runs, so it is set here.
+if [ "${XCP_PQ:-}" = require ]; then
+  export OPENSSL_CONF="$(cd "$(dirname "$0")" && pwd)/protocol/openssl-pq.cnf"
+fi
+
 case "${ROLE:-gateway}" in
   gateway)
     set -- core.gateway.xcp_gateway:app \

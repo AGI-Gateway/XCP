@@ -435,7 +435,7 @@ func openJournal(dir string, n int, use func(*val)) (*journal, error) {
 
 // checkpoint is one line that commits to where every chain stands. It has the form
 // telemetry.journal signs, with the heads digested into one.
-func (j *journal) checkpoint() []byte {
+func (j *journal) checkpoint() ([]byte, error) {
 	list, total := &val{kind: 'a'}, int64(0)
 	for _, c := range append([]*chain{j.meta}, j.calls...) {
 		p := c.at.Load().(point)
@@ -445,11 +445,14 @@ func (j *journal) checkpoint() []byte {
 	c := obj("at", num(time.Now().UnixMilli()), "gateway", text(conf.Gateway),
 		"head", text(digest(write(nil, list, true))), "seq", num(total))
 	if conf.nodeKey != nil {
-		s := signText(conf.nodeKey, "XCP-Journal-v1:"+digest(write(nil, c, true)))
+		s, e := signText(conf.nodeKey, "XCP-Journal-v1:"+digest(write(nil, c, true)))
+		if e != nil {
+			return nil, e
+		}
 		c.o = append(c.o, member{"signature", text(s)})
 	}
 	c.o = append(c.o, member{"chains", list})
-	return write(nil, c, false)
+	return write(nil, c, false), nil
 }
 
 // verifyDir is `xcp-fast verify DIR`.

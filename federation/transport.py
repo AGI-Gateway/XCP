@@ -70,7 +70,8 @@ from typing import Any, Iterable, Optional
 from protocol.hashing import digest as _canonical_digest
 
 try:
-    from eth_account import Account
+    from protocol.signing import (CannotCheck, sign as _sign, signer as _signer,
+                                  who_has as _who)
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -184,12 +185,11 @@ def sign_receipt(private_key: str, receipt: TransportReceipt,
     """Payer authorises one route. Without this the node has nothing to claim."""
     if not _ETH:
         raise TransportError("eth-account required to sign transport receipts")
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(receipt.billable_payload(), chain_id)),
-        private_key=private_key).signature.hex()
-    receipt.payer_address = acct.address
-    receipt.signature = sig if sig.startswith("0x") else "0x" + sig
+    signed_by = _who(private_key)
+    sig = _sign(
+        encode_typed_data(full_message=_typed(receipt.billable_payload(), chain_id)), private_key)
+    receipt.payer_address = signed_by
+    receipt.signature = sig
     return receipt
 
 
@@ -206,10 +206,9 @@ def verify_receipt(receipt: TransportReceipt, chain_id: int = 8453,
         problems.append("unsigned — a node cannot bill for a route nobody authorised")
     elif _ETH:
         try:
-            rec = Account.recover_message(
+            rec = _signer(
                 encode_typed_data(
-                    full_message=_typed(receipt.billable_payload(), chain_id)),
-                signature=receipt.signature)
+                    full_message=_typed(receipt.billable_payload(), chain_id)), receipt.signature)
             if receipt.payer_address and rec.lower() != receipt.payer_address.lower():
                 problems.append("signature does not match the declared payer")
         except Exception as e:
@@ -391,9 +390,11 @@ def prove_bad_signature(disclosure: dict[str, Any], chain_id: int = 8453) -> boo
     if not _ETH:
         raise TransportError("eth-account required")
     try:
-        rec = Account.recover_message(
-            encode_typed_data(full_message=_typed(disclosure["receipt"], chain_id)),
-            signature=disclosure["signature"])
+        # A good classical signature is no fraud, whatever this node accepts for itself.
+        rec = _signer(encode_typed_data(full_message=_typed(disclosure["receipt"], chain_id)),
+                      disclosure["signature"], strict=False)
+    except CannotCheck:
+        raise
     except Exception:
         return True
     return rec.lower() != str(disclosure.get("payerAddress", "")).lower()

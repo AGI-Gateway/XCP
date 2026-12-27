@@ -15,7 +15,9 @@
  * Node has no keccak256 and cannot recover a signer. Both come from @noble/curves,
  * pinned to a release that was itself audited; README.md says which and why.
  */
+import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import tlsModule from "node:tls";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 
@@ -39,11 +41,40 @@ export function recover(hash, signature) {
   } catch { return null; }                 // r or s out of range, or not on the curve
 }
 
+// ── hybrid signatures (protocol/signing.py) ────────────────────────────────
+// secp256k1 and ML-DSA-65 over the same bytes, and both must hold. ML-DSA is Node's own,
+// from 24.7. An older Node cannot check one, and does not start if it would have to.
+const MARK = "+mldsa65:", PREFIX = "mldsa65:", CONTEXT = Buffer.from("XCP");
+const SPKI = Buffer.from("308207b2300b0609608648016503040312038207a100", "hex");
+export const hasMlDsa = (() => {
+  try { return !!crypto.generateKeyPairSync("ml-dsa-65"); } catch { return false; }
+})();
+
+/** Who signed these bytes, or null. A hybrid is one name for both of its keys. */
+export function signerOf(signed, signature) {
+  const s = String(signature);
+  if (!s.startsWith(PREFIX)) return recover(keccak256(signed), s);
+  const text = s.slice(PREFIX.length), whole = Buffer.from(text, "base64url");
+  if (!hasMlDsa || whole.length !== 65 + 1952 + 3309 || whole.toString("base64url") !== text) {
+    return null;
+  }
+  const pub = whole.subarray(65, 65 + 1952);
+  try {
+    const key = crypto.createPublicKey({ key: Buffer.concat([SPKI, pub]), format: "der",
+                                         type: "spki" });
+    if (!crypto.verify(null, signed, { key, context: CONTEXT }, whole.subarray(65 + 1952))) {
+      return null;
+    }
+  } catch { return null; }
+  const who = recover(keccak256(signed), whole.subarray(0, 65).toString("hex"));
+  return who && who + MARK + digest(pub);
+}
+
 /** The signer of a plain-text message (EIP-191). */
 export function recoverText(text, signature) {
   const body = Buffer.from(text);
-  return recover(keccak256(Buffer.concat([
-    Buffer.from(`\x19Ethereum Signed Message:\n${body.length}`), body])), signature);
+  return signerOf(Buffer.concat([
+    Buffer.from(`\x19Ethereum Signed Message:\n${body.length}`), body]), signature);
 }
 
 // ── mandates (EIP-712) ─────────────────────────────────────────────────────
@@ -88,8 +119,7 @@ export function mandateRefusal(m, { footprint, scope, signers, chainId, now }) {
   const message = keccak256(Buffer.concat([
     MANDATE_TYPE, hashText(m.mandateId), hashText(m.delegator), hashText(m.agent),
     hashText(pythonList(scopes)), word(BigInt(m.notAfter))]));
-  const who = recover(keccak256(Buffer.concat([Buffer.from([0x19, 1]), domain, message])),
-                      m.signature);
+  const who = signerOf(Buffer.concat([Buffer.from([0x19, 1]), domain, message]), m.signature);
   if (!who) return "mandate signature is invalid";
   if (who !== m.delegator.toLowerCase()) return "mandate was not signed by its delegator";
   // A mandate root is not accepted: here it would be one the agent chose.
@@ -300,16 +330,44 @@ function addresses(env, name) {
   for (const s of (env[name] || "").split(",").map((x) => x.trim().toLowerCase())) {
     if (!s) continue;
     // A typo must not silently trust nobody.
-    if (!/^0x[0-9a-f]{40}$/.test(s)) throw new Error(`${name}: ${s} is not an address`);
+    if (!/^0x[0-9a-f]{40}(\+mldsa65:0x[0-9a-f]{64})?$/.test(s)) {
+      throw new Error(`${name}: ${s} is not an address`);
+    }
+    const hybrid = s.includes(MARK);
+    if (hybrid && !hasMlDsa) {
+      throw new Error(`${name}: ${s} signs with ML-DSA, which needs Node 24.7 or later`);
+    }
+    if (!hybrid && pqRequired(env)) {
+      throw new Error(`${name}: ${s} has no post-quantum key, and XCP_PQ=require`);
+    }
     out.add(s);
+  }
+  if (new Set([...out].map((s) => s.split("+")[0])).size !== out.size) {
+    throw new Error(`${name} lists one address twice`);
   }
   return out;
 }
+
+/** XCP_PQ=require: hybrid signatures, and hybrid key agreement for every connection. */
+function pqRequired(env) {
+  const v = (env.XCP_PQ || "prefer").trim().toLowerCase();
+  if (v !== "prefer" && v !== "require") throw new Error("XCP_PQ must be prefer or require");
+  return v === "require";
+}
+const HYBRID_GROUPS = "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024";
 
 /** Everything a Node gateway needs to decide who is asking. Throws if misconfigured. */
 export function trustFrom(env = process.env) {
   const signers = addresses(env, "XCP_MANDATE_SIGNERS");
   const chainId = Number(env.CHAIN_ID || 8453);
+  if (pqRequired(env)) {
+    try { tlsModule.createSecureContext({ ecdhCurve: HYBRID_GROUPS }); } catch {
+      throw new Error("XCP_PQ=require needs a Node built with OpenSSL 3.5 or later");
+    }
+    // Node's own default, so it holds for the tool servers and Redis as well.
+    tlsModule.DEFAULT_ECDH_CURVE = HYBRID_GROUPS;
+    tlsModule.DEFAULT_MIN_VERSION = "TLSv1.3";
+  }
   let standing = null, tls = null;
   if (env.XCP_TLS_CERT) {
     if (!env.XCP_TLS_KEY || !env.XCP_CLIENT_CA_BUNDLE) {

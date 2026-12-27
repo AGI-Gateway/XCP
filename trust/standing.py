@@ -156,9 +156,8 @@ def _message(case: dict[str, Any]):
 
 def vote(case: dict[str, Any], private_key: str) -> dict[str, Any]:
     """Add one judge's signature to a case."""
-    from eth_account import Account
-    sig = Account.sign_message(_message(case), private_key=private_key).signature.hex()
-    sig = sig if sig.startswith("0x") else "0x" + sig
+    from protocol.signing import sign as _sign
+    sig = _sign(_message(case), private_key)
     return {**case, "signatures": [*case.get("signatures", []), sig]}
 
 
@@ -178,11 +177,17 @@ class Standing:
         self.register, self.audience = register, audience
         self._lock = threading.RLock()
         self.reach = reach or Reach()
-        self.judges = {j.strip().lower() for j in judges if j.strip()}
+        from protocol.signing import SigningError, address_of, names
+        try:
+            self.judges = names(judges, "XCP_JUDGES")
+        except SigningError as e:
+            raise StandingError(str(e))
         if self.judges and len(self.judges) < MIN_JUDGES:
             raise StandingError(f"XCP_JUDGES needs at least {MIN_JUDGES} judges; "
                                 "fewer is an opinion, not a consensus")
-        both = self.judges & {e.signer for e in register.entries.values()}
+        # By address: a judge is the same person with and without a post-quantum key.
+        signed = {address_of(e.signer) for e in register.entries.values()}
+        both = {j for j in self.judges if address_of(j) in signed}
         if both:
             raise StandingError("a judge may not judge purposes they signed: "
                                 + ", ".join(sorted(both)))
@@ -323,7 +328,7 @@ class Standing:
     @_one_at_a_time
     def judge(self, case: Any) -> str:
         """Apply a signed case. Raises StandingError, or returns the new standing."""
-        from eth_account import Account
+        from protocol.signing import signer as _signer
         if not self.judges:
             raise StandingError("no judges are configured")
         if not (isinstance(case, dict) and set(case) == _CASE | {"signatures"}
@@ -344,8 +349,7 @@ class Standing:
         voted = set()
         for sig in case["signatures"]:
             try:
-                voted.add(Account.recover_message(_message(case),
-                                                  signature=sig).lower())
+                voted.add(_signer(_message(case), sig))
             except Exception:
                 continue
         voted &= self.judges

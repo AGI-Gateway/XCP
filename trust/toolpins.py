@@ -79,27 +79,31 @@ def _by_name(server: str, tools: Any) -> dict[str, dict[str, Any]]:
 
 
 def sign(doc: dict[str, Any], key: str, now: Optional[int] = None) -> dict[str, Any]:
-    from eth_account import Account
+    from protocol.signing import sign as _sign
     doc = _signed_part({**doc, "version": 1,
                         "approvedAt": int(time.time()) if now is None else now})
     for s, d in doc["servers"].items():
         _by_name(s, d["tools"])
-    sig = Account.sign_message(_message(doc), private_key=key).signature.hex()
-    return {**doc, "signature": sig if sig.startswith("0x") else "0x" + sig}
+    sig = _sign(_message(doc), key)
+    return {**doc, "signature": sig}
 
 
 class ToolPins:
     def __init__(self, doc: dict[str, Any], approvers: Iterable[str],
                  upstreams: Optional[dict[str, str]] = None, ttl: float = 300,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        from eth_account import Account
-        allowed = {a.strip().lower() for a in approvers if a.strip()}
+        from protocol.signing import signer as _signer
+        from protocol.signing import SigningError, names
+        try:
+            allowed = names(approvers, "XCP_TOOL_APPROVERS")
+        except SigningError as e:
+            raise ToolPinError(str(e))
         if not allowed:
             raise ToolPinError("XCP_TOOL_APPROVERS must list who may approve tools")
         try:
             if doc["version"] != 1:
                 raise ToolPinError(f"unknown version {doc['version']!r}")
-            who = Account.recover_message(_message(doc), signature=doc["signature"])
+            who = _signer(_message(doc), doc["signature"])
             self.servers = {s: _by_name(s, d["tools"]) for s, d in doc["servers"].items()}
             urls = {s: d["url"] for s, d in doc["servers"].items()}
         except ToolPinError:

@@ -48,6 +48,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, Optional
 
 from protocol.hashing import digest
+from protocol.signing import names
 
 DAY = 86400
 PENDING_PER_AGENT = 100
@@ -77,12 +78,12 @@ def _message(request: dict[str, Any], verdict: str):
 
 
 def sign_approval(request: dict[str, Any], verdict: str, key: str) -> dict[str, str]:
-    from eth_account import Account
+    from protocol.signing import sign as _sign
     if verdict not in ("approve", "refuse"):
         raise BrakeError("verdict must be approve or refuse")
-    sig = Account.sign_message(_message(request, verdict), private_key=key).signature.hex()
+    sig = _sign(_message(request, verdict), key)
     return {"id": request["id"], "verdict": verdict,
-            "signature": sig if sig.startswith("0x") else "0x" + sig}
+            "signature": sig}
 
 
 # ── the call, and what to do with it ───────────────────────────────────────
@@ -153,7 +154,7 @@ class Brakes:
                  approvers: Iterable[str] = (), loop: tuple[int, int] = (20, 60),
                  failures: int = 10, clock: Callable[[], float] = time.time) -> None:
         self.audience, self._clock = audience, clock
-        self.approvers = frozenset(a.strip().lower() for a in approvers if a.strip())
+        self.approvers = names(approvers, "XCP_APPROVERS")
         self._loop, self._failures = loop, failures
         self._lock = threading.Lock()
         self._recent: OrderedDict[tuple, deque] = OrderedDict()
@@ -243,7 +244,7 @@ class Brakes:
 
     def decide(self, answer: Any) -> str:
         """Record an approver's signed verdict on a waiting request."""
-        from eth_account import Account
+        from protocol.signing import signer as _signer
         if not self.approvers:
             raise BrakeError("no approvers are configured")
         if not (isinstance(answer, dict) and all(
@@ -257,9 +258,8 @@ class Brakes:
                 raise BrakeError("no such request is waiting")
             try:
                 # Over the stored request, so what was signed is what will run.
-                who = Account.recover_message(
-                    _message(json.loads(row[0]), answer["verdict"]),
-                    signature=answer["signature"]).lower()
+                who = _signer(
+                    _message(json.loads(row[0]), answer["verdict"]), answer["signature"])
             except Exception:                           # noqa: BLE001
                 raise BrakeError("the signature is invalid")
             if who not in self.approvers:

@@ -58,7 +58,11 @@ A JSON object (compact) proving authorization for the specific action:
 - `leaf` — keccak of the canonical mandate fields; recomputed, never trusted
 - `proof` — Merkle inclusion path to the session's `mandateRoot`
 - `signature` — the delegator's EIP-712 signature over all of the above except
-  `leaf` and `proof`
+  `leaf` and `proof`. Classical: `0x` and 65 bytes of secp256k1. Hybrid: `mldsa65:` and,
+  as unpadded base64url, those 65 bytes, the ML-DSA-65 public key (1952) and an ML-DSA-65
+  signature (3309, context `XCP`) of the same bytes the classical one hashes. Both must
+  hold. The `delegator` is then `0x<address>+mldsa65:0x<Keccak-256 of the public key>`.
+  See [post-quantum cryptography](post-quantum.md)
 
 A mandate counts only if its delegator is trusted: listed in
 `XCP_MANDATE_SIGNERS`, or committed to in the session's on-chain mandate root.
