@@ -196,7 +196,7 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
         "ClientCA": get("XCP_CLIENT_CA_BUNDLE"),
         "Gateway": "/".join(filter(None, (get("XCP_GATEWAY_ID", "gw-local"), get("XCP_FAST_NODE")))),
         "Journal": get("XCP_JOURNAL"),
-        "JournalBytes": number("XCP_FAST_JOURNAL_FILE_MB", "1024", 1, 1 << 20) << 20,
+        "JournalBytes": number("XCP_FAST_JOURNAL_FILE_MB", "256", 1, 1 << 20) << 20,
         "AnswerBytes": number("XCP_FAST_ANSWER_MB", "256", 1, 1 << 20) << 20,
         "MaxKeys": number("XCP_FAST_MAX_KEYS", "5000000", 1000),
         "Threads": number("XCP_FAST_THREADS", "0", 0, 1024),

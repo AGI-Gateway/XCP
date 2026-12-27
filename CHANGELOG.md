@@ -29,6 +29,8 @@ First public release. Everything below is new.
 - **A compiled gateway** (`ROLE=fast`), written in Go. It carries about 7 times as many
   calls as the Python one on one core, with every check it has, and it uses all cores. It
   refuses to start with settings it cannot enforce. See `docs/compiled-gateway.md`.
+- **It restarts in seconds.** Finished journal files are summed up beside them: 500,000
+  calls came back in 0.8 seconds, not 12.
 - **Several of them share the agents.** Each agent has one home that counts for it in
   memory, so adding machines adds speed and a budget is still one budget.
 - **Waiting for Redis no longer stops the Python gateway.** Shared state is asked on

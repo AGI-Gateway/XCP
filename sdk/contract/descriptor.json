@@ -342,8 +342,8 @@
         "unsafe": false
       },
       {
-        "default": "1024",
-        "description": "ROLE=fast: size at which the journal goes on in a new file.",
+        "default": "256",
+        "description": "ROLE=fast: size at which the journal goes on in a new file. A restart reads the unfinished one in full, and a summary of the others.",
         "name": "XCP_FAST_JOURNAL_FILE_MB",
         "required": false,
         "role": "gateway",

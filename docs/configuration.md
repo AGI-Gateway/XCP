@@ -53,7 +53,7 @@ These are absent rather than pinned to a safe value, because a profile is a file
 | `XCP_ENTRA_TENANT` | — | Microsoft Entra tenant id (a GUID). Sets the issuer and signing keys. Tokens must be mTLS proof-of-possession tokens; ordinary Entra bearer tokens are refused. |
 | `XCP_FAST_ANSWER_MB` | `256` | ROLE=fast: memory for answers given again to a retry. One that no longer fits is not repeated, and the call is not made again. |
 | `XCP_FAST_BINARY` | — | ROLE=fast: where the compiled gateway is, if not beside core/fastpath. |
-| `XCP_FAST_JOURNAL_FILE_MB` | `1024` | ROLE=fast: size at which the journal goes on in a new file. |
+| `XCP_FAST_JOURNAL_FILE_MB` | `256` | ROLE=fast: size at which the journal goes on in a new file. A restart reads the unfinished one in full, and a summary of the others. |
 | `XCP_FAST_MAX_KEYS` | `5000000` | ROLE=fast: retry keys held for their 24 hours. Calls with a new key are refused when it is full. |
 | `XCP_FAST_NODE` | — | ROLE=fast, several gateways: which one in XCP_FAST_NODES this is. |
 | `XCP_FAST_NODES` | — | ROLE=fast: the gateways that share the agents, as {"a": {"url": "https://a:8080", "footprint": "0x…"}, …}. Each agent is decided for by one of them, and any of them can be called. |

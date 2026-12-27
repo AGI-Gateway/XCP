@@ -616,6 +616,14 @@ def test_a_journal_in_many_files_is_one_chain(gw, exe, tmp_path):
     g.stop(signal.SIGTERM)
     fs = sorted((tmp_path / "journal").glob("c000-*.jsonl"))
     assert len(fs) >= 2 and verified(exe, tmp_path / "journal")[0]
+    # What the finished file comes to was written beside it, so it can go.
+    assert fs[0].with_suffix(".sum").exists()
+    kept = fs[0].read_bytes()
+    fs[0].unlink()
+    g.start()
+    assert g.call("pay", {"cents": 60}).status_code == 403
+    assert "reading all" not in g.stop()
+    fs[0].write_bytes(kept)
     os.utime(fs[0], (1, 1))                             # long ago, so it is not read again
     g.start()
     assert g.call("pay", {"cents": 60}).status_code == 403
@@ -624,6 +632,11 @@ def test_a_journal_in_many_files_is_one_chain(gw, exe, tmp_path):
     assert verified(exe, tmp_path / "journal")[0]
     fs[1].write_bytes(b"".join(fs[1].read_bytes().splitlines(keepends=True)[1:]))
     assert not verified(exe, tmp_path / "journal")[0]
+
+
+def test_a_restart_remembers_the_same_from_summaries():
+    subprocess.run(["go", "test", *(["-race"] if os.getenv("XCP_FAST_RACE") else []), "-count=3",
+                    "-run", "Restart|KeyStays", "."], cwd=GO, check=True)
 
 
 def test_one_gateway_at_a_time_uses_a_journal(gw):

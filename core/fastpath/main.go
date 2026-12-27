@@ -1019,11 +1019,10 @@ func run(path string) error {
 	}
 	t0 := time.Now()
 	n := min(64, runtime.GOMAXPROCS(0))
-	if jr, e = openJournal(conf.Journal, n, restore); e != nil {
+	if jr, e = openJournal(conf.Journal, n, restoreMeta); e != nil {
 		return fmt.Errorf("journal: %w\nBudgets and retries are read from it, so it has to be whole. "+
 			"Find out what happened to it before moving it aside", e)
 	}
-	replaying.Clear()
 	live := 0
 	for i := range agents.s {
 		live += len(agents.s[i].m)

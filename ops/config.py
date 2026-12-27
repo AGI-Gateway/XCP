@@ -319,8 +319,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_FAST_RING_RESET", R.GATEWAY, "0",
             "ROLE=fast: 1 starts once after XCP_FAST_NODES changed. Agents that move "
             "begin new budgets and forget their retry keys."),
-    Setting("XCP_FAST_JOURNAL_FILE_MB", R.GATEWAY, "1024",
-            "ROLE=fast: size at which the journal goes on in a new file."),
+    Setting("XCP_FAST_JOURNAL_FILE_MB", R.GATEWAY, "256",
+            "ROLE=fast: size at which the journal goes on in a new file. A restart reads "
+            "the unfinished one in full, and a summary of the others."),
     Setting("XCP_FAST_ANSWER_MB", R.GATEWAY, "256",
             "ROLE=fast: memory for answers given again to a retry. One that no longer "
             "fits is not repeated, and the call is not made again."),

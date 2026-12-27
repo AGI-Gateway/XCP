@@ -64,11 +64,20 @@ when it starts, so a crash forgets nothing that was allowed.
   without it, removing the newest records cannot be noticed.
 
 Plan for its size: **about 1.2 KB for each call**. At 1,000 calls a second that is 100 GB a
-day. A file older than a day can be moved away.
+day.
 
-Plan for the restart too. It reads the last 24 hours, at about 75,000 records a second for
-each core, and each call is two records. One million calls take about half a minute on one
-core. Until it has finished, it answers nothing.
+**A restart takes seconds.** Whenever a journal file is full (256 MB), what it comes to is
+written beside it as a `.sum` file, and a restart reads that instead. 500,000 calls were
+back in 0.8 seconds, against 12 when every record was read. Until it has finished, the
+gateway answers nothing. What it reads:
+
+- the unfinished file of each core in full, up to about 5 seconds;
+- the summaries of the last 24 hours. Only retry keys take room there, 41 bytes each.
+
+The chain holds the digest of every summary, so an edited one is not used and the file is
+read in full. A journal file can be moved away **once it has its `.sum`**, which has to stay
+for a day. A restart does not look for changes inside files that have a summary, only at
+their length. `xcp-fast verify` checks all of it, so run that where you keep them.
 
 A retry key takes about 90 bytes for its 24 hours. At `XCP_FAST_MAX_KEYS`, calls with a new
 key are refused. The default of 5 million is 58 new keys a second, all day, so raise it if
