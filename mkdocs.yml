@@ -1,5 +1,5 @@
 site_name: XCP
-site_description: A trust layer for agents that call tools and agents they don't own.
+site_description: XCP, the eXtended Control Protocol. A trust layer for agents that call tools and agents they don't own.
 site_url: https://agi-gateway.github.io/XCP/
 repo_url: https://github.com/AGI-Gateway/XCP
 repo_name: AGI-Gateway/XCP

@@ -216,6 +216,21 @@ def test_the_documentation_site_lists_the_diagrams():
     assert "diagrams.md" in nav, "mkdocs nav does not include the diagrams"
 
 
+def test_the_project_has_one_full_name():
+    import re
+    import subprocess
+    old = re.compile(r"(Multi-Model\s+(Secure\s+)?|e?xtended\s+)Context\s+Protocol", re.I)
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
+                           check=True).stdout.splitlines()
+    # The changelog says what the names used to be.
+    stale = [f for f in files if f not in ("CHANGELOG.md", "tests/test_docs.py")
+             and (ROOT / f).is_file() and old.search((ROOT / f).read_text(errors="ignore"))]
+    assert not stale, f"an old full name is still in {stale}"
+    for f in ("README.md", "docs/index.md", "docs/architecture.md",
+              "rfc/draft-xcp-trust-envelope-00.txt"):
+        assert "eXtended Control Protocol" in (ROOT / f).read_text(), f
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

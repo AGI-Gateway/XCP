@@ -1,6 +1,11 @@
-# XCP
+# XCP: the eXtended Control Protocol
 
 **A trust layer for agents that call tools and agents they don't own.**
+
+> **Not to be confused with** other things called XCP: the Explicit Control Protocol for
+> network congestion, the powerline home-network protocol also named eXtended Control
+> Protocol, ASAM's XCP for calibrating vehicle electronics, or Counterparty's XCP token.
+> This project is unrelated to all of them.
 
 Agents can find each other now. They still can't trust each other. Discovery
 standards tell an agent *where* a capability lives and verify a domain once, when

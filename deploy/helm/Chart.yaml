@@ -1,6 +1,6 @@
 apiVersion: v2
 name: xcp
-description: XCP — trust layer for cross-organisation agent interaction
+description: XCP, the eXtended Control Protocol — trust layer for cross-organisation agent interaction
 type: application
 version: 0.1.0
 appVersion: "0.1.0"

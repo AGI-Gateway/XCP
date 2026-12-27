@@ -1,5 +1,5 @@
 """
-xcp_gateway — reference XCP gateway (Multi-Model Secure Context Protocol).
+xcp_gateway — reference XCP gateway (eXtended Control Protocol).
 
 The gateway is the trust boundary. It:
   1. Opens channel-bound sessions and binds the certificate footprint to an
