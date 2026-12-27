@@ -1,5 +1,5 @@
 """
-xcp_server — reference XCP-aware MCP server (Multi-Model Secure Context Protocol).
+xcp_server — reference XCP-aware MCP server (eXtended Control Protocol).
 
 An MCP server that sits behind an XCP gateway. It speaks ordinary MCP
 (JSON-RPC: initialize / tools/list / tools/call) so unmodified MCP clients

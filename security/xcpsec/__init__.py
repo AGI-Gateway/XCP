@@ -1,5 +1,5 @@
 """
-xcpsec — optional security library for XCP (Multi-Model Secure Context Protocol).
+xcpsec — optional security library for XCP (eXtended Control Protocol).
 
 An opt-in layer that hardens an XCP deployment against three threat classes the
 core protocol deliberately leaves to the application:

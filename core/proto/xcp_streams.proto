@@ -1,6 +1,6 @@
 // xcp_streams.proto — XCP direct-connection gRPC service
 // =========================================================
-// XCP — the Multi-Model Secure Context Protocol — multiplexes three
+// XCP — the eXtended Control Protocol — multiplexes three
 // independent bidirectional streams, each carried as its own HTTP/2 stream
 // across the SAME mTLS TCP session established with an XCP gateway:
 //

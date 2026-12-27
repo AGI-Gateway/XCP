@@ -1,4 +1,4 @@
-// Package xcp is a Go client for XCP (Multi-Model Secure Context Protocol).
+// Package xcp is a Go client for XCP (eXtended Control Protocol).
 //
 // It implements the XCP session flow against an XCP gateway: open a
 // channel-bound mTLS session, then call tools (A2T), delegate to peers (A2A),

@@ -1,5 +1,5 @@
 """
-xcp_client — Python client for XCP (Multi-Model Secure Context Protocol).
+xcp_client — Python client for XCP (eXtended Control Protocol).
 
 A small, dependency-light client that implements the XCP session flow against
 an XCP gateway:

@@ -1,6 +1,6 @@
 # XCP Architecture
 
-XCP — the Multi-Model Secure Context Protocol — is a control plane that rides
+XCP — the eXtended Control Protocol — is a control plane that rides
 alongside MCP, A2A, and payment rails rather than replacing them. This document
 describes the moving parts and why they're arranged this way.
 

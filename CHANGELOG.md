@@ -12,6 +12,12 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### One full name
+
+- **XCP stands for eXtended Control Protocol.** The code said "Multi-Model Secure Context Protocol" and
+  the draft specification said "eXtended Context Protocol". Only the full name changed:
+  settings, headers, packages, signed messages and `xcp` commands are as they were.
+
 ### Several gateways as one, and signatures everywhere
 
 - **Shared state.** With `XCP_SHARED_STATE`, gateways share retries, budgets, approvals,

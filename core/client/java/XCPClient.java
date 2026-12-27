@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Java client for XCP (Multi-Model Secure Context Protocol).
+ * Java client for XCP (eXtended Control Protocol).
  *
  * <p>Opens a channel-bound session to an XCP gateway and drives the three
  * interaction types (A2T tool calls, A2A delegation, T2T chaining) with a

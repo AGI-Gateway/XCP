@@ -1,7 +1,7 @@
 {
   "name": "@agi-gateway/xcp",
   "version": "0.1.0",
-  "description": "XCP client and protocol primitives: per-call authority decisions for AI agents, tools and federated nodes.",
+  "description": "XCP (eXtended Control Protocol) client and protocol primitives: per-call authority decisions for AI agents, tools and federated nodes.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
