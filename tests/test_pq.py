@@ -302,6 +302,15 @@ def test_require_is_tried_and_not_assumed(tmp_path):
 
 
 @needs_35
+def test_the_self_test_needs_no_disk_and_leaves_nothing_open():
+    r = python("import os, tempfile; from protocol import pq; tempfile.tempdir = '/nowhere'\n"
+               "n = len(os.listdir('/proc/self/fd'))\n"
+               "print([pq.classical_tls() for _ in range(3)], len(os.listdir('/proc/self/fd')) - n)",
+               OPENSSL_CONF=CNF)
+    assert r.stdout.strip() == "['', '', ''] 0", r.stdout + r.stderr
+
+
+@needs_35
 def test_a_gateway_does_not_start_on_a_promise_it_cannot_keep():
     go = "import core.gateway.xcp_gateway"
     me = S.who_has(KEY)

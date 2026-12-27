@@ -37,7 +37,6 @@ _CURVES = ("X25519", "prime256v1", "secp384r1", "secp521r1", "X448")
 def _throwaway() -> str:
     """A certificate that no one will trust, for the self-test."""
     import datetime
-    import tempfile
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization as s
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -48,9 +47,15 @@ def _throwaway() -> str:
             .public_key(key.public_key()).serial_number(1)
             .not_valid_before(now - datetime.timedelta(days=1))
             .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+    pem = (key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption())
+           + cert.public_bytes(s.Encoding.PEM))
+    if hasattr(os, "memfd_create"):         # a container may have nowhere to write
+        fd = os.memfd_create("xcp-self-test")
+        os.write(fd, pem)
+        return f"/proc/self/fd/{fd}"
+    import tempfile
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pem") as f:
-        f.write(key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption())
-                + cert.public_bytes(s.Encoding.PEM))
+        f.write(pem)
     return f.name
 
 
@@ -94,7 +99,11 @@ def classical_tls() -> str:
         return f"the TLS self-test failed ({e})"
     finally:
         try:
-            os.unlink(_throwaway())
+            f = _throwaway()
+            if f.startswith("/proc/self/fd/"):
+                os.close(int(f.rsplit("/", 1)[1]))
+            else:
+                os.unlink(f)
         except OSError:
             pass
         _throwaway.cache_clear()

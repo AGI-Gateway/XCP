@@ -29,9 +29,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
+# This library is also used by itself, with the repository not on the path.
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 try:
     from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
