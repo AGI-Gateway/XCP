@@ -158,7 +158,7 @@ def test_the_runbook_names_the_irreversible_failure_first():
 
 def test_the_runbook_cites_measured_capacity_not_guesses():
     rb = (ROOT / "docs" / "runbook.md").read_text()
-    assert "0.21 ms" in rb and "make bench" in rb
+    assert "440 to 540" in rb and "make bench" in rb
 
 
 def test_the_runbook_says_what_to_capture_before_restarting():

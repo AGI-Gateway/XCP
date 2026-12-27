@@ -7,6 +7,7 @@ race separate connections, stop Redis, and run two gateway processes.
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import http.server
 import json
@@ -337,6 +338,106 @@ def test_no_conflict_is_lost_when_gateways_race(pair):
     assert sorted(c["reason"] for c in got) == list("01234567")
 
 
+def test_one_gateway_decides_on_many_threads(pair):
+    gate, go = pair(), threading.Barrier(8)
+
+    def refused(i):
+        go.wait()
+        return gate.conflict(TP.FP, TP.PID, TP.GOOD, str(i))
+
+    def asked(_):
+        go.wait()
+        return gate.admit(TP.FP, TP.PID, TP.GOOD, [TP.MID]).refusal
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(refused, range(8))) == ["recorded for the judges"] * 8
+        got = list(pool.map(asked, range(8)))
+    assert got.count("") == 3, "three calls are allowed before a person looks"
+    flow = gate.report()["workflows"][0]
+    assert len(flow["conflicts"]) == 8 and flow["calls"] == 3
+
+
+@contextlib.contextmanager
+def far(port, delay):
+    """The same Redis, `delay` seconds away."""
+    async def run(ready, stop):
+        async def pipe(a, b, wait):
+            with contextlib.suppress(OSError):
+                while x := await a.read(65536):
+                    await asyncio.sleep(wait)
+                    b.write(x)
+            b.close()
+
+        async def one(r, w):
+            r2, w2 = await asyncio.open_connection("127.0.0.1", port)
+            await asyncio.gather(pipe(r, w2, delay), pipe(r2, w, 0))
+        s = await asyncio.start_server(one, "127.0.0.1", 0)
+        ready.append((asyncio.get_running_loop(), s.sockets[0].getsockname()[1]))
+        await stop.wait()
+    ready, stop = [], asyncio.Event()
+    t = threading.Thread(target=lambda: asyncio.run(run(ready, stop)), daemon=True)
+    t.start()
+    while not ready:
+        time.sleep(0.01)
+    yield f"redis://127.0.0.1:{ready[0][1]}/0"
+    ready[0][0].call_soon_threadsafe(stop.set)
+    t.join(5)
+
+
+def test_a_distant_redis_delays_an_agent_and_not_the_others(url, server):
+    with tool() as (up, calls), far(server.port, 0.15) as there, service(
+            XCP_SHARED_STATE=there, XCP_UPSTREAMS=json.dumps({"s": up}), XCP_LOOP_LIMIT="0", XCP_RATE_LIMIT="0",
+            XCP_MANDATE_SIGNERS=addr(SPONSOR)) as base:
+        agents = [f"0x{i:064x}" for i in range(1, 13)]
+
+        def go(fp):
+            httpx.post(base + "/v1/session/open", timeout=30, json={
+                "footprint": fp, "agentId": 7, "tier": "A1xH1"})
+            t = time.time()
+            r = httpx.post(base + "/v1/a2t/call", timeout=30, headers={
+                "xcp-agent-identity": f"7;8453;{fp}", "xcp-mandate": json.dumps(M.sign(
+                    SPONSOR, agent=fp, scope=["mcp:tools/*"],
+                    not_after=int(time.time()) + 600, mandate_id="m"))},
+                json={"server": "s", "tool": "read"})
+            return r.status_code, time.time() - t
+        alone = go("0x" + "ee" * 32)
+        t = time.time()
+        with ThreadPoolExecutor(12) as pool:
+            got = list(pool.map(go, agents))
+        assert {c for c, _ in got} == {200} == {alone[0]} and len(calls) == 13
+        # In a queue the twelve would take twelve times as long as one.
+        assert time.time() - t < 4 * alone[1], (time.time() - t, alone)
+
+
+def test_an_agent_that_hangs_up_is_not_charged_for_a_call_not_made():
+    code = '''
+import asyncio, threading, time
+from core.gateway import xcp_gateway as g
+from concurrent.futures import ThreadPoolExecutor
+g._POOL = ThreadPoolExecutor(1)
+undone, ran = [], []
+def step(n):
+    time.sleep(0.2); ran.append(n); return n
+async def main():
+    a = asyncio.create_task(g._off(step, "a", undo=undone.append))
+    b = asyncio.create_task(g._off(step, "b", undo=undone.append))   # still in the queue
+    c = asyncio.create_task(g._off(step, "c", undo=undone.append))
+    await asyncio.sleep(0.05)
+    a.cancel(); b.cancel()
+    assert await c == "c"
+    for t in (a, b):
+        try: await t
+        except asyncio.CancelledError: continue
+        raise SystemExit("not cancelled")
+    await asyncio.sleep(0.1)
+asyncio.run(main())
+assert ran == ["a", "b", "c"] and undone == ["a", "b"], (ran, undone)
+'''
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("XCP_")}
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
+                       env={**clean, "PYTHONPATH": str(ROOT)})
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 # ── when Redis is wrong or gone ────────────────────────────────────────────
 def test_nothing_is_decided_without_redis(server, url, pair):
     b, lim, st = SharedBrakes(Store(url)), SharedLimiter(Store(url)), pair()
@@ -378,8 +479,10 @@ def tool():
         calls: list = []
 
         def do_POST(self):
-            Tool.calls.append(self.rfile.read(int(self.headers["content-length"])))
-            time.sleep(0.3)
+            said = self.rfile.read(int(self.headers["content-length"]))
+            if json.loads(said)["method"] == "tools/call":  # not when asked what it speaks
+                Tool.calls.append(said)
+                time.sleep(0.3)
             out = json.dumps({"result": {"n": len(Tool.calls)}}).encode()
             self.send_response(200)
             self.send_header("content-type", "application/json")

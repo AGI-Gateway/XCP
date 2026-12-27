@@ -300,6 +300,30 @@ SETTINGS: tuple[Setting, ...] = (
             "retries, budgets, approvals, rate and concurrency limits, sessions, "
             "revocations and standing. Set it on the verifiers too. Node gateways and "
             "generated wrappers read it as well. Calls stop if it cannot be reached.", secret=True),
+    Setting("XCP_SHARED_THREADS", R.GATEWAY, "64",
+            "Threads that wait for shared state (XCP_SHARED_STATE) or the verifier "
+            "(XCP_VERIFY_URL), so one agent's wait does not hold up the others."),
+    Setting("XCP_FAST_THREADS", R.GATEWAY, "0",
+            "ROLE=fast: processor cores to use. 0 is all it is given."),
+    Setting("XCP_FAST_NODE", R.GATEWAY, "",
+            "ROLE=fast, several gateways: which one in XCP_FAST_NODES this is."),
+    Setting("XCP_FAST_NODES", R.GATEWAY, "",
+            'ROLE=fast: the gateways that share the agents, as {"a": {"url": '
+            '"https://a:8080", "footprint": "0x…"}, …}. Each agent is decided for by '
+            "one of them, and any of them can be called."),
+    Setting("XCP_FAST_RING_RESET", R.GATEWAY, "0",
+            "ROLE=fast: 1 starts once after XCP_FAST_NODES changed. Agents that move "
+            "begin new budgets and forget their retry keys."),
+    Setting("XCP_FAST_JOURNAL_FILE_MB", R.GATEWAY, "1024",
+            "ROLE=fast: size at which the journal goes on in a new file."),
+    Setting("XCP_FAST_ANSWER_MB", R.GATEWAY, "256",
+            "ROLE=fast: memory for answers given again to a retry. One that no longer "
+            "fits is not repeated, and the call is not made again."),
+    Setting("XCP_FAST_MAX_KEYS", R.GATEWAY, "5000000",
+            "ROLE=fast: retry keys held for their 24 hours. Calls with a new key are "
+            "refused when it is full."),
+    Setting("XCP_FAST_BINARY", R.GATEWAY, "",
+            "ROLE=fast: where the compiled gateway is, if not beside core/fastpath."),
     Setting("XCP_REPLICA_ID", R.GATEWAY, "",
             "Names one replica in its journal, as GATEWAY_ID/REPLICA_ID. Replicas "
             "share XCP_GATEWAY_ID and keep a journal each."),
@@ -323,6 +347,13 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_TOOL_RESULTS", R.GATEWAY, "mark",
             "What to do with a tool result that reads like instructions: `mark` "
             "warns the agent beside the result, `withhold` hides the result."),
+    Setting("XCP_UPSTREAM_CLIENT", R.GATEWAY, "auto",
+            "Library that calls tool servers. `auto` uses aiohttp where it is "
+            "installed, which costs a quarter of the processor time. `httpx` uses "
+            "httpx."),
+    Setting("XCP_MCP_ORIGINS", R.GATEWAY, "",
+            "Comma-separated web origins that may use the standard MCP endpoint, "
+            "/mcp, from a browser. Unset, a request with an Origin header is refused."),
     Setting("XCP_TOOL_PINS", R.GATEWAY, "",
             "Path to the signed list of approved tools. Set, a tool that is not in "
             "it, or whose live definition differs, is refused. The gateway REFUSES "

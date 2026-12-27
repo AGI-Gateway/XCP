@@ -35,9 +35,11 @@ Status: XCP is a draft proposal.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Optional
@@ -278,8 +280,8 @@ class Store:
 
     @contextmanager
     def up(self):
-        # Requests are served on one loop. After a failure, say no at once for a
-        # second instead of making every caller wait for its own timeout.
+        # After a failure, say no at once for a second instead of making every caller
+        # wait for its own timeout.
         if time.monotonic() < self._down_until:
             raise SharedStateDown("shared state is unavailable")
         try:
@@ -403,10 +405,14 @@ class SharedBrakes(Brakes):
             return None
         if len(call.key) > MAX_KEY or not call.key.isprintable():
             return Stop(400, f"Idempotency-Key must be 1 to {MAX_KEY} printable characters")
-        now = self.store.now()
         with self.store.up() as r:
-            row = r.hmget(PREFIX + self._key(call), "digest", "state", "status", "body",
-                          "media", "at")
+            p = r.pipeline(transaction=False)           # one trip, not two
+            p.time()
+            p.hmget(PREFIX + self._key(call), "digest", "state", "status", "body",
+                    "media", "at")
+            (now, _), row = p.execute()
+        if self.store.clock:
+            now = self.store.clock()
         if row[0] is None or int(row[5]) <= int(now) - DAY:
             return None
         return self._earlier(call, self._row(row))
@@ -586,6 +592,8 @@ class SharedStanding(Standing):
     """
     trust.standing with its state in Redis, read before every decision. A decision
     that changes something is made again under WATCH, so none is lost to a race.
+
+    Several threads decide at once, so each decision works on a copy of its own.
     """
 
     def __init__(self, register, store: Store, *, path: str = "", **kw: Any) -> None:
@@ -593,6 +601,7 @@ class SharedStanding(Standing):
         self._path, self.store = "", store
         self._dirty, self._inside, self._spent = False, False, []
         register.spend = self._spent.append
+        self._free: list["SharedStanding"] = []
         with store.up() as r:
             r.setnx(PREFIX + "standing", json.dumps(self._s))
 
@@ -608,12 +617,25 @@ class SharedStanding(Standing):
         self._dirty = False
         self._spent.clear()
 
+    def _copy(self) -> "SharedStanding":
+        one = copy.copy(self)
+        one.register = copy.copy(self.register)
+        one.register.entries = {k: copy.copy(e) for k, e in self.register.entries.items()}
+        one._lock, one._s, one._spent = threading.RLock(), {}, []
+        one.register.spend = one._spent.append
+        return one
+
     def _decide(self, name: str, *args: Any, **kw: Any) -> Any:
-        self._inside = True
         try:
-            return self._decided(getattr(super(), name), args, kw)
+            one = self._free.pop()
+        except IndexError:
+            one = self._copy()
+        one._inside = True
+        try:
+            return one._decided(getattr(super(SharedStanding, one), name), args, kw)
         finally:
-            self._inside = False
+            one._inside = False
+            self._free.append(one)
 
     def _decided(self, method: Callable, args: tuple, kw: dict) -> Any:
         doc, calls = PREFIX + "standing", PREFIX + "purpose-calls"
@@ -627,9 +649,13 @@ class SharedStanding(Standing):
             self._load(raw, counts)
             out = method(*args, **kw)
             if not self._dirty:
-                for pid in self._spent:
-                    r.hincrby(calls, f"{pid}@{self.register.entries[pid].digest}", 1)
-                return out
+                if all(self._count(r, calls, counts, pid) for pid in self._spent):
+                    return out
+                # Others took the last calls before the review; what now?
+                self._load(raw, counts)
+                out = method(*args, **kw)
+                if not self._dirty:
+                    return out
             for _ in range(50):
                 with r.pipeline() as p:
                     p.watch(doc)
@@ -645,6 +671,17 @@ class SharedStanding(Standing):
                     except self.store.watch_error:
                         continue
         raise SharedStateDown("shared standing is changing too fast")
+
+    def _count(self, r, calls: str, counts: dict, pid: str) -> bool:
+        """Count one call towards the review; False if there were none left."""
+        e = self.register.entries[pid]
+        name = f"{pid}@{e.digest}"
+        n = r.hincrby(calls, name, 1)
+        if n <= e.rec["reviewAfterCalls"]:
+            return True
+        r.hincrby(calls, name, -1)
+        counts[name.encode()] = e.rec["reviewAfterCalls"]
+        return False
 
     def admit(self, *a: Any, **k: Any):
         return self._decide("admit", *a, **k)

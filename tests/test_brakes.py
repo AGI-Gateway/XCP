@@ -276,6 +276,8 @@ def gw(monkeypatch):
         sent, headers, result = [], [], (200, b'{"result":{}}')
 
         async def post(self, url, json=None, headers=None):
+            if json["method"] != "tools/call":      # being asked what it speaks
+                return type("R", (), {"content": b"{}", "status_code": 404})()
             Up.sent.append(json["params"])
             Up.headers.append(headers)
             if isinstance(Up.result, Exception):

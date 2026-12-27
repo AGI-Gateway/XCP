@@ -320,5 +320,30 @@ def test_production_refuses_to_start_when_anyone_can_sign(tmp_path):
     assert ok.returncode == 0, ok.stderr[-800:]
 
 
+def test_a_remembered_signature_vouches_for_nothing_else(monkeypatch):
+    """The signature is checked once. Everything it is asked about is checked again."""
+    from eth_account import Account
+    key, fp, now = "0x" + "71" * 32, "0x" + "9a" * 32, int(time.time())
+    who = Account.from_key(key).address.lower()
+    m = M.sign(key, agent=fp, scope=["mcp:tools/a"], not_after=now + 60, mandate_id="m")
+    ask = lambda m=m, **k: M.refusal(m, **{"footprint": fp, "scope": "mcp:tools/a",  # noqa: E731
+                                           "signers": {who}, "now": now, **k})
+    monkeypatch.setattr(M, "_SIGNERS", type(M._SIGNERS)())
+    monkeypatch.setattr(M, "MAX_REMEMBERED", 3)
+    assert ask() == "" and len(M._SIGNERS) == 1
+    assert ask(now=now + 61) and ask(footprint="0x" + "9b" * 32) and ask(scope="mcp:tools/b")
+    assert ask(signers=()) and ask(chain_id=1)
+    for change in ({"mandateScope": ["*"]}, {"notAfter": now + 99}, {"mandateId": "n"},
+                   {"delegator": "0x" + "11" * 20}, {"signature": "0x" + "00" * 65},
+                   {"signature": "0x" + "00" * 5000}):
+        assert ask({**m, **change}, scope="mcp:tools/b" if "mandateScope" in change
+                   else "mcp:tools/a"), change
+    assert len(M._SIGNERS) == 1, "a stranger's attempts are not remembered"
+    for i in range(9):
+        assert ask(M.sign(key, agent=fp, scope=["mcp:tools/a"], not_after=now + 60,
+                          mandate_id=str(i))) == ""
+    assert len(M._SIGNERS) == 3
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

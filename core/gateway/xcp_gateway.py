@@ -321,6 +321,9 @@ def _policy_check(ctx: "Ctx", action: str, args: Any, target: str):
     return r
 
 
+from contextvars import copy_context as _copy_context
+
+
 # ── brakes ─────────────────────────────────────────────────────────────────
 # Approvals, running budgets, safe retries and the loop breaker: trust/brakes.py.
 # Always on. Without XCP_BRAKES_DB they work, and are forgotten on restart.
@@ -342,6 +345,38 @@ else:
 if _POLICY is not None and not _BRAKES.saved:
     print("[gateway] WARNING: XCP_BRAKES_DB is not set; spending totals and "
           "approvals will be forgotten on restart.", flush=True)
+
+# ── waiting without holding everyone up ────────────────────────────────────
+# Asking Redis (XCP_SHARED_STATE) or an outside verifier (XCP_VERIFY_URL) means
+# waiting for another machine. Done on the event loop, one agent's wait was every
+# agent's: 2 ms to Redis held the whole gateway to about 40 calls a second. So the
+# steps that ask run on threads. With neither set nothing waits, and they run where
+# they are called.
+_POOL = None
+if _SHARED is not None or VERIFY_URL:
+    from concurrent.futures import ThreadPoolExecutor as _Threads
+    _POOL = _Threads(max(1, int(os.getenv("XCP_SHARED_THREADS", "64"))),
+                     thread_name_prefix="xcp-shared")
+
+
+async def _off(fn, *args: Any, undo: Any = None) -> Any:
+    """
+    Run a step that may wait for another machine. Once handed over it runs to its
+    end even if the caller hangs up; `undo` is then given what it returned.
+    """
+    if _POOL is None:
+        return fn(*args)
+    step = asyncio.get_running_loop().run_in_executor(
+        _POOL, _copy_context().run, fn, *args)
+    try:
+        return await asyncio.shield(step)
+    except asyncio.CancelledError:
+        def after(done) -> None:
+            if not done.cancelled() and done.exception() is None and undo is not None:
+                _POOL.submit(undo, done.result())
+        step.add_done_callback(after)
+        raise
+
 
 #: Failures that happen before a single byte of the call leaves.
 _NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout,
@@ -409,7 +444,8 @@ def _stopped(ctx: "Ctx", scope: str, stop: Any) -> Response:
 def _call_of(ctx: "Ctx", request: "Request", scope: str, target: str,
              args: Any) -> "_Call":
     return _Call(agent=ctx.footprint, scope=scope, target=target, arguments=args,
-                 key=request.headers.get("idempotency-key", ""),
+                 key=(getattr(request.state, "retry_key", "")
+                      or request.headers.get("idempotency-key", "")),
                  charges=tuple(ctx.charges), needs_approval=ctx.needs_approval,
                  undo=ctx.undo)
 
@@ -462,6 +498,8 @@ if _PINS is not None:
     for _s in sorted(set(UPSTREAMS) - set(_PINS.servers)):
         print(f"[gateway] WARNING: no tool of '{_s}' is approved, so every call to it "
               "will be refused.", flush=True)
+from protocol.mcp_client import McpUpstreams as _McpUpstreams, NotSent as _McpNotSent
+_MCP = _McpUpstreams()      # what each tool server speaks, and sessions with old ones
 _TOLD: set = set()          # changed tools people have been told about
 
 
@@ -478,7 +516,8 @@ async def _pin_check(ctx: "Ctx", server: str, tool: str, scope: str,
     fetch = (lambda: _list_tools(_upstream_client(), url, {
         "XCP-Agent-Identity": f"{ctx.agent_id};{ctx.chain_id};{ctx.footprint}",
         "XCP-Verified-By": GATEWAY_ID, **_trace_headers(),
-        **({"XCP-Upstream-Credential": credential} if credential else {})})) if url else None
+        **({"XCP-Upstream-Credential": credential} if credential else {})},
+        mcp=_MCP, who=_session_of(ctx, credential))) if url else None
     try:
         why = await _PINS.check(server, tool, fetch,
                                 _cd(credential.encode()) if credential else "")
@@ -627,14 +666,18 @@ async def _with_brakes(ctx: "Ctx", request: "Request", scope: str, target: str,
     why = _ceiling(ctx, args)
     if why:
         return _stopped(ctx, scope, _Stop(403, why))
-    held = _hold_slot(ctx, request)
+    held = await _off(_hold_slot, ctx, request, undo=_let_go)
     if isinstance(held, Response):
         return held
     try:
         return await _braked(ctx, request, scope, target, args, send)
     finally:
-        if held is not None:
-            held.__exit__()
+        await _off(_let_go, held)
+
+
+def _let_go(held: Any) -> None:
+    if held is not None and not isinstance(held, Response):
+        held.__exit__()
 
 
 def _hold_slot(ctx: "Ctx", request: "Request"):
@@ -663,7 +706,9 @@ def _hold_slot(ctx: "Ctx", request: "Request"):
 async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
                   args: Any, send) -> Response:
     call = _call_of(ctx, request, scope, target, args)
-    started = _BRAKES.start(call)
+    # If the agent hangs up before the call is made, it was not made.
+    started = await _off(_BRAKES.start, call, undo=lambda c: _settle(
+        c, call, status=503, sent=False) if isinstance(c, str) else None)
     if not isinstance(started, str):
         return _stopped(ctx, scope, started)
     if call.key:
@@ -677,7 +722,7 @@ async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
         _note(ctx, "call", scope=scope, target=target, args=args, call=started,
               undo=ctx.undo, approved=ctx.needs_approval or None)
     except Exception as e:                          # noqa: BLE001
-        _settle(started, call, status=503, sent=False)
+        await _off(lambda: _settle(started, call, status=503, sent=False))
         audit(ctx, "journal", f"STOPPED {scope}: {type(e).__name__}")
         return JSONResponse({"error": "XCP cannot record this call, so it was not "
                                       "made"}, status_code=503)
@@ -688,18 +733,19 @@ async def _braked(ctx: "Ctx", request: "Request", scope: str, target: str,
     try:
         resp = await send()
     except BaseException:
-        _settle(started, call, status=500, known=False)
         _ended(ctx, scope, target, started, status=500, outcome="unknown", t0=t0)
+        await _off(lambda: _settle(started, call, status=500, known=False))
         raise
     outcome, code = getattr(resp, "outcome", ""), resp.status_code
     sent = outcome != "unsent" and code not in _NOT_DONE
     known = outcome != "unknown" and code not in _MAYBE_DONE
     original = resp.body
     resp, rules = await _checked_result(ctx, scope, target, resp)
-    _settle(started, call, status=resp.status_code, body=resp.body,
-            media_type=resp.media_type or "application/json", sent=sent, known=known,
-            # Judged on what the tool said, not on what was done with it.
-            failed=not sent or not known or code >= 500 or _is_error(original))
+    await _off(lambda: _settle(
+        started, call, status=resp.status_code, body=resp.body,
+        media_type=resp.media_type or "application/json", sent=sent, known=known,
+        # Judged on what the tool said, not on what was done with it.
+        failed=not sent or not known or code >= 500 or _is_error(original)))
     _ended(ctx, scope, target, started, status=code, result=original, flags=rules,
            outcome="done" if sent and known else "unknown" if sent else "not sent",
            t0=t0)
@@ -1094,7 +1140,8 @@ app = FastAPI(title="XCP Gateway", version="0.1.0-draft")
 # largest tier allowance; everything else takes a small document.
 app.add_middleware(BodyLimit, large=("/v1/a2t/call", "/v1/a2a/delegate",
                                      "/v1/a2a/accept", "/v1/t2t/pipe",
-                                     "/v1/tool/relay"))
+                                     "/v1/tool/relay", "/mcp",
+                                     *(f"/mcp/{s}" for s in UPSTREAMS)))
 
 
 class BadRequest(ValueError):
@@ -1127,17 +1174,14 @@ def _obj(raw: bytes) -> dict:
 # fresh TCP connect (and TLS handshake) every time, which measured at ~24 ms of
 # added latency — more than 100x the gateway's own verification work, and
 # entirely an artefact of not pooling. Benchmarked in bench/gateway.py.
-_UPSTREAM_CLIENT: "httpx.AsyncClient | None" = None
+_UPSTREAM_CLIENT: Any = None
 
 
-def _upstream_client() -> "httpx.AsyncClient":
+def _upstream_client() -> Any:
     global _UPSTREAM_CLIENT
     if _UPSTREAM_CLIENT is None:
-        _UPSTREAM_CLIENT = httpx.AsyncClient(
-            timeout=httpx.Timeout(30.0, connect=5.0),
-            limits=httpx.Limits(max_connections=200,
-                                max_keepalive_connections=50,
-                                keepalive_expiry=30.0))
+        from protocol.upstream_http import client
+        _UPSTREAM_CLIENT = client()
     return _UPSTREAM_CLIENT
 
 
@@ -1324,7 +1368,8 @@ class LocalRegistry:
         # normalised are spelled that way.
         return (key in self._revoked
                 or (_BRAKES.saved and (_BRAKES.is_revoked(key)
-                                       or _BRAKES.is_revoked(footprint))))
+                                       or (footprint != key
+                                           and _BRAKES.is_revoked(footprint)))))
 
 
 registry = LocalRegistry()
@@ -1487,6 +1532,12 @@ def parse_ctx(request: Request) -> Ctx:
     return ctx
 
 
+def _arrive(request: Request, method: str) -> tuple[Ctx, Any]:
+    """Who is calling, and a refusal if a stranger has asked too often."""
+    ctx = parse_ctx(request)
+    return ctx, _limit(ctx, method, request=request, preauth=True)
+
+
 def _parse_ctx(request: Request) -> Ctx:
     # One parser, in protocol.identity, shared with every SDK and generated
     # into the conformance vectors. The OWS handling, the exactly-three-fields
@@ -1494,7 +1545,8 @@ def _parse_ctx(request: Request) -> Ctx:
     # there with the differential findings that produced each one; duplicating
     # the rules here is how the Python and Node gateways came to disagree about
     # the same bytes in the first place.
-    ident, reason = _parse_identity(request.headers.get("xcp-agent-identity", ""))
+    ident, reason = _parse_identity(request.headers.get("xcp-agent-identity", "")
+                                    or getattr(request.state, "certificate", ""))
     if ident is None:
         return Ctx(reason=reason)
     on_wire, why = _on_wire(request, ident.footprint)
@@ -1597,9 +1649,9 @@ async def session_open(request: Request) -> JSONResponse:
             {"error": "self-registration is not available in the production "
                       "profile; configure XCP_REGISTRAR"}, status_code=403)
     if _LIMITS is not None:
-        _d = _LIMITS.check(
+        _d = await _off(lambda: _LIMITS.check(
             agent_key=getattr(getattr(request, "client", None), "host", "") or "anon",
-            tier="", method="tools/list")
+            tier="", method="tools/list"))
         if not _d.allowed:
             return JSONResponse({"error": f"XCP rate limit: {_d.reason}"},
                                 status_code=429,
@@ -1618,6 +1670,13 @@ async def session_open(request: Request) -> JSONResponse:
         _m(M_SESS, result="reject")
         return JSONResponse({"error": "agentId and rails must be integers"}, 400)
 
+    return await _off(_open_session, request, footprint, agent_id, rails,
+                      str(body.get("tier", "A0xH0")), body.get("mandateRoot", ""))
+
+
+def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
+                  claimed: str, mandate_root: Any) -> JSONResponse:
+    """Everything that decides whether a session opens, however it was asked for."""
     # The footprint is the identity at every tier. The agentId is an ERC-8004
     # registry index, so it is required only when a registry is what vouches --
     # demanding it under an mTLS or OIDC registrar asked operators for a number
@@ -1666,7 +1725,6 @@ async def session_open(request: Request) -> JSONResponse:
         # enterprise SSO session, which is the opposite of what the lattice
         # says. Per-leg min, the same arithmetic a delegation boundary uses.
         from federation.delegation import narrow_tier as _narrow
-        claimed = str(body.get("tier", "A0xH0"))
         if not PRODUCTION:
             human = 2
         try:
@@ -1679,7 +1737,7 @@ async def session_open(request: Request) -> JSONResponse:
                   f"{REGISTRAR.kind.value} justifies at most "
                   f"A{int(REGISTRAR.ceiling)})")
         b = registry.bind(agent_id, footprint,
-                          mandate_root=body.get("mandateRoot", ""),
+                          mandate_root=mandate_root,
                           rails=rails,
                           tier=granted)
         _m(M_SESS, result="ok")
@@ -1698,10 +1756,10 @@ async def session_open(request: Request) -> JSONResponse:
 
 @app.post("/v1/session/close")
 async def session_close(request: Request) -> JSONResponse:
-    limited = _limit(Ctx(), "tools/list", request=request)
+    limited = await _off(lambda: _limit(Ctx(), "tools/list", request=request))
     if limited is not None:
         return limited
-    ctx = parse_ctx(request)
+    ctx = await _off(parse_ctx, request)
     audit(ctx, "session/close")
     return JSONResponse({"closed": True})
 
@@ -1729,8 +1787,7 @@ async def _a2t(request: Request) -> Response:
     vhdr, verr = _negotiate(request)
     if verr is not None:
         return verr
-    ctx = parse_ctx(request)
-    limited = _limit(ctx, "tools/call", request=request, preauth=True)
+    ctx, limited = await _off(_arrive, request, "tools/call")
     if limited is not None:
         return limited
     if not ctx.verified and POSTURE == "enforce":
@@ -1743,52 +1800,71 @@ async def _a2t(request: Request) -> Response:
     server, tool = body.get("server", ""), body.get("tool", "")
     if not isinstance(server, str) or not isinstance(tool, str):
         raise BadRequest("server and tool must be strings")
-    limited = _limit(ctx, "tools/call", f"mcp:tools/{tool}", raw)
-    if limited is not None:
-        return limited
+    return await _call_tool(ctx, request, raw, server, tool, body.get("arguments"))
+
+
+async def _call_tool(ctx: Ctx, request: Request, raw: bytes, server: str, tool: str,
+                     arguments: Any) -> Response:
+    """One tool call by a caller who is who they say, whichever way it was asked for."""
     scope = f"mcp:tools/{tool}"
-    request.state.act = (scope, "", None)
-    ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                            ctx.binding, scope)
-    # Observe posture lets a call without a good mandate through, with a reason.
-    ctx.signed = MANDATES_SIGNED and ok and not why
-    if not ok and POSTURE == "enforce":
-        _m(M_REQ, stream="a2t", decision="block")
-        _m(M_DENY, scope=scope)
-        record_decision(None, decision="block", reason=why, stream="a2t",
-                        agent_id=ctx.agent_id, scope=scope,
-                        tier=getattr(ctx.binding, "tier", ""))
-        audit(ctx, "a2t", f"tool={tool} BLOCKED ({why})")
-        _conflict(ctx, request, scope, why)
-        return _deny(scope, why)
-    bad_cred = _check_upstream_credential(request, server)
-    if bad_cred is not None:
-        return bad_cred
+    target, args = f"tool:{server}.{tool}", arguments or {}
+
+    def asked() -> Any:
+        limited = _limit(ctx, "tools/call", f"mcp:tools/{tool}", raw)
+        if limited is not None:
+            return limited
+        request.state.act = (scope, "", None)
+        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
+                                ctx.binding, scope)
+        # Observe posture lets a call without a good mandate through, with a reason.
+        ctx.signed = MANDATES_SIGNED and ok and not why
+        if not ok and POSTURE == "enforce":
+            _m(M_REQ, stream="a2t", decision="block")
+            _m(M_DENY, scope=scope)
+            record_decision(None, decision="block", reason=why, stream="a2t",
+                            agent_id=ctx.agent_id, scope=scope,
+                            tier=getattr(ctx.binding, "tier", ""))
+            audit(ctx, "a2t", f"tool={tool} BLOCKED ({why})")
+            _conflict(ctx, request, scope, why)
+            return _deny(scope, why)
+        bad_cred = _check_upstream_credential(request, server)
+        if bad_cred is not None:
+            return bad_cred
+        return None
+
+    denied = await _off(asked)
+    if denied is not None:
+        return denied
     denied = await _pin_check(ctx, server, tool, scope,
                               request.headers.get(H_UPSTREAM_CREDENTIAL, ""))
     if denied is not None:
         _m(M_REQ, stream="a2t", decision="block")
         return denied
 
-    target, args = f"tool:{server}.{tool}", body.get("arguments") or {}
-    repeat = _repeat_of(ctx, request, scope, target, args)
-    if repeat is not None:
-        return repeat
-    denied = _policy_check(ctx, scope, args, target)
-    if denied is not None:
-        if not getattr(denied, "waiting", False):
-            _conflict(ctx, request, scope, "policy denied this action")
-        _m(M_REQ, stream="a2t", decision="block")
-        return denied
+    def allowed() -> Any:
+        repeat = _repeat_of(ctx, request, scope, target, args)
+        if repeat is not None:
+            return repeat
+        denied = _policy_check(ctx, scope, args, target)
+        if denied is not None:
+            if not getattr(denied, "waiting", False):
+                _conflict(ctx, request, scope, "policy denied this action")
+            _m(M_REQ, stream="a2t", decision="block")
+            return denied
 
-    denied = _argument_check(ctx, tool, body.get("arguments"))
+        denied = _argument_check(ctx, tool, arguments)
+        if denied is not None:
+            _conflict(ctx, request, scope, "argument firewall blocked this call")
+            return denied
+        denied = _standing_check(ctx, scope, request,
+                                 [f"tool:{server}.{tool}"])
+        if denied is not None:
+            _m(M_REQ, stream="a2t", decision="block")
+            return denied
+        return None
+
+    denied = await _off(allowed)
     if denied is not None:
-        _conflict(ctx, request, scope, "argument firewall blocked this call")
-        return denied
-    denied = _standing_check(ctx, scope, request,
-                             [f"tool:{server}.{tool}"])
-    if denied is not None:
-        _m(M_REQ, stream="a2t", decision="block")
         return denied
 
     audit(ctx, "a2t", f"server={server} tool={tool}")
@@ -1812,7 +1888,7 @@ async def _a2t(request: Request) -> Response:
     # that it does.
     if _classify is not None:
         advice = _classify(server=server, tool=tool, scope=scope,
-                           arguments=body.get("arguments", {}),
+                           arguments=args,
                            tier=getattr(ctx.binding, "tier", ""))
         if not advice.silent:
             # Recorded as an observation, never as a reason. `audit()` above
@@ -1828,6 +1904,142 @@ async def _a2t(request: Request) -> Response:
         upstream_credential=request.headers.get(H_UPSTREAM_CREDENTIAL, "")))
 
 
+# ── the standard MCP endpoint ──────────────────────────────────────────────
+# /mcp/{server} is one tool server under its own tool names. /mcp is the only one
+# there is, or, where there are several, all of them with names like server__tool.
+# What an MCP client says is in protocol.mcp_front; what is allowed is _call_tool,
+# the same as for /v1/a2t/call.
+from protocol import mcp_front as _front
+MCP_ORIGINS = frozenset(o.strip() for o in os.getenv("XCP_MCP_ORIGINS", "").split(",")
+                        if o.strip())
+
+
+@app.post("/mcp")
+async def mcp_all(request: Request) -> Response:
+    return await _traced("a2t", request, lambda r: _mcp(r, ""))
+
+
+@app.post("/mcp/{server}")
+async def mcp_one(request: Request, server: str) -> Response:
+    return await _traced("a2t", request, lambda r: _mcp(r, server))
+
+
+async def _mcp(request: Request, server: str) -> Response:
+    origin = request.headers.get("origin", "")
+    if origin and origin not in MCP_ORIGINS:
+        # A web page in someone's browser, which can reach what the browser can.
+        return JSONResponse({"error": "this origin may not use the MCP endpoint"}, 403)
+    ctx, limited = await _off(_mcp_arrive, request)
+    if limited is not None:
+        return limited
+    if server and server not in UPSTREAMS:
+        return JSONResponse({"error": "no such tool server"}, 404)
+    raw = await request.body()
+    try:
+        msg = _front.read(request.headers.items(), _obj(raw))
+    except _front.Refused as e:
+        return _front.failure(e)
+    if msg.id is None:
+        return Response(status_code=202)
+    if msg.method in ("initialize", "server/discover", "ping"):
+        limited = (await _off(_limit, ctx, "tools/list")
+                   if ctx.verified else None)           # else metered above
+        return _front.hello(msg) if limited is None else limited
+    if msg.method not in ("tools/list", "tools/call"):
+        return _front.failure(_front.Refused(-32601, f"method not found: {msg.method}",
+                                             404, msg.id))
+    if not ctx.verified and POSTURE == "enforce":
+        audit(ctx, "a2t", f"({ctx.reason})")
+        r = _reject(ctx)
+        return _front.failure(_front.Refused(
+            _front.NOT_VERIFIED, f"XCP: {ctx.reason}", 401, msg.id), dict(r.headers))
+    if msg.method == "tools/list":
+        return await _mcp_list(ctx, request, server, msg)
+    tool = msg.params.get("name")
+    if not isinstance(tool, str) or not tool:
+        return _front.failure(_front.Refused(-32602, "a tool call needs a name", 400, msg.id))
+    if not server:
+        server, tool = _mcp_target(tool)
+    if msg.retry_key:
+        request.state.retry_key = msg.retry_key
+    return _front.answer(msg, await _call_tool(ctx, request, raw, server, tool,
+                                               msg.params.get("arguments")))
+
+
+def _mcp_target(tool: str) -> tuple[str, str]:
+    if len(UPSTREAMS) == 1:
+        return next(iter(UPSTREAMS)), tool
+    # The longest match, so that servers "a" and "a__b" cannot be confused.
+    for s in sorted(UPSTREAMS, key=len, reverse=True):
+        if tool.startswith(s + "__"):
+            return s, tool[len(s) + 2:]
+    return "", tool
+
+
+def _mcp_arrive(request: Request) -> tuple[Ctx, Any]:
+    ctx = _mcp_ctx(request)
+    return ctx, _limit(ctx, "tools/list", request=request, preauth=True)
+
+
+def _mcp_ctx(request: Request) -> Ctx:
+    """
+    An MCP client knows nothing of /v1/session/open, so its session is opened when it
+    first speaks, by the same rules. Where TLS ends here the certificate says who it
+    is and no XCP-Agent-Identity is needed.
+    """
+    ctx = parse_ctx(request)
+    if ctx.verified or VERIFY_URL:
+        return ctx
+    ident, _ = _parse_identity(request.headers.get("xcp-agent-identity", ""))
+    der = (request.scope.get("xcp.tls") or {}).get("der")
+    if ident is None and der and not request.headers.get("xcp-agent-identity"):
+        from protocol.hashing import digest as _fp
+        request.state.certificate = f"0;{_CHAIN_ID};{_fp(der)}"
+        ctx = parse_ctx(request)
+        ident, _ = _parse_identity(request.state.certificate)
+    if ctx.verified or ident is None or ctx.reason not in (
+            "no session binding", "session expired or revoked"):
+        return ctx
+    if _limit(Ctx(), "tools/list", request=request) is not None:
+        return ctx                  # metered like /v1/session/open, before it costs memory
+    opened = _open_session(request, ident.footprint, ident.agent_id, 0b0011,
+                           request.headers.get("xcp-trust-tier", "A0xH0"), "")
+    return parse_ctx(request) if opened.status_code == 200 else ctx
+
+
+async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
+    """The tools this caller could call: approved ones only, and only in its mandate."""
+    limited = await _off(_limit, ctx, "tools/list", "mcp:tools/list")
+    if limited is not None:
+        return limited
+    cred = request.headers.get(H_UPSTREAM_CREDENTIAL, "")
+    many, tools = not server and len(UPSTREAMS) > 1, []
+    for s in [server] if server else sorted(UPSTREAMS):
+        if cred and _check_upstream_credential(request, s) is not None:
+            continue
+        if _PINS is not None:
+            found = list(_PINS.servers.get(s, {}).values())
+        else:
+            try:
+                found = await _list_tools(_upstream_client(), UPSTREAMS[s], {
+                    "XCP-Agent-Identity": f"{ctx.agent_id};{ctx.chain_id};{ctx.footprint}",
+                    "XCP-Verified-By": GATEWAY_ID, **_trace_headers(),
+                    **({"XCP-Upstream-Credential": cred} if cred else {})},
+                    mcp=_MCP, who=_session_of(ctx, cred))
+            except _ToolsUnavailable as e:
+                if not many:
+                    return _front.failure(_front.Refused(
+                        -32603, f"{s} cannot be read: {e}", 502, msg.id))
+                audit(ctx, "tools", f"{s} left out of a list: {e}")
+                continue
+        for t in found:
+            name = t.get("name") if isinstance(t, dict) else None
+            if isinstance(name, str) and _front.may_see(
+                    request.headers.get("xcp-mandate", ""), f"mcp:tools/{name}", _scope_covers):
+                tools.append({**t, "name": f"{s}__{name}"} if many else t)
+    return _front.result(msg, {"tools": tools})
+
+
 @app.post("/v1/a2a/delegate")
 async def a2a_delegate(request: Request) -> Response:
     return await _traced("a2a", request, _a2a)
@@ -1838,8 +2050,7 @@ async def _a2a(request: Request) -> Response:
     vhdr, verr = _negotiate(request)
     if verr is not None:
         return verr
-    ctx = parse_ctx(request)
-    limited = _limit(ctx, "tools/call", request=request, preauth=True)
+    ctx, limited = await _off(_arrive, request, "tools/call")
     if limited is not None:
         return limited
     if not ctx.verified and POSTURE == "enforce":
@@ -1848,37 +2059,44 @@ async def _a2a(request: Request) -> Response:
     raw = await request.body()
     body = _obj(raw)
     peer = body.get("peerDid", "")
-    limited = _limit(ctx, "tools/call", f"a2a:delegate/{peer}", raw)
-    if limited is not None:
-        return limited
     scope = f"a2a:delegate/{peer}"
-    request.state.act = (scope, "", None)
-    ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                            ctx.binding, scope)
-    # Observe posture lets a call without a good mandate through, with a reason.
-    ctx.signed = MANDATES_SIGNED and ok and not why
-    if not ok and POSTURE == "enforce":
-        _m(M_REQ, stream="a2a", decision="block")
-        _m(M_DENY, scope=scope)
-        _conflict(ctx, request, scope, why)
-        return _deny(scope, why)
     # The destination is part of the call: approving one is not approving another.
     dest = str(body.get("destination", "")).strip().lower()
     target = f"agent:{peer}" + (f"@{dest}" if dest else "")
     args = body.get("task")
-    repeat = _repeat_of(ctx, request, scope, target, args)
-    if repeat is not None:
-        return repeat
-    denied = _policy_check(ctx, scope, args, target)
+
+    def allowed() -> Any:
+        limited = _limit(ctx, "tools/call", scope, raw)
+        if limited is not None:
+            return limited
+        request.state.act = (scope, "", None)
+        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
+                                ctx.binding, scope)
+        # Observe posture lets a call without a good mandate through, with a reason.
+        ctx.signed = MANDATES_SIGNED and ok and not why
+        if not ok and POSTURE == "enforce":
+            _m(M_REQ, stream="a2a", decision="block")
+            _m(M_DENY, scope=scope)
+            _conflict(ctx, request, scope, why)
+            return _deny(scope, why)
+        repeat = _repeat_of(ctx, request, scope, target, args)
+        if repeat is not None:
+            return repeat
+        denied = _policy_check(ctx, scope, args, target)
+        if denied is not None:
+            if not getattr(denied, "waiting", False):
+                _conflict(ctx, request, scope, "policy denied this action")
+            _m(M_REQ, stream="a2a", decision="block")
+            return denied
+        denied = _standing_check(ctx, scope, request,
+                                 [f"agent:{peer}"])
+        if denied is not None:
+            _m(M_REQ, stream="a2a", decision="block")
+            return denied
+        return None
+
+    denied = await _off(allowed)
     if denied is not None:
-        if not getattr(denied, "waiting", False):
-            _conflict(ctx, request, scope, "policy denied this action")
-        _m(M_REQ, stream="a2a", decision="block")
-        return denied
-    denied = _standing_check(ctx, scope, request,
-                             [f"agent:{peer}"])
-    if denied is not None:
-        _m(M_REQ, stream="a2a", decision="block")
         return denied
     audit(ctx, "a2a", f"peer={peer}")
     _m(M_REQ, stream="a2a", decision="allow")
@@ -2028,7 +2246,7 @@ async def _accept(request: Request) -> Response:
     if _FED is None or _NODE_RECORD is None:
         return JSONResponse({"error": "federation not configured"},
                             status_code=404)
-    limited = _fed_limit(request, "a2a-accept")
+    limited = await _off(_fed_limit, request, "a2a-accept")
     if limited is not None:
         return limited
 
@@ -2099,8 +2317,7 @@ async def _t2t(request: Request) -> Response:
     vhdr, verr = _negotiate(request)
     if verr is not None:
         return verr
-    ctx = parse_ctx(request)
-    limited = _limit(ctx, "tools/call", request=request, preauth=True)
+    ctx, limited = await _off(_arrive, request, "tools/call")
     if limited is not None:
         return limited
     if not ctx.verified and POSTURE == "enforce":
@@ -2109,34 +2326,41 @@ async def _t2t(request: Request) -> Response:
     raw = await request.body()
     body = _obj(raw)
     src, dst = body.get("src", ""), body.get("dst", "")
-    limited = _limit(ctx, "tools/call", f"t2t:chain/{src}->{dst}", raw)
-    if limited is not None:
-        return limited
     scope = f"t2t:chain/{src}->{dst}"
-    request.state.act = (scope, "", None)
-    ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                            ctx.binding, scope)
-    # Observe posture lets a call without a good mandate through, with a reason.
-    ctx.signed = MANDATES_SIGNED and ok and not why
-    if not ok and POSTURE == "enforce":
-        _m(M_REQ, stream="t2t", decision="block")
-        _m(M_DENY, scope=scope)
-        _conflict(ctx, request, scope, why)
-        return _deny(scope, why)
     target, args = scope, body.get("payload")
-    repeat = _repeat_of(ctx, request, scope, target, args)
-    if repeat is not None:
-        return repeat
-    denied = _policy_check(ctx, scope, args, target)
+
+    def allowed() -> Any:
+        limited = _limit(ctx, "tools/call", scope, raw)
+        if limited is not None:
+            return limited
+        request.state.act = (scope, "", None)
+        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
+                                ctx.binding, scope)
+        # Observe posture lets a call without a good mandate through, with a reason.
+        ctx.signed = MANDATES_SIGNED and ok and not why
+        if not ok and POSTURE == "enforce":
+            _m(M_REQ, stream="t2t", decision="block")
+            _m(M_DENY, scope=scope)
+            _conflict(ctx, request, scope, why)
+            return _deny(scope, why)
+        repeat = _repeat_of(ctx, request, scope, target, args)
+        if repeat is not None:
+            return repeat
+        denied = _policy_check(ctx, scope, args, target)
+        if denied is not None:
+            if not getattr(denied, "waiting", False):
+                _conflict(ctx, request, scope, "policy denied this action")
+            _m(M_REQ, stream="t2t", decision="block")
+            return denied
+        denied = _standing_check(ctx, scope, request,
+                                 [f"tool:{src}", f"tool:{dst}"])
+        if denied is not None:
+            _m(M_REQ, stream="t2t", decision="block")
+            return denied
+        return None
+
+    denied = await _off(allowed)
     if denied is not None:
-        if not getattr(denied, "waiting", False):
-            _conflict(ctx, request, scope, "policy denied this action")
-        _m(M_REQ, stream="t2t", decision="block")
-        return denied
-    denied = _standing_check(ctx, scope, request,
-                             [f"tool:{src}", f"tool:{dst}"])
-    if denied is not None:
-        _m(M_REQ, stream="t2t", decision="block")
         return denied
     audit(ctx, "t2t", f"{src}->{dst}")
     _m(M_REQ, stream="t2t", decision="allow")
@@ -2301,7 +2525,7 @@ async def _relay(request: Request) -> Response:
     if _FED is None or _NODE_RECORD is None:
         return JSONResponse({"error": "federation not configured"},
                             status_code=404)
-    limited = _fed_limit(request, "tool-relay")
+    limited = await _off(_fed_limit, request, "tool-relay")
     if limited is not None:
         return limited
 
@@ -2361,7 +2585,7 @@ async def _relay(request: Request) -> Response:
                                   not_after=ticket.expires_at,
                                   tier=decision.effective_tier))
     request.state.ctx = relayed
-    limited = _limit(relayed, "tools/call", f"mcp:tools/{tool}")
+    limited = await _off(_limit, relayed, "tools/call", f"mcp:tools/{tool}")
     if limited is not None:
         return limited
     # What this node forbids its own agents it forbids a peer's too. The subject is
@@ -2371,27 +2595,40 @@ async def _relay(request: Request) -> Response:
     if denied is not None:
         return denied
     target, args = f"tool:{server}.{tool}", task.get("arguments") or {}
-    repeat = _repeat_of(relayed, request, scope, target, args)
-    if repeat is not None:
-        return repeat
-    denied = _policy_check(relayed, scope, args, target)
-    if denied is None:
-        denied = _argument_check(relayed, tool, task.get("arguments"))
-    if denied is not None:
-        if not getattr(denied, "waiting", False):
-            _conflict(relayed, request, scope,
-                      "refused by policy or argument firewall")
-        return denied
-    # The register is this node's own: a peer can say which purpose a call serves
-    # and cannot vouch for one this node was never given.
-    denied = _standing_check(relayed, f"mcp:tools/{tool}", request,
-                             [f"tool:{server}.{tool}"])
+
+    def allowed() -> Any:
+        repeat = _repeat_of(relayed, request, scope, target, args)
+        if repeat is not None:
+            return repeat
+        denied = _policy_check(relayed, scope, args, target)
+        if denied is None:
+            denied = _argument_check(relayed, tool, task.get("arguments"))
+        if denied is not None:
+            if not getattr(denied, "waiting", False):
+                _conflict(relayed, request, scope,
+                          "refused by policy or argument firewall")
+            return denied
+        # The register is this node's own: a peer can say which purpose a call serves
+        # and cannot vouch for one this node was never given.
+        denied = _standing_check(relayed, f"mcp:tools/{tool}", request,
+                                 [f"tool:{server}.{tool}"])
+        if denied is not None:
+            return denied
+        return None
+
+    denied = await _off(allowed)
     if denied is not None:
         return denied
     return await _with_brakes(
         relayed, request, scope, target, args, lambda: _route_mcp(
             server, tool, args, relayed,
             upstream_credential=UPSTREAM_RELAY_CREDENTIAL))
+
+
+def _session_of(ctx: Ctx, credential: str) -> str:
+    """Whose session with an upstream this is: one agent's, with one credential."""
+    from protocol.hashing import digest as _sd
+    return f"{ctx.footprint}|{_sd(credential.encode()) if credential else ''}"
 
 
 async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
@@ -2411,8 +2648,6 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                 return relayed
         return _outcome(JSONResponse({"error": f"unknown server '{server}'"}, 404),
                         "unsent")
-    rpc = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-           "params": {"name": tool, "arguments": args}}
     t0 = time.time()
     try:
         if True:
@@ -2434,7 +2669,11 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
             if upstream_credential:
                 # pass-through only: never logged, never cached, never inspected
                 headers["XCP-Upstream-Credential"] = upstream_credential
-            r = await hc.post(url, json=rpc, headers=headers)
+            r = await _MCP.request(hc, url, "tools/call", {"name": tool, "arguments": args},
+                                   headers=headers, who=_session_of(ctx, upstream_credential))
+    except _McpNotSent as e:
+        return _outcome(
+            JSONResponse({"error": f"upstream unreachable: {e}"}, 502), "unsent")
     except Exception as e:
         return _failed_send(
             JSONResponse({"error": f"upstream unreachable: {e}"}, 502), e)
@@ -2468,13 +2707,13 @@ async def admin_revoke(request: Request) -> JSONResponse:
     """
     if not _admin_ok(request):
         _fed_audit("admin/revoke refused (no valid admin token)")
-        limited = _limit(Ctx(), "tools/call", request=request)
+        limited = await _off(lambda: _limit(Ctx(), "tools/call", request=request))
         if limited is not None:             # so the token cannot be guessed at speed
             return limited
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
-    limited = _admin_limit(request)
+    limited = await _off(_admin_limit, request)
     if limited is not None:
         return limited
     body = _obj(await request.body())
@@ -2484,7 +2723,7 @@ async def admin_revoke(request: Request) -> JSONResponse:
     ok, kept = registry.revoke(fp), False
     if ok and _BRAKES.saved:
         try:
-            _BRAKES.revoke(revocation_key(fp))
+            await _off(_BRAKES.revoke, revocation_key(fp))
             kept = True
         except Exception as e:                      # noqa: BLE001
             print(f"[gateway] WARNING: revocation not saved ({e})", flush=True)
@@ -2496,20 +2735,20 @@ async def admin_purpose_suspend(request: Request) -> JSONResponse:
     """Stop every agent working under one purpose, on a person's say-so."""
     if not _admin_ok(request):
         _fed_audit("admin/purpose/suspend refused (no valid admin token)")
-        limited = _limit(Ctx(), "tools/call", request=request)
+        limited = await _off(lambda: _limit(Ctx(), "tools/call", request=request))
         if limited is not None:             # so the token cannot be guessed at speed
             return limited
         return JSONResponse(
             {"error": "administrative endpoints require a bearer token; set "
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
-    limited = _admin_limit(request)
+    limited = await _off(_admin_limit, request)
     if limited is not None:
         return limited
     body = _obj(await request.body())
     pid, reason = str(body.get("purpose", "")), str(body.get("reason", "")).strip()
     if not reason:
         return JSONResponse({"error": "a suspension must state a reason"}, 400)
-    ok = _STANDING is not None and _STANDING.suspend(pid, reason)
+    ok = _STANDING is not None and await _off(_STANDING.suspend, pid, reason)
     _fed_audit(f"purpose {pid!r} suspended={ok}: {reason!r}")
     return JSONResponse({"suspended": ok, "purpose": pid}, 200 if ok else 404)
 
@@ -2531,7 +2770,7 @@ async def admin_approvals(request: Request) -> JSONResponse:
     """Calls waiting for a person, with the arguments they would approve."""
     if not _admin_ok(request):
         return JSONResponse(_NO_ADMIN, status_code=401)
-    return JSONResponse({"waiting": _BRAKES.waiting()})
+    return JSONResponse({"waiting": await _off(_BRAKES.waiting)})
 
 
 @app.post("/v1/approvals")
@@ -2540,11 +2779,11 @@ async def approvals_decide(request: Request) -> JSONResponse:
     Record an approver's answer. The signature is the authority, so this takes no
     admin token: an operator who is not an approver cannot approve.
     """
-    limited = _limit(Ctx(), "tools/call", request=request)
+    limited = await _off(lambda: _limit(Ctx(), "tools/call", request=request))
     if limited is not None:
         return limited
     try:
-        state = _BRAKES.decide(_obj(await request.body()))
+        state = await _off(_BRAKES.decide, _obj(await request.body()))
     except Exception as e:                          # noqa: BLE001
         return JSONResponse({"error": f"answer refused: {e}"}, 403)
     _fed_audit(f"approval {state}")
@@ -2554,8 +2793,7 @@ async def approvals_decide(request: Request) -> JSONResponse:
 @app.get("/v1/tools")
 async def approved_tools(request: Request) -> JSONResponse:
     """The definitions a person approved, for agents to read instead of the server's."""
-    ctx = parse_ctx(request)
-    limited = _limit(ctx, "tools/list", request=request, preauth=True)
+    ctx, limited = await _off(_arrive, request, "tools/list")
     if limited is not None:
         return limited
     if not ctx.verified:
@@ -2589,7 +2827,7 @@ async def admin_brakes(request: Request) -> JSONResponse:
     """What agents spent today, and recent approved, paid or undoable calls."""
     if not _admin_ok(request):
         return JSONResponse(_NO_ADMIN, status_code=401)
-    return JSONResponse(_BRAKES.report())
+    return JSONResponse(await _off(_BRAKES.report))
 
 
 @app.get("/admin/standing")
@@ -2601,7 +2839,7 @@ async def admin_standing(request: Request) -> JSONResponse:
                       "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
     if _STANDING is None:
         return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
-    return JSONResponse(_STANDING.report())
+    return JSONResponse(await _off(_STANDING.report))
 
 
 @app.post("/v1/standing/judge")
@@ -2610,13 +2848,13 @@ async def standing_judge(request: Request) -> JSONResponse:
     Apply a case the judges signed. The signatures are the authority, so this
     takes no admin token: an operator alone cannot grant Heaven.
     """
-    limited = _limit(Ctx(), "tools/call", request=request)
+    limited = await _off(lambda: _limit(Ctx(), "tools/call", request=request))
     if limited is not None:
         return limited
     if _STANDING is None:
         return JSONResponse({"error": "XCP_PURPOSES is not set"}, 404)
     try:
-        verdict = _STANDING.judge(_obj(await request.body()))
+        verdict = await _off(_STANDING.judge, _obj(await request.body()))
     except Exception as e:                          # noqa: BLE001
         return JSONResponse({"error": f"judgment refused: {e}"}, 403)
     _fed_audit(f"judgment applied: {verdict}")
@@ -2843,7 +3081,7 @@ async def node_record(request: Request) -> JSONResponse:
     if not _record_is_gated():
         return JSONResponse(json.loads(_NODE_RECORD.to_json()))
 
-    limited = _fed_limit(request, "record")
+    limited = await _off(_fed_limit, request, "record")
     if limited is not None:
         return limited
 
@@ -2881,7 +3119,7 @@ async def federation_peer(request: Request) -> JSONResponse:
     """
     if _FED is None:
         return JSONResponse({"error": "federation not configured"}, status_code=404)
-    limited = _fed_limit(request, "peer")
+    limited = await _off(_fed_limit, request, "peer")
     if limited is not None:
         return limited
     body = _obj(await request.body())
@@ -3101,7 +3339,7 @@ async def federation_revoke(request: Request) -> JSONResponse:
     """Accept a revocation, but only from a peer we already trust."""
     if _FED is None:
         return JSONResponse({"error": "federation not configured"}, status_code=404)
-    limited = _fed_limit(request, "revoke")
+    limited = await _off(_fed_limit, request, "revoke")
     if limited is not None:
         return limited
     body = _obj(await request.body())

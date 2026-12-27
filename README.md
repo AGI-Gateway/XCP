@@ -356,6 +356,9 @@ XCP_JOURNAL=/var/lib/xcp/journal.jsonl \
 XCP_ADMIN_TOKEN=… ./entrypoint.sh
 ```
 
+`ROLE=fast` starts the [compiled gateway](docs/compiled-gateway.md) instead: about 7 times
+the calls per second on one core, and fewer features.
+
 The gateway has to end TLS itself, because the handshake is what shows that your CA
 vouches for the agent. A certificate alone says nothing about the person behind it,
 so this node grants A1×H0. For the human leg, use `XCP_REGISTRAR=oidc` with

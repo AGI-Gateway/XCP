@@ -20,6 +20,14 @@ Copyright is held by **"Anonymous Contributors"**. The project is maintained
 anonymously and contributions default to anonymous attribution. See
 [GOVERNANCE.md](GOVERNANCE.md#anonymous-by-design) for what that trades away.
 
+## Code by others in this repository
+
+The compiled gateway includes two Go libraries, unchanged and with their licences, in
+`core/fastpath/vendor/`:
+
+- **secp256k1** from Decred — ISC licence.
+- **golang.org/x/text** (Unicode normalisation) — BSD 3-clause licence.
+
 ## Independent work referenced here
 
 XCP and the ERC-8004x Session Registry are **draft proposals originated in this

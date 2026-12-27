@@ -12,6 +12,31 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### Many times faster, on every core
+
+- **A compiled gateway** (`ROLE=fast`), written in Go. It carries about 7 times as many
+  calls as the Python one on one core, with every check it has, and it uses all cores. It
+  refuses to start with settings it cannot enforce. See `docs/compiled-gateway.md`.
+- **Several of them share the agents.** Each agent has one home that counts for it in
+  memory, so adding machines adds speed and a budget is still one budget.
+- **Waiting for Redis no longer stops the Python gateway.** Shared state is asked on
+  threads (`XCP_SHARED_THREADS`). With Redis 0.5 ms away: 380 calls a second, before 60.
+- **Fix: several gateways together could allow a purpose a few calls more** than its
+  `reviewAfterCalls`.
+
+### Works with ordinary MCP, and faster
+
+- **Any MCP client can use the gateway**, at `/mcp`. It speaks 2026-07-28 and the older
+  revisions. Before, a client had to know `/v1/a2t/call`.
+- **Any MCP server can stand behind it.** Servers that need a handshake, a session or an
+  event stream used to refuse every call.
+- **Fix: one agent's cookies from a tool server were sent with the next agent's calls.**
+  The gateway keeps none now.
+- **About twice the calls per second** with light checks and 1.4 to 1.7 times with all of
+  them: a mandate's signature is verified once, and HTTP is handled by compiled code.
+- **Honest numbers.** `docs/performance.md` gave 0.21 ms as the cost of XCP. The new
+  figures are there and in `docs/scaling.md`.
+
 ### One full name
 
 - **XCP stands for eXtended Control Protocol.** The code said "Multi-Model Secure Context Protocol" and
