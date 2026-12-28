@@ -18,6 +18,11 @@
  * of a protocol the server already implements. The default is to honour it and
  * retry idempotent requests only.
  *
+ * A tool call is not one of those. A 502 can mean that the call ran and its answer
+ * was lost, so sending it again could do it twice. A tool call is retried only after
+ * a 429, which the gateway gives before anything ran, and every attempt carries the
+ * same Idempotency-Key.
+ *
  * WHAT IS NOT RETRIED
  * -------------------
  * 401 and 403. A rejected session or a denied mandate is a decision, not a
@@ -46,6 +51,9 @@ export class XCPError extends Error {
 
 /** Status codes worth retrying. A decision is never one of them. */
 const RETRYABLE = new Set([429, 502, 503, 504]);
+
+/** Given before anything ran, so safe to retry whatever the request does. */
+const NOT_RUN = new Set([429]);
 
 /** Ceiling on how long Retry-After may park a request, in milliseconds. */
 const MAX_RETRY_WAIT_MS = 30_000;
@@ -107,8 +115,8 @@ export class XCPClient {
     return h;
   }
 
-  async _post(path, body, { mandate = null, idempotent = true,
-    mcpMethod = "", mcpName = "" } = {}) {
+  async _post(path, body, { mandate = null, retryOn = RETRYABLE,
+    mcpMethod = "", mcpName = "", key = "" } = {}) {
     const url = `${this.gatewayUrl}${path}`;
     const headers = this._headers(mandate);
     if (mcpMethod) {
@@ -120,6 +128,9 @@ export class XCPClient {
       if (mcpName) headers["Mcp-Name"] = mcpName;
     }
 
+    if (key) headers["Idempotency-Key"] = key;
+    const text = typeof body === "string" ? body : JSON.stringify(body ?? {});
+
     let attempt = 0;
     for (;;) {
       const controller = new AbortController();
@@ -129,7 +140,7 @@ export class XCPClient {
         res = await this._fetch(url, {
           method: "POST",
           headers,
-          body: JSON.stringify(body ?? {}),
+          body: text,
           signal: controller.signal,
         });
       } finally {
@@ -139,11 +150,12 @@ export class XCPClient {
       if (res.ok) return res.json();
 
       const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
-      let reason = "";
+      let reason = await res.text().catch(() => "");
       try {
-        reason = (await res.json())?.error ?? "";
+        const doc = JSON.parse(reason);
+        reason = [doc?.error, doc?.reason].filter(Boolean).join(": ") || reason;
       } catch {
-        reason = await res.text().catch(() => "");
+        // Not JSON: a proxy's own page. Its text is the reason.
       }
 
       if (res.status === 401) {
@@ -155,7 +167,7 @@ export class XCPClient {
           { status: 403, reason });
       }
 
-      const canRetry = idempotent && RETRYABLE.has(res.status)
+      const canRetry = retryOn.has(res.status)
         && attempt < this._retries;
       if (!canRetry) {
         throw new XCPError(`gateway error ${res.status}: ${reason}`,
@@ -173,12 +185,11 @@ export class XCPClient {
 
   /** Open a channel-bound session. */
   async connect() {
-    const data = await this._post("/v1/session/open", {
-      agentId: Number(this.identity.agentId),
-      chainId: Number(this.identity.chainId),
-      footprint: this.identity.footprint,
-      tier: this.identity.tier,
-    });
+    // The ids are uint256. Number() would round one past 2^53 to another agent's.
+    const { agentId, chainId, footprint, tier } = this.identity;
+    const data = await this._post("/v1/session/open",
+      `{"agentId":${agentId},"chainId":${chainId},`
+      + `${JSON.stringify({ footprint, tier }).slice(1)}`);
     this.session = {
       sessionId: data.sessionId ?? "",
       mandateRoot: data.mandateRoot ?? "",
@@ -201,11 +212,16 @@ export class XCPClient {
   /**
    * Agent -> Tool. Sends the MCP routing headers, so the scope the gateway
    * gates on is `mcp:tools/<tool>` and the caller can see that it will be.
+   *
+   * If this throws with status 502, the call may have run. To ask again safely, pass
+   * the same `idempotencyKey` both times: the gateway then runs it at most once.
    */
-  async callTool(server, tool, args = {}, { mandate = null } = {}) {
+  async callTool(server, tool, args = {},
+    { mandate = null, idempotencyKey = globalThis.crypto.randomUUID() } = {}) {
     return this._post("/v1/a2t/call",
       { server, tool, arguments: args },
-      { mandate, mcpMethod: "tools/call", mcpName: tool });
+      { mandate, retryOn: NOT_RUN, key: idempotencyKey,
+        mcpMethod: "tools/call", mcpName: tool });
   }
 
   /**
@@ -221,15 +237,15 @@ export class XCPClient {
   async delegate(peerDid, task, { mandate = null, destination = "" } = {}) {
     const body = { peerDid, task };
     if (destination) body.destination = destination;
-    // Not idempotent: a retry could mint a second ticket for the same task.
+    // Retried only if it was not run: otherwise there could be a second ticket.
     return this._post("/v1/a2a/delegate", body,
-      { mandate, idempotent: false, mcpMethod: "a2a/delegate" });
+      { mandate, retryOn: NOT_RUN, mcpMethod: "a2a/delegate" });
   }
 
   /** Tool -> Tool. Requires chain scope, which exists at A1xH1 and above. */
   async chainTools(src, dst, payload, { mandate = null } = {}) {
     return this._post("/v1/t2t/pipe", { src, dst, payload },
-      { mandate, idempotent: false, mcpMethod: "t2t/chain" });
+      { mandate, retryOn: NOT_RUN, mcpMethod: "t2t/chain" });
   }
 
   /** The scope the gateway will gate on for a given call, computed locally. */

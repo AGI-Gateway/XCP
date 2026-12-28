@@ -32,9 +32,13 @@ PANEL = [Account.from_key(k).address for k in JUDGES]
 FP, FP2 = "0x" + "ab" * 32, "0x" + "cd" * 32
 
 
+#: One value for the whole run: two gateways given "the same" record a second apart must agree.
+EXPIRES = int(time.time()) + 3600
+
+
 def record(**over):
     r = copy.deepcopy(P.TEMPLATE[0])
-    r.update(agents=[FP], notAfter=int(time.time()) + 3600, reviewAfterCalls=3,
+    r.update(agents=[FP], notAfter=EXPIRES, reviewAfterCalls=3,
              scopes=["mcp:tools/invoice.*", "mcp:tools/marketing.*",
                      "a2a:delegate/bob", "t2t:chain/a->b"])
     r.update(over)

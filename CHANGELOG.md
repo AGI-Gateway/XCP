@@ -63,6 +63,7 @@ may break.
 - Request bodies, slow requests, open connections and calls in flight are capped.
 - A revocation survives restarts and every spelling of the footprint.
 - Errors do not name internal hosts to callers.
+- The JavaScript client does not repeat a tool call whose answer was lost.
 
 ## [0.1.0] — 2026-10-11
 
