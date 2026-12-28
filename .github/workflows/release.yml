@@ -253,8 +253,8 @@ jobs:
 
   npm:
     name: Publish to npm
-    # Off until the package exists there and trusts this workflow. npm needs the first
-    # version published by a person before it can trust anything.
+    # npm trusts this workflow to stage a version and nothing more. A person approves it on
+    # npmjs.com, with their security key, before anyone can install it.
     if: vars.PUBLISH_NPM == '1'
     needs: [test, ports]
     runs-on: ubuntu-latest
@@ -284,8 +284,12 @@ jobs:
           fi
       - name: The port must reproduce the vectors from the package itself
         run: npm test
-      - name: Publish with provenance
-        run: npm publish --provenance --access public
+      - name: Stage it with provenance, for a person to approve
+        # `npm stage` arrived in 11.15. An older npm would fail with a less useful message.
+        run: |
+          node -e 'const [a,b]=process.argv[1].split(".").map(Number);
+            if (a<11||(a===11&&b<15)) {console.error("npm "+process.argv[1]+" cannot stage; 11.15 or later is needed");process.exit(1)}' "$(npm --version)"
+          npm stage publish --provenance --access public
 
   # The Go module proxy needs no publish step. The module is in a subdirectory, so
   # `go get github.com/AGI-Gateway/XCP/sdk/go@vX.Y.Z` resolves from a second tag,

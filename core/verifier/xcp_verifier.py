@@ -80,7 +80,7 @@ if os.getenv("XCP_SHARED_STATE", ""):
     for _w in SHARED.store.check():
         print(f"[verifier] WARNING: {_w}", flush=True)
 
-app = FastAPI(title="XCP Verifier", version="0.2.0")
+app = FastAPI(title="XCP Verifier", version="0.2.1")
 if SHARED is not None:
     @app.exception_handler(SharedStateDown)
     async def _shared_state_down(request: Request, exc: Exception) -> JSONResponse:
