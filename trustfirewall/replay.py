@@ -2,8 +2,7 @@
 trustfirewall.replay — a credential for a call that changes something works once.
 
 A credential is bound to one exact call, and the same call sent twice is still that call:
-two payments. Verifying needs no memory; refusing the second one does. Found by external
-review (XCP-EA-02).
+two payments. Verifying needs no memory; refusing the second one does.
 
 `Memory` serves ONE process. Several firewalls that share agents need one memory between
 them, or each lets the same credential through once: use `Shared`, on the Redis that

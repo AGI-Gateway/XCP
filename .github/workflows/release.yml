@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to publish (e.g. v0.1.0)"
+        description: "Tag to publish (e.g. v0.2.0)"
         required: true
 
 permissions:
@@ -27,7 +27,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt pyyaml
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: core/fastpath/go.sum
+      - run: |
+          pip install -r requirements.txt pytest
+          npm ci --ignore-scripts --prefix core/gateway-ts
       - run: make test
 
   # Every SDK port must agree with the committed contract before anything is
@@ -75,11 +83,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # An OCI repository name must be lowercase, and this organisation is
-      # "AGI-Gateway". docker/metadata-action lowercases what it derives, so
-      # the build and push succeeded; `cosign sign` was handed the raw value
-      # and failed on an invalid reference, which is how v0.1.0 came to publish
-      # an image and then not sign it. Derived once here and used everywhere,
-      # so the two cannot disagree again.
+      # "AGI-Gateway". Derived once here and used everywhere, so the push and the
+      # signature name the same image.
       - name: Resolve the image reference in lowercase
         id: img
         run: |
@@ -170,10 +175,7 @@ jobs:
             docker rm -f "xcp-$role"
           done
       - name: The gateway must START with its security controls ON
-        # The mirror of the check below, and the one that was missing. Every
-        # role was smoke-tested with XCP_SECURITY unset, so an import failure
-        # under XCP_SECURITY=1 shipped: the production profile requires it, and
-        # the gateway could not start in the image with it set.
+        # The mirror of the check below: the production profile requires XCP_SECURITY=1.
         run: |
           docker run -d --name xcp-sec -e ROLE=gateway -e XCP_SECURITY=1 -p 8080:8080 \
             "${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}"
@@ -196,8 +198,7 @@ jobs:
   #
   # This repository enforces signed, digest-pinned tool manifests through
   # xcpsec.supplychain. Publishing unsigned packages while demanding that of
-  # everyone else would be exactly the contradiction the image signing already
-  # fixed, so every artifact below carries provenance and nothing uses a
+  # everyone else would be a contradiction, so every artifact below carries provenance and nothing uses a
   # long-lived credential where OIDC is available.
   #
   # Both jobs need `ports`, not just `test`: a package whose protocol
@@ -206,6 +207,8 @@ jobs:
 
   pypi:
     name: Publish to PyPI
+    # Off until the project is registered there with Trusted Publishing.
+    if: vars.PUBLISH_PYPI == '1'
     needs: [test, ports]
     runs-on: ubuntu-latest
     environment: release          # a protected environment, so a tag alone cannot publish
@@ -224,8 +227,7 @@ jobs:
       # The base distribution has no dependencies, by design and by test
       # (tests/test_sdk_contract.py). That claim is the reason an evaluator can
       # try this at all, so it is verified against the BUILT ARTIFACT rather
-      # than the source tree -- which is where the keccak fallback defect was
-      # caught, and it was invisible from the repository.
+      # than the source tree.
       - name: The wheel must install with no dependencies and run
         run: |
           python -m venv /tmp/v
@@ -251,6 +253,8 @@ jobs:
 
   npm:
     name: Publish to npm
+    # Off until the scope exists there and NPM_TOKEN is set.
+    if: vars.PUBLISH_NPM == '1'
     needs: [test, ports]
     runs-on: ubuntu-latest
     environment: release
@@ -284,10 +288,9 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-  # The Go module proxy needs no publish step: `go get
-  # github.com/AGI-Gateway/XCP/sdk/go@vX.Y.Z` resolves straight from the tag.
-  # This job exists so a tag that does not actually resolve fails the release
-  # rather than being discovered by the first person to try installing it.
+  # The Go module proxy needs no publish step. The module is in a subdirectory, so
+  # `go get github.com/AGI-Gateway/XCP/sdk/go@vX.Y.Z` resolves from a second tag,
+  # `sdk/go/vX.Y.Z`. Push it with the first. This job fails the release if it is missing.
   gomodule:
     name: The Go module must resolve from the tag
     needs: [test, ports]

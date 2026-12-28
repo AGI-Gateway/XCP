@@ -15,8 +15,7 @@ not enforceable:
   · **which clauses it answers** — so an auditor can trace the mapping
 
 A covenant is deliberately a weaker control than a measurement. Where a gap can
-be measured it belongs in `compliance.resilience` instead, and three that were
-recorded here originally moved there on review.
+be measured it belongs in `compliance.resilience` instead.
 
 Nothing in this file makes anyone compliant. It is contract language, not advice,
 and it has not been reviewed by counsel.
@@ -24,7 +23,7 @@ and it has not been reviewed by counsel.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 

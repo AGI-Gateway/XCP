@@ -191,7 +191,7 @@ def main() -> int:
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" '
             f'height="{h}" ', 1)
         # Stylesheet and background, as the first children.
-        bg = (f'  <rect width="100%" height="100%" fill="var(--bg)"/>')
+        bg = ('  <rect width="100%" height="100%" fill="var(--bg)"/>')
         svg = re.sub(r"(<svg[^>]*>)", r"\1\n" + style + "\n" + bg, svg, count=1)
 
         num = fig["label"].replace("Fig ", "").replace(".", "-")

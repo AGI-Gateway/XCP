@@ -12,18 +12,22 @@ machine say very little; the delta is what transfers.
 """
 from __future__ import annotations
 
-import json, multiprocessing, os, statistics, sys, time, urllib.error, urllib.request
+import json, multiprocessing, os, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from eth_account import Account
+
+from protocol import mandate
 from bench.harness import measure, Comparison, comparison_table, table, \
     ENVIRONMENT_CAVEAT
 
 UP, BASE, XCP = 9410, 9411, 9412
 FP = "0x" + "ab" * 32
 AGENT = 42001
+SPONSOR = "0x" + "5b" * 32           # signs the mandate; a throwaway key
 
 
 def _upstream():
@@ -70,11 +74,18 @@ def _baseline():
 def _xcp():
     os.environ.update(
         XCP_POSTURE="enforce", XCP_RATE_LIMIT="1", XCP_GLOBAL_RATE="10000000",
-        XCP_GLOBAL_CONCURRENCY="4096",
+        XCP_GLOBAL_CONCURRENCY="4096", XCP_SECURITY="1",
+        XCP_MANDATE_SIGNERS=Account.from_key(SPONSOR).address,
         XCP_UPSTREAMS=json.dumps({"research": f"http://127.0.0.1:{UP}/mcp"}))
     sys.path.insert(0, str(ROOT))
     import uvicorn
     from core.gateway.xcp_gateway import app
+    # Limits are checked as always. One agent is timed, so its tier's allowance is raised:
+    # otherwise most of what is timed would be refusals.
+    from dataclasses import replace
+    from trustfirewall import limits
+    limits.ALLOWANCES = {t: replace(a, rate_per_min=10 ** 8, burst=10 ** 7)
+                         for t, a in limits.ALLOWANCES.items()}
     uvicorn.run(app, host="127.0.0.1", port=XCP, log_level="error")
 
 
@@ -118,26 +129,30 @@ def main() -> int:
     _post(XCP, "/v1/session/open",
           {"agentId": AGENT, "chainId": 8453, "footprint": FP, "tier": "A2xH2"}, {})
     hdrs = {"XCP-Agent-Identity": f"{AGENT};8453;{FP}",
-            "XCP-Mandate": json.dumps(
-                {"mandateScope": ["mcp:tools/echo"],
-                 "notAfter": int(time.time()) + 3600})}
-    body = {"server": "research", "tool": "echo", "arguments": {"text": "hello"}}
+            "XCP-Mandate": json.dumps(mandate.sign(
+                SPONSOR, agent=FP, scope=["mcp:tools/echo"], mandate_id="bench",
+                not_after=int(time.time()) + 3600))}
+    count = iter(range(10 ** 9))
 
-    st, _ = _post(XCP, "/v1/a2t/call", body, hdrs)
-    assert st in (200, 404, 502), f"xcp path not working: {st}"
-    st2, _ = _post(BASE, "/v1/a2t/call", body, {})
-    assert st2 == 200, f"baseline not working: {st2}"
+    def call(port, headers, expect=200):
+        """One call that differs from the last, and that did what is being timed."""
+        st, answer = _post(port, "/v1/a2t/call", {
+            "server": "research", "tool": "echo",
+            "arguments": {"text": f"hello {next(count)}"}}, headers)
+        assert st == expect, f"port {port} answered {st}, not {expect}: {answer[:200]}"
 
     N = 400
     base = measure("baseline proxy (no trust layer)",
-                   lambda: _post(BASE, "/v1/a2t/call", body, {}),
+                   lambda: call(BASE, {}),
                    n=N, warmup=40, unit="ms")
-    treat = measure("XCP gateway (enforce, all controls)",
-                    lambda: _post(XCP, "/v1/a2t/call", body, hdrs),
+    treat = measure("XCP gateway (enforce, signed mandate)",
+                    lambda: call(XCP, hdrs),
                     n=N, warmup=40, unit="ms")
-    anon = measure("XCP gateway, rejected call (401 path)",
-                   lambda: _post(XCP, "/v1/a2t/call", body, {}),
-                   n=200, warmup=20, unit="ms",
+    for _ in range(12):                     # use up what strangers are allowed
+        _post(XCP, "/v1/a2t/call", {"server": "research", "tool": "echo"}, {})
+    anon = measure("XCP gateway, rejected call (429 before sign-in)",
+                   lambda: call(XCP, {}, 429),
+                   n=200, warmup=0, unit="ms",
                    note="metered pre-auth, so a flood is bounded")
 
     cmp = Comparison(baseline=base, treatment=treat)

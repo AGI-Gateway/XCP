@@ -9,20 +9,10 @@ Three separate properties, because they fail for different reasons:
   2. The generator is idempotent. Catches the reverse: a committed contract
      edited by hand, or stale relative to the sources it claims to describe.
 
-  3. No module computes a digest that depends on its environment. This is a
-     regression guard for a defect that was present in eleven modules and
-     invisible to every test in this suite, because a suite run without
-     eth_utils exercises the fallback consistently and passes.
-
-Property 3 deserves its own note. The old code was:
-
-    if _ETH: return keccak(data)
-    else:    return sha3_256(data)
-
-Those are different functions. A node installed as `xcp[client]` and a node
-installed as `xcp` computed different binding digests for identical bytes, so
-each rejected every credential the other minted, and neither log mentioned a
-hash. Self-consistency is not agreement; this file tests for agreement.
+  3. No module computes a digest that depends on its environment. A fallback
+     to another hash is invisible to a suite that runs in one environment,
+     and makes two nodes reject every credential the other mints.
+     Self-consistency is not agreement; this file tests for agreement.
 
     python tests/test_sdk_contract.py
 """
@@ -75,12 +65,7 @@ def test_no_module_substitutes_a_different_hash_function():
         for py in (ROOT / pkg).rglob("*.py"):
             if "__pycache__" in py.parts:
                 continue
-            # Parse rather than grep. protocol/hashing.py quotes the old
-            # defective code verbatim in its docstring to explain what it
-            # refuses to do, and a textual match cannot tell prose from code
-            # -- which would make documenting a defect indistinguishable from
-            # committing one. A docstring is a string literal and never a Call
-            # node, so the AST answers the question exactly.
+            # Parse rather than grep: a textual match cannot tell prose from code.
             try:
                 tree = ast.parse(py.read_text())
             except SyntaxError:

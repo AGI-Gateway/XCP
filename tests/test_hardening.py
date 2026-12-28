@@ -1,7 +1,6 @@
 """
-Gaps found by driving the running apps, each with the request that showed it:
-oversized and malformed input, calls piling up, and a revoked agent spelling its
-footprint differently.
+Hostile requests sent to the running apps: oversized and malformed input, calls piling
+up, and a revoked agent spelling its footprint differently.
 """
 from __future__ import annotations
 

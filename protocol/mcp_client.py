@@ -7,9 +7,6 @@ There are three kinds of server behind a gateway:
     legacy   2025-11-25 and before. `initialize` first, then often a session id.
     plain    answers JSON-RPC and knows neither. XCP's own servers began this way.
 
-The gateway used to assume the third kind, so ordinary MCP servers answered 406 or
-"not initialized" and no tool behind them could be reached.
-
 NEVER BY TRYING A CALL
 ----------------------
 Which kind a server is gets settled with `server/discover` and `initialize`, which
@@ -38,7 +35,7 @@ from typing import Any, Optional
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26")
 ACCEPT = "application/json, text/event-stream"
-INFO = {"name": "xcp-gateway", "version": "0.1.0"}
+INFO = {"name": "xcp-gateway", "version": "0.2.0"}
 
 HEADER_MISMATCH, UNSUPPORTED_VERSION = -32020, -32022
 V_VERSION = "io.modelcontextprotocol/protocolVersion"

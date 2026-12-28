@@ -19,8 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from federation import (NodeRecord, Attestation, Federation, PeerTrust,
-                        verify_node_record, digest, FederationError,
-                        NODE_RECORD_PATH)
+                        verify_node_record, digest, NODE_RECORD_PATH)
 
 CERT_A = b"--fake-der-a--"
 CERT_B = b"--fake-der-b--"

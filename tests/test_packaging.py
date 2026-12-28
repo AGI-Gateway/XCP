@@ -1,13 +1,8 @@
 """
 test_packaging.py — the published image must contain what the code imports.
 
-This exists because it already went wrong: the gateway Dockerfile copied only
-`xcp_gateway.py`, while the gateway had grown imports of `trustfirewall.limits`
-and `xcpsec`. The image that Helm deployed therefore ran with abuse controls and
-the argument firewall silently absent — the exact open-relay failure those
-controls exist to prevent.
-
-Unit tests could not catch that, because they run against the source tree. These
+An image that lacks a module the gateway imports would run without its abuse controls.
+Unit tests cannot catch that, because they run against the source tree. These
 check the packaging itself.
 
     python tests/test_packaging.py
@@ -147,9 +142,7 @@ def test_no_image_reference_interpolates_the_raw_owner():
     """
     An OCI repository name must be lowercase, and this organisation is
     "AGI-Gateway". docker/metadata-action lowercases what it derives, so a
-    build succeeds while a hand-written reference fails on an invalid
-    reference -- which is exactly how v0.1.0 published an image and then
-    failed to sign it, with the verify job skipped so nothing said so.
+    build can succeed while signing a hand-written reference fails.
 
     Every image reference must come from the one lowercased value.
     """
@@ -169,9 +162,7 @@ def test_no_image_reference_interpolates_the_raw_owner():
 
 def test_the_release_verifies_before_it_claims_success():
     """
-    Signing that fails must fail the release. v0.1.0 pushed an image, failed to
-    sign it, and skipped verification -- so the only thing that would have
-    caught an unsigned release never ran.
+    Signing that fails must fail the release.
     """
     import yaml
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -214,9 +205,7 @@ def test_every_published_artifact_is_gated_on_the_sdk_vectors():
     # The Go step must run INSIDE the module. `go test ./sdk/go/...` from the
     # repository root fails with "directory prefix sdk/go does not contain
     # main module", because the root is not a Go module and sdk/go is a nested
-    # one. This shipped once: it passed locally, where it had been run from
-    # inside the directory, and failed on CI. The earlier version of this
-    # assertion looked for the root-relative form, so it certified the bug.
+    # one.
     go_step = next(s for s in jobs["ports"]["steps"]
                    if "go test" in str(s.get("run", "")))
     assert go_step.get("working-directory") == "sdk/go", (
@@ -259,9 +248,8 @@ def test_publishing_uses_oidc_rather_than_long_lived_tokens():
 
 def test_the_wheel_is_verified_before_publication_not_after():
     """
-    The zero-dependency claim is checked against the BUILT ARTIFACT, because
-    that is where the keccak fallback defect was caught and it was invisible
-    from the source tree.
+    The zero-dependency claim is checked against the BUILT ARTIFACT, not the source
+    tree.
     """
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text()
     assert "pip list --format=freeze" in wf
@@ -324,10 +312,6 @@ def test_the_terraform_module_states_it_is_unvalidated():
 #: Values declared in values.yaml that no template reads, and why that is
 #: tolerated. An entry here is a promise an operator can set and nothing will
 #: happen, so the list is short and each item names what is missing.
-#:
-#: `server.*` used to be on this list: values.yaml declared server.enabled and
-#: there was no server template, so turning it on did nothing, silently. That
-#: is now templates/server.yaml.
 KNOWN_UNREAD_VALUES = {
     # Needs a ServiceMonitor resource and the Prometheus Operator CRDs. The
     # gateway already serves /metrics, so scraping works without it.
@@ -347,10 +331,8 @@ def _chart_value_keys() -> set:
     def flat(d, prefix=""):
         for k, val in (d or {}).items():
             name = f"{prefix}.{k}" if prefix else k
-            # Yield the key itself whether or not it is an empty container. An
-            # earlier version of this walk recursed into dicts without
-            # yielding them, so `upstreams: {}` looked undeclared -- which is
-            # a bug in the checker that reads as a bug in the chart.
+            # Yield the key itself, also when it is an empty container such as
+            # `upstreams: {}`.
             yield name
             if isinstance(val, dict) and val:
                 yield from flat(val, name)

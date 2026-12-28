@@ -1,24 +1,12 @@
 """
 trust.registrar — who vouches for an agent, and how much that is worth.
 
-THE PROBLEM THIS FIXES
-----------------------
-XCP's trust lattice has always said that A0 means "self-asserted keypair" and
-A2 means "a legal entity signs the root". That is a statement about WHO VOUCHED,
-and it never actually required a blockchain. The implementation did, though:
-`session/open` refused any request without a non-zero ERC-8004 `agentId`, and
-the production profile refused to start without a verifier. So the only
-chain-free path was the development profile, which self-registers anything and
-is therefore not a trust layer at all.
-
-The practical effect was an adoption wall out of proportion to the design.
-Every organisation already has a certificate authority and an identity
-provider. Almost none has an on-chain agent registry. Requiring one to reach
-*any* production tier meant the lattice's value could only be realised after a
-substrate nobody had deployed.
-
-A registrar is the thing that vouches for an agent when a session opens. The
-chain is one registrar. It is no longer the premise.
+A registrar is the thing that vouches for an agent when a session opens. In
+XCP's trust lattice A0 means "self-asserted keypair" and A2 means "a legal entity
+signs the root". That is a statement about WHO VOUCHED, and it does not require a
+blockchain. Every organisation already has a certificate authority and an identity
+provider; almost none has an on-chain agent registry. So the chain is one registrar
+among several.
 
 WHAT EACH REGISTRAR CAN JUSTIFY
 -------------------------------
@@ -27,7 +15,7 @@ declares the highest agent tier it can honestly support, and the lattice's
 meaning is unchanged:
 
     none    A0   Self-asserted. The agent presents a key and nothing else
-                 corroborates it. This is exactly what A0 has always meant, so
+                 corroborates it. This is exactly what A0 means, so
                  it is not a downgrade -- it is A0 finally being reachable
                  without pretending to be something else. Development only:
                  a node that accepts self-assertion from strangers is an open

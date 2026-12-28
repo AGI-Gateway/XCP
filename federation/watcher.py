@@ -45,9 +45,8 @@ none has been modelled against real adversaries.
 from __future__ import annotations
 
 import random
-import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable
 
 #: Share of a slashed bond paid to whoever proved the fraud.
 CHALLENGER_SHARE = 0.20

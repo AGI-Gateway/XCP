@@ -8,7 +8,7 @@ welcome.
 
 - **The protocol is a draft.** If a change affects the wire format (headers,
   scopes, the session/mandate flow), open an issue describing the change against
-  `draft-xcp-core-00` before sending a large PR.
+  `draft-xcp-trust-envelope` before sending a large PR.
 - **Keep the honesty.** This project is careful to distinguish what's real
   (MCP, A2A, ERC-8004, the OWASP taxonomies) from what's proposed here (XCP,
   ERC-8004x). Don't describe draft mechanisms as shipped standards, and keep the
@@ -45,3 +45,27 @@ python core/contracts/deploy_mock_registry.py
 
 Report privately to the maintainers rather than in a public issue. See
 [docs/security.md](security.md).
+
+## Signing off your work
+
+Every commit must carry a `Signed-off-by` line:
+
+```bash
+git commit -s -m "your message"
+```
+
+That line certifies the [Developer Certificate of Origin](https://github.com/AGI-Gateway/XCP/blob/main/DCO) — in short, that
+you wrote the contribution or otherwise have the right to submit it under this
+project's licence. It is the lightweight alternative to a contributor licence
+agreement: no paperwork, no account to create, and it records provenance in the
+history where it can be audited.
+
+It is also a prerequisite for contributing this project to a foundation. A
+foundation cannot accept code whose provenance is unrecorded, and sign-off
+cannot be applied retroactively by anyone other than the original author — so
+it is cheaper to start now than to reconstruct it later.
+
+**Note on the current state:** early commits are unsigned, and the
+project's copyright is held by "Anonymous Contributors". Both are discussed in
+[`docs/foundation-readiness.md`](https://github.com/AGI-Gateway/XCP/blob/main/docs/foundation-readiness.md), which is honest
+about what that costs.

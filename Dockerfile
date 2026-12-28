@@ -1,10 +1,7 @@
 # XCP — one image for every role.
 #
-# Three separate images drifted: the gateway image shipped without the modules
-# the gateway had grown to import, so abuse controls and the argument firewall
-# were silently absent in the only build anyone would actually deploy. One image
-# with a role selector cannot drift that way, and the surface it adds is a few
-# hundred KB of Python.
+# One image with a role selector cannot leave one role without a module that another
+# has. The surface it adds is a few hundred KB of Python.
 #
 #   docker run -e ROLE=gateway  -p 8080:8080 ghcr.io/agi-gateway/xcp
 #   docker run -e ROLE=fast     -p 8080:8080 ghcr.io/agi-gateway/xcp
@@ -30,8 +27,7 @@ WORKDIR /app
 
 # Everything the runtime actually imports. The gateway reaches into
 # trustfirewall/ and security/, the verifier into core/contracts/, and the
-# wrapper generator into vault/ — copying only the entrypoint is what broke
-# before.
+# wrapper generator into vault/.
 COPY core/            /app/core/
 COPY trustfirewall/   /app/trustfirewall/
 COPY protocol/        /app/protocol/

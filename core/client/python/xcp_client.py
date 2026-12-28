@@ -23,11 +23,8 @@ production use.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import ssl
-import time
 from dataclasses import dataclass, field
 from enum import IntFlag
 from pathlib import Path
@@ -37,7 +34,6 @@ import httpx
 
 try:
     from eth_account import Account
-    from eth_account.messages import encode_typed_data
     _ETH = True
 except ImportError:                       # crypto optional for dry-run/tests
     _ETH = False
@@ -232,9 +228,8 @@ class XCPClient:
             return cert_footprint(Path(self.identity.cert_path).read_bytes())
         # Dry-run footprint from the agent id, for tests without real certs.
         # Uses the canonical digest like everything else: this value only has
-        # to be stable, not interoperable, but a second hash function in the
-        # codebase is indistinguishable from the defect that one replaced, and
-        # anything calling itself a footprint should be computed one way.
+        # to be stable, not interoperable, but anything calling itself a
+        # footprint should be computed one way.
         return _canonical_digest(f"agent:{self.identity.agent_id}".encode())
 
     def close(self) -> None:

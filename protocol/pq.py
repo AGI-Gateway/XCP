@@ -22,7 +22,7 @@ from __future__ import annotations
 import functools
 import os
 import ssl
-from typing import Any, Mapping, Optional
+from typing import Mapping, Optional
 
 from .signing import SigningError, is_hybrid, required
 

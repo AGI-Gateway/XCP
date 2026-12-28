@@ -55,25 +55,23 @@ Each is a cryptographic claim, not a judgement call, which is what makes slashin
 defensible rather than political.
 
 Status: XCP and ERC-8004x are draft proposals. Staking real value is a regulated
-activity in most jurisdictions — see federation/README.md before deploying this
+activity in most jurisdictions — see docs/agentic-internet.md before deploying this
 with anything of value at stake.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 from typing import Any, Iterable, Optional
-from protocol.hashing import digest as _canonical_digest
+from protocol.hashing import digest
 
 try:
     from protocol.signing import (CannotCheck, sign as _sign, signer as _signer,
                                   who_has as _who)
     from eth_account.messages import encode_typed_data
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -82,16 +80,6 @@ TRANSPORT_SPEC_VERSION = "0.1-draft"
 EPOCH_SECONDS = 3600                 # commitments are hourly by default
 CHALLENGE_WINDOW = 7 * 86400         # a claim is contestable for a week
 GENESIS = "0x" + "00" * 32
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:

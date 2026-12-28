@@ -22,7 +22,7 @@ from receipts.receipt import (TaskSpec, CallChain, CallRecord, build_receipt,
                               sign_receipt, accept_receipt, verify_receipt,
                               evidence_bundle, verify_bundle, ReceiptError,
                               digest, GENESIS)
-from receipts.escrow import Escrow, State, open_escrow, EscrowError
+from receipts.escrow import State, open_escrow, EscrowError
 
 # Well-known Anvil test keys — never use in production.
 PAYEE_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"

@@ -329,7 +329,7 @@ own floor on top of that.
 | `hmac` | Webhook / request verification | `signing_secret` |
 | `none` | Genuinely public endpoints | — |
 
-Full reference, including what to watch for with each: [`vault/README.md`](../vault/README.md#authentication-methods).
+Full reference, including what to watch for with each: [vault](../docs/vault.md#authentication-methods).
 
 ## Using the catalog
 

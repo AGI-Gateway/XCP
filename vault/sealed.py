@@ -6,7 +6,7 @@ THE PROBLEM THIS SOLVES
 A hosted wrapper needs the caller's upstream credential — their Stripe key, their
 Jira token. The obvious design forwards it through the gateway, which means
 whoever operates the gateway can read every user's API key. For a trust layer
-that is disqualifying: `vault/README.md` says XCP is never the system of record
+that is disqualifying: `docs/vault.md` says XCP is never the system of record
 for your credentials, and an operator who can read them is exactly that.
 
 So the credential is **sealed to the wrapper**, not handed to the gateway:

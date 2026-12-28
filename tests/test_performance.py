@@ -1,8 +1,7 @@
 """
-test_performance.py — guard the two regressions that measurement found.
+test_performance.py — guard two costs that no functional test would show.
 
-Neither was visible in unit tests. Both cost roughly two orders of magnitude on
-the hot path, and both would have shipped silently.
+Without connection pooling, or with pure-Python ECDSA, a call costs far more.
 
     python tests/test_performance.py
 """

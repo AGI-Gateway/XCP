@@ -12,7 +12,7 @@ being routable at your own node's URL.
 Spec URLs are rewritten to raw.githubusercontent.com where possible so a wrap
 does not depend on a third-party API host being up.
 """
-import json, pathlib, re, sys, time, urllib.request
+import json, pathlib, re, time, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "connectors" / "snapshot" / "apis.json"

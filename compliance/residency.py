@@ -25,7 +25,7 @@ be checked against the current position.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 #: EEA members plus jurisdictions with a European Commission adequacy decision.
 #: Adequacy is reviewed and can be withdrawn — verify before relying on it.

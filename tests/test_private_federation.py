@@ -652,17 +652,15 @@ def test_the_declared_ranges_are_not_published_unauthenticated():
 # -profile gateway reaching a peer on a private address whose certificate only
 # an internal CA can verify.
 #
-# It is here because of a defect class this project has hit four times -- a
-# correct, tested library that no running code could reach. Peer fetching was
-# just refactored into federation/peerfetch.py, and a wiring mistake there
-# leaves every test above passing while peering is broken.
+# A wiring mistake in federation/peerfetch.py would leave every test above
+# passing while peering is broken.
 
 PEER_IP = "10.40.1.5"             # inside the declared range, bound via IP_FREEBIND
 PEER_KEY = "0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d"
 GW_KEY = "0x6cbed15c793ce57650b9877cf6fa156fbef513c4e6134f022a85b1ffdd59b2a1"
 _IP_FREEBIND = 15                  # IP_FREEBIND; absent from the socket module
 
-_ROUTABLE: Optional[bool] = None
+_ROUTABLE: bool | None = None
 
 
 def _skip(reason: str) -> None:
@@ -799,10 +797,8 @@ class _gateway:
         env.update(XCP_NODE_KEY=GW_KEY, XCP_NODE_DOMAIN="dc0-gw.internal.example",
                    XCP_NODE_URL="https://dc0-gw.internal.example",
                    XCP_GLOBAL_RATE="500000")
-        # The caller's overrides go on LAST. They used to be applied before
-        # these defaults, so a test that set XCP_NODE_KEY silently got GW_KEY
-        # instead — which showed up as the gateway refusing to start, correctly,
-        # because the membership claim then named a different node.
+        # The caller's overrides go on LAST, or a test that sets XCP_NODE_KEY
+        # silently gets GW_KEY instead.
         env.update(self.extra)
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "core.gateway.xcp_gateway:app",

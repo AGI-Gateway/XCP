@@ -1,9 +1,7 @@
 """
 test_mandate.py — who may grant authority, and to whom.
 
-An agent used to be able to write its own permissions: the gateway read a
-mandate's scopes without asking who had signed it, and the verifier recovered the
-signature without comparing it to anyone. These tests are the attacks.
+An agent must not be able to write its own permissions. These tests are the attacks.
 """
 from __future__ import annotations
 
@@ -78,7 +76,7 @@ def test_a_mandate_root_vouches_only_for_what_is_in_it():
     proof = ["0x" + leaves[1].hex()]
     assert why({**mine, "proof": proof}, signers=(), root=root) == ""
     assert why(mine, signers=(), root=M.leaf_of(mine)) == "", "a tree of one"
-    # Claiming the root as one's own leaf used to be enough.
+    # Claiming the root as one's own leaf.
     forged = signed(AGENT_KEY, scope=["*"])
     for f in ({**forged, "leaf": root}, {**forged, "leaf": root, "proof": []},
               {**forged, "proof": proof}, {**forged, "proof": "x"},
@@ -320,6 +318,21 @@ def test_production_refuses_to_start_when_anyone_can_sign(tmp_path):
     assert run(XCP_MANDATE_SIGNERS="oops").returncode
     ok = run(XCP_MANDATE_SIGNERS=addr(SPONSOR))
     assert ok.returncode == 0, ok.stderr[-800:]
+
+
+def test_production_can_still_log_why_a_call_failed():
+    """Settings are read at module level, where a name used for one can hide a function."""
+    import ast
+    tree = ast.parse((ROOT / "core" / "gateway" / "xcp_gateway.py").read_text())
+    functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef,
+                                                             ast.AsyncFunctionDef))}
+    hidden = set()
+    for top in tree.body:
+        if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        hidden |= {n.id for n in ast.walk(top) if isinstance(n, ast.Name)
+                   and isinstance(n.ctx, ast.Store) and n.id in functions}
+    assert not hidden, f"assigned at module level over a function: {hidden}"
 
 
 def test_a_remembered_signature_vouches_for_nothing_else(monkeypatch):

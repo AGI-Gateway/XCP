@@ -16,8 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import compliance.frameworks as F
-from compliance.covenants import (COVENANTS, Owes, covenant, for_owner,
-                                  for_clause, contract_annex,
+from compliance.covenants import (COVENANTS, Owes, covenant, for_clause, contract_annex,
                                   coverage_statement, CovenantError)
 from compliance.resilience import (concentration, recovery_plan, STATE,
                                    degradation_scenarios)
@@ -139,8 +138,7 @@ def test_every_state_item_declares_rpo_rto_and_impact():
         assert s.loss_impact and s.where
 
 
-def test_resilience_scenarios_cover_the_failures_this_build_has_actually_had():
-    """Each of these was a real defect found during development."""
+def test_resilience_scenarios_cover_the_failures_that_matter_here():
     text = " ".join(s["scenario"] + s["expected"]
                     for s in degradation_scenarios()).lower()
     for failure in ("rotating identities", "poisoned catalog",

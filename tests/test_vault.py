@@ -24,7 +24,7 @@ from vault import (SecretRef, Secret, Vault, VaultConfig, Backend, VaultError,
                    AuthMethod, ProviderKind, PUBLIC_PROVIDERS, PRIVATE_PROVIDERS,
                    load_builtin, providers, get_provider, reset,
                    register_provider, IdPError, entitlements_from_claims)
-from connectors import load_catalog, required_secrets, CatalogError, parse_entry
+from connectors import load_catalog, required_secrets, parse_entry
 
 
 # ── the rule: references, never values ─────────────────────────────────────

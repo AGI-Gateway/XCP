@@ -146,19 +146,19 @@ def cmd_issue(args) -> int:
     print(f"  mode      {'open — membership advisory' if args.open else 'closed — members only'}")
     print(f"  authority {charter.authority}")
     print(f"\nwritten to {out}/")
-    print(f"  charter.json                 -> every node, as XCP_CLUSTER_CHARTER")
+    print("  charter.json                 -> every node, as XCP_CLUSTER_CHARTER")
     for node_id in ms.node_ids:
         print(f"  membership-{node_id[2:14]}.json   -> {node_id[:18]}…, "
               f"as XCP_CLUSTER_MEMBERSHIP")
-    print(f"  members.json                 -> KEEP HERE. This is the roster the "
-          f"charter exists not to publish.")
+    print("  members.json                 -> KEEP HERE. This is the roster the "
+          "charter exists not to publish.")
     if not ms.pads:
         print()
     else:
-        print(f"\nThe pad leaf keeps the root from being a member's node id, "
-              f"which it would be\nfor a single-member cluster. Keep "
-              f"members.json: re-issuing without it would\nmint a new pad and "
-              f"change the root for no reason.")
+        print("\nThe pad leaf keeps the root from being a member's node id, "
+              "which it would be\nfor a single-member cluster. Keep "
+              "members.json: re-issuing without it would\nmint a new pad and "
+              "change the root for no reason.")
     return 0
 
 

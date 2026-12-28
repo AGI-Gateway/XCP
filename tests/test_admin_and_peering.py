@@ -1,12 +1,12 @@
 """
-test_security_audit.py — the findings from the audit, pinned shut.
+test_admin_and_peering.py — the kill switch, revocation, outbound fetches, topology
+and metering, each attacked.
 
-Six issues were found by auditing the published tree. Each has a test here that
-reproduces the attack and asserts it now fails. Written as attacks rather than
+Written as attacks rather than
 as assertions about code, because a test that checks for the presence of a
 mitigation passes even when the mitigation is bypassable.
 
-    python tests/test_security_audit.py
+    python tests/test_admin_and_peering.py
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def _call(path, body=None, headers=None, method=None):
             return e.code, {}
 
 
-# ── XCP-A-01 (critical): unauthenticated kill switch ───────────────────────
+# ── unauthenticated kill switch ───────────────────────
 
 def test_anyone_could_revoke_any_session():
     """One unauthenticated request took down any agent on the node."""
@@ -107,7 +107,7 @@ def test_admin_is_disabled_when_no_token_is_configured():
     assert "return False" in src[i:i + 400]
 
 
-# ── XCP-A-02 (critical): revocation by assertion ───────────────────────────
+# ── revocation by assertion ───────────────────────────
 
 def test_naming_a_peer_does_not_authorise_revoking_on_its_behalf():
     """
@@ -146,7 +146,7 @@ def test_an_old_revocation_cannot_be_replayed():
     assert any("stale" in p for p in verify_revocation(old, peer.node_id))
 
 
-# ── XCP-A-03 (high): server-side request forgery ───────────────────────────
+# ── server-side request forgery ───────────────────────────
 
 def test_cloud_metadata_cannot_be_reached_through_the_peer_endpoint():
     """The classic SSRF target. The gateway sits where the attacker cannot."""
@@ -190,10 +190,7 @@ def test_redirects_are_not_followed_into_a_private_range():
     An open redirector on a permitted host would otherwise reach somewhere the
     egress guard never checked.
 
-    Asserted on behaviour rather than on the source text. This test used to
-    grep a fixed 2600-character window of the handler for `follow_redirects`,
-    which broke the moment peer fetching moved into federation.peerfetch --
-    and a fixed window had already masked a real gap once before in this file.
+    Asserted on behaviour rather than on the source text.
     """
     import asyncio
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -246,16 +243,9 @@ def test_the_peer_fetcher_is_the_only_federation_http_client():
 
 def test_whitespace_around_the_identity_value_is_not_part_of_the_value():
     """
-    FOUND BY DIFFERENTIAL ANALYSIS. "42001;8453;0xab…ab " answered 401 here and
-    403 on the Node implementation, and the disagreement was in neither parser
-    -- both are strict. Node's HTTP server strips OWS before the application
-    sees it, as [RFC9110] 5.5 says a recipient should; uvicorn passes it
-    through, so this gateway compared a footprint with a trailing space against
-    the one it had registered and reported an unverified session.
-
-    Refusing OWS instead was not available: a parser that never receives the
-    whitespace cannot refuse it, so the two implementations could not have
-    converged on refusal. What is asserted here is that surrounding whitespace
+    Node's HTTP server strips OWS before the application sees it, as [RFC9110] 5.5
+    says a recipient should; uvicorn passes it through. A parser that never receives
+    the whitespace cannot refuse it, so both have to strip it. What is asserted here is that surrounding whitespace
     makes no difference to the outcome.
     """
     _boot()
@@ -313,7 +303,7 @@ def test_credentials_in_a_url_are_refused():
         pass
 
 
-# ── XCP-A-04 (high): TLS verification was disabled ─────────────────────────
+# ── TLS verification was disabled ─────────────────────────
 
 def test_tls_verification_is_not_disabled_anywhere_in_the_gateway():
     src = (ROOT / "core" / "gateway" / "xcp_gateway.py").read_text()
@@ -321,7 +311,7 @@ def test_tls_verification_is_not_disabled_anywhere_in_the_gateway():
         "peering is where trust is established; it cannot skip certificate checks"
 
 
-# ── XCP-A-05 (medium): topology disclosure ─────────────────────────────────
+# ── topology disclosure ─────────────────────────────────
 
 def test_the_peer_list_requires_an_admin_token():
     _boot()
@@ -333,7 +323,7 @@ def test_the_peer_list_requires_an_admin_token():
     assert isinstance(res2.get("peers"), list)
 
 
-# ── XCP-A-06 (medium): unmetered endpoints ─────────────────────────────────
+# ── unmetered endpoints ─────────────────────────────────
 
 def test_every_mutating_endpoint_is_metered():
     import re
@@ -354,7 +344,7 @@ def test_every_mutating_endpoint_is_metered():
         assert "_limit(" in src[i:src.index("\n\n\n", i)], f"{helper} no longer meters"
 
 
-# ── independent review findings (GPT-5.6) ──────────────────────────────────
+# ── peering ──────────────────────────────────
 
 def _federation_peer_body() -> str:
     """The whole handler, sliced to the next route rather than a fixed window."""
@@ -367,16 +357,13 @@ def _federation_peer_body() -> str:
 
 def test_peer_enrolment_binds_the_record_to_a_certificate():
     """
-    XCP-B-01 (high). The library had verify_node_record(), which binds a record
-    to the certificate the peer actually presented. The HTTP enrolment path
-    never called it, so a caller controlling both `domain` and `gatewayUrl`
-    could have any record promoted to VERIFIED.
+    A caller may control both `domain` and `gatewayUrl`, so only the certificate
+    the peer actually presents can make its record VERIFIED.
     """
     body = _federation_peer_body()
     assert "verify_node_record(" in body, \
         "enrolment must bind the record to the presented certificate"
-    # The retrieval moved into federation.peerfetch, so the invariant is now
-    # asserted across the call chain: the handler must delegate to the
+    # Asserted across the call chain: the handler must delegate to the
     # retrieval function, and that function must take the certificate off a
     # live connection rather than from anything the caller supplied.
     assert "peer_certificate_der(" in body, \
@@ -400,9 +387,8 @@ def test_plain_http_peering_cannot_reach_verified():
 
 def test_mutual_peering_cannot_be_self_asserted():
     """
-    XCP-B-02 (high). `mutual` came from the request body and passed straight
-    into add_verified_peer, so the initiating caller could award itself PEERED
-    -- the strongest trust level -- with a boolean.
+    A caller must not be able to award itself PEERED, the strongest trust level,
+    with a boolean.
     """
     body = _federation_peer_body()
     assert 'mutual=bool(body.get("mutual"))' not in body, \
@@ -411,16 +397,16 @@ def test_mutual_peering_cannot_be_self_asserted():
 
 
 def test_peered_is_strictly_stronger_than_verified():
-    """The reason B.2 mattered: PEERED is not a label, it outranks VERIFIED."""
+    """PEERED is not a label, it outranks VERIFIED."""
     from federation import PeerTrust
     assert PeerTrust.PEERED.value > PeerTrust.VERIFIED.value
 
 
-# ── remaining independent-review findings ──────────────────────────────────
+# ── the production profile and delegation ──────────────────────────────────
 
 def test_production_profile_refuses_to_start_without_its_prerequisites():
     """
-    XCP-B-03. Without an external verifier, /v1/session/open mints identity
+    Without an external verifier, /v1/session/open mints identity
     bindings from unauthenticated requests, so possession of the endpoint is
     sufficient to assert an identity. A profile claimed and not enforced is
     worse than one never claimed.
@@ -449,7 +435,7 @@ def test_production_profile_requires_every_control():
 
 def test_delegation_authority_is_not_reported_as_delivery():
     """
-    XCP-B-05. The A2A path returned accepted=True, which a caller could read as
+    The A2A path returned accepted=True, which a caller could read as
     delivery. Authority to delegate says nothing about whether the destination
     authenticated or executed.
     """
@@ -462,7 +448,7 @@ def test_delegation_authority_is_not_reported_as_delivery():
 
 
 def test_forwarded_credentials_are_bounded_and_destination_bound():
-    """XCP-B-06. An unbounded, unspecified pass-through is a confused deputy."""
+    """An unbounded, unspecified pass-through is a confused deputy."""
     src = (ROOT / "core" / "gateway" / "xcp_gateway.py").read_text()
     assert "MAX_UPSTREAM_CREDENTIAL" in src
     i = src.index("def _check_upstream_credential(")

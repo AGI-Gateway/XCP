@@ -39,7 +39,7 @@ def test_implemented_features_are_real():
 
 def test_module_versions_do_not_contradict_the_source_of_truth():
     """
-    Eight scattered constants was the original problem. Any module still
+    Any module
     declaring its own wire version must not claim something SUPPORTED denies.
     """
     import re

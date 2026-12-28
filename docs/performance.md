@@ -12,69 +12,64 @@ One gateway on one core, 16 callers at once, loopback, December 2026:
 **Plan capacity with these.** The [compiled gateway](compiled-gateway.md) carries 3,140 on
 the same core with every control it has. [Scaling](scaling.md) covers several gateways.
 
-The figures below are older and answer a narrower question: how much later one call at a
-time arrives than through a bare Python proxy. Both sides pay for the same HTTP code, so
-the difference hides that cost, and it was taken without TLS, saved budgets or the
-journal. This page used to present its 0.21 ms as the cost of XCP. It is not.
+The next table answers a narrower question: how much later one call at a time arrives than
+through a bare Python proxy. Both sides pay for the same HTTP code, so the difference hides
+that cost, and it is taken without TLS, saved budgets or the journal. **Do not read it as the
+cost of XCP.**
 
-Run it yourself: `make bench`. Numbers below are from a containerised CI-class
-machine over loopback, Python reference implementation.
+Run it yourself: `make bench`. Numbers below are from a container with two cores,
+over loopback, Python reference implementation.
 
 ## One call at a time: added delay over a bare proxy
 
 | | p50 | p95 | p99 |
 |---|---:|---:|---:|
-| baseline proxy, no trust layer | 1.91 ms | 2.11 ms | 2.36 ms |
-| XCP gateway, enforce, all controls | 2.12 ms | 2.38 ms | 2.55 ms |
-| **overhead** | **+0.211 ms** | **+0.269 ms** | |
+| baseline proxy, no trust layer | 1.32 ms | 1.72 ms | 1.90 ms |
+| XCP gateway: signed mandate, argument checks, limits | 1.71 ms | 1.95 ms | 2.24 ms |
+| **added** | **+0.39 ms** | **+0.23 ms** | |
 
-**0.21 ms** later than the bare proxy, to verify identity, gate the mandate, meter the
-caller and route — about **0.7% of a single 30 ms cross-region RTT**.
+The middle one of three runs, December 2026. About 1.3% of a single 30 ms cross-region round
+trip. The mandate's signature is verified on the first call that carries it and compared after
+that. Every timed call differs from the last and must succeed.
 
-A rejected call costs 0.59 ms, and is metered pre-auth so an
-unauthenticated flood stays bounded.
+A stranger's call that is refused before sign-in costs 0.59 ms.
 
-## Two regressions measurement found
+## Two things that must be in place
 
-Both cost roughly two orders of magnitude and neither was visible in unit tests.
+**Connection pooling.** Without it every call pays for a new TCP connection upstream, which
+measured 24 ms. The gateway pools.
 
-**No upstream connection pooling.** The gateway created an `httpx.AsyncClient`
-per request, paying a fresh TCP connect every call: **24.2 ms overhead, 12.9x
-baseline**. Pooled, the same measurement is 0.21 ms. The trust layer was never
-the cost.
-
-**Pure-Python ECDSA.** `eth-keys` names its pure-Python implementation
-`NativeECCBackend`, which reads like native code. Without `coincurve`:
+**Compiled ECDSA.** `eth-keys` calls its pure-Python implementation `NativeECCBackend`,
+which reads like native code. Without `coincurve`:
 
 | | pure Python | libsecp256k1 |
 |---|---:|---:|
-| credential mint | 6015 µs | **363 µs** |
-| credential verify | 6576 µs | **185 µs** |
+| credential mint | about 6,000 µs | **261 µs** |
+| credential verify | about 6,500 µs | **132 µs** |
 
-A deployment missing that dependency pays a **35x penalty on every call** and
-nothing tells it. `coincurve` is now pinned with the reason, the gateway warns at
-startup, and `/health` reports `cryptoBackend` and `cryptoFastPath`.
+`coincurve` is a pinned dependency, the gateway warns at startup without it, and `/health`
+reports `cryptoBackend` and `cryptoFastPath`.
 
 ## Primitives
 
 | operation | p50 µs | p95 µs | note |
 |---|---:|---:|---|
-| `keccak256 (small payload)` | 11.2 | 14.3 |  |
-| `scope_for (headers only, no body parse)` | 0.3 | 0.3 | the header-speed authorization path |
-| `bind_digest (call binding)` | 17.9 | 22.1 |  |
-| `credential mint (EIP-712 sign)` | 362.9 | 421.7 | client-side, once per call |
-| `credential verify (signature recover)` | 185.2 | 223.8 | gateway-side, once per call — the dominant cost |
-| `credential parse from header` | 8.8 | 10.1 |  |
-| `trust lattice resolve` | 6.1 | 7.0 |  |
-| `trust firewall decide (full)` | 224.7 | 271.5 | includes credential verification |
-| `rate limiter check` | 2.6 | 3.1 | runs on every request, pre- and post-auth |
-| `call chain append` | 43.4 | 71.7 | O(1) per call — rides on existing audit |
-| `call chain verify (50 records)` | 1289.1 | 1636.8 |  |
-| `receipt build + sign` | 1947.5 | 2363.5 |  |
-| `sealed credential seal (X25519+AESGCM)` | 87.8 | 113.4 |  |
-| `sealed credential unseal` | 83.7 | 104.1 | per call, only for hosted wrappers |
-| `cert binding verify` | 312.5 | 353.4 | once per peer fetch, not per call |
-| `crypto-shred seal (per record)` | 15.9 | 23.6 | only if personal data is recorded |
+| `keccak256 (small payload)` | 7.7 | 8.4 |  |
+| `scope_for (headers only, no body parse)` | 0.2 | 0.2 | the header-speed authorization path |
+| `bind_digest (call binding)` | 13.7 | 16.1 |  |
+| `credential mint (EIP-712 sign)` | 260.8 | 349.8 | client-side, once per call |
+| `credential verify (signature recover)` | 131.8 | 207.9 | the dominant cost |
+| `credential parse from header` | 7.5 | 8.1 |  |
+| `trust lattice resolve` | 4.1 | 5.2 |  |
+| `trust firewall decide (full)` | 275.9 | 348.4 | two signature checks: the call, and whose key it is |
+| `rate limiter check` | 1.4 | 1.6 | runs on every request, pre- and post-auth |
+| `call chain append` | 29.8 | 40.2 | O(1) per call |
+| `call chain verify (50 records)` | 830.6 | 1287.7 |  |
+| `receipt build + sign` | 1272.0 | 1589.0 |  |
+| `sealed credential seal (hybrid)` | 114.1 | 163.6 | X25519 and ML-KEM-768 |
+| `sealed credential unseal` | 178.1 | 234.9 | per call, only for hosted wrappers |
+| `cert binding verify` | 433.2 | 480.7 | once per peer fetch, not per call |
+| `crypto-shred seal (per record)` | 11.3 | 13.5 | only if personal data is recorded |
 
 ## Reading these honestly
 

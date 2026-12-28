@@ -7,7 +7,7 @@ can see which ones dominate and where an optimisation would pay.
 """
 from __future__ import annotations
 
-import json, os, sys, time
+import json, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

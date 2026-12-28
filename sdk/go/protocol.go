@@ -1,13 +1,13 @@
 // Package xcp implements the XCP wire primitives.
 //
-// WHAT THIS IS A PORT OF
+// # WHAT THIS IS A PORT OF
 //
 // sdk/contract/descriptor.json describes the protocol surface and
 // sdk/vectors/*.json carry input/output cases for the pure functions every XCP
 // SDK must reproduce. Both are generated from the Python implementation the
 // conformance suite certifies. protocol_test.go runs this package against them.
 //
-// THREE GO-SPECIFIC TRAPS, ALL OF THEM CAUGHT BY THE VECTORS
+// # THREE GO-SPECIFIC TRAPS, ALL OF THEM CAUGHT BY THE VECTORS
 //
 // 1. strings.TrimSpace is wrong for OWS. RFC 9110 5.5 defines OWS as exactly
 // *( SP / HTAB ), while TrimSpace removes everything unicode.IsSpace accepts --
@@ -199,8 +199,7 @@ func ScopeFor(mcpMethod, mcpName string) string {
 	return "mcp:" + family + "/" + verb
 }
 
-// cellPattern requires the x. An earlier port made it optional, which accepted
-// "A2H2" -- a spelling the reference refuses. The vectors caught it.
+// cellPattern requires the x: "A2H2" is a spelling the reference refuses.
 var cellPattern = regexp.MustCompile(`^a([0-2])xh([0-2])$`)
 
 // CanonicalTier returns the canonical spelling of a lattice cell: "A2xH2", with

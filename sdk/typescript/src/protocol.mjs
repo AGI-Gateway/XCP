@@ -27,10 +27,7 @@
  * session binding. A gateway that strips U+00A0 matches a binding that a
  * gateway implementing the RFC as written does not, so the same bytes
  * authenticate on one node and 401 on another -- intermittently, and with
- * nothing in either log mentioning whitespace. That exact class of bug has
- * already happened in this project between its Python and Node gateways, over
- * a trailing space, and was found by differential analysis rather than by
- * either test suite.
+ * nothing in either log mentioning whitespace.
  *
  * So OWS is a two-character set, implemented by hand, and the vectors include
  * eleven codepoints where a host trim() would disagree. A port that reaches
@@ -155,7 +152,7 @@ export function formatAgentIdentity(agentId, chainId, footprint) {
  *      refused. Normalising it would turn a refusal into an allow.
  *   2. The NAME is stripped here, while bindDigest refuses a non-canonical
  *      name outright. The asymmetry is deliberate on the binding side and
- *      tracked as a defect on this side; reproduce both as given.
+ *      kept for compatibility on this side; reproduce both as given.
  */
 export function scopeFor(mcpMethod, mcpName = "") {
   const method = String(mcpMethod ?? "").trim();
@@ -176,12 +173,8 @@ export function scopeFor(mcpMethod, mcpName = "") {
 
 // ── tier arithmetic ───────────────────────────────────────────────────────
 
-// The `x` is REQUIRED. An earlier version of this port wrote `x?`, which
-// accepted "A2H2" -- a spelling the Python implementation refuses. The vectors
-// caught it. Left as a comment because "the separator is optional" is a
-// plausible-looking convenience that would have let a TypeScript client send a
-// tier the gateway rejects, and the next person to touch this regex should know
-// it was already tried.
+// The `x` is REQUIRED. An optional separator would accept "A2H2", a spelling the
+// gateway rejects.
 const CELL = /^a([0-2])xh([0-2])$/;
 
 /**

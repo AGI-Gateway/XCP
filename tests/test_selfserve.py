@@ -6,7 +6,6 @@ test_selfserve.py — tests for the self-serve layer (trust lattice + ARD publis
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -14,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from trust.tiers import (AgentTier, HumanTier, Entitlements, resolve, next_upgrade,
-                         lattice_table, session_binding, Rail, MAX_TTL, TierError)
+                         lattice_table, session_binding, Rail, MAX_TTL)
 from discovery.ard import (Publisher, Resource, build_catalog, validate_catalog,
                            build_mcp_manifest, representative_queries, mint_urn,
                            resource_from_tools_list, CatalogError)

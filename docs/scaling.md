@@ -1,4 +1,4 @@
-# Scaling to 10x and 100x
+# Scaling
 
 What limits a gateway's calls per second, what was done about it, and what is left.
 Everything in a table was measured. Everything called an estimate was not.
@@ -12,30 +12,27 @@ policy, limits, retry keys and the journal.
 
 | Calls per second, full checks | One core | Processor time per call |
 |---|---:|---:|
-| Python, before this work | 323 | about 3 ms |
-| Python, now | 440 to 540 | 1.6 to 1.9 ms |
+| Python | 440 to 540 | 1.6 to 1.9 ms |
 | [Compiled gateway](compiled-gateway.md) | 3,140 | 0.22 ms |
 | Compiled gateway, 64 callers | 3,740 | 0.20 ms |
 | Compiled gateway, 64 callers, two cores shared with the load | 7,200 | 0.16 ms |
 | agentgateway 1.8.1, comparable checks | 3,313 | |
 
 The agentgateway build lacked its full release optimisation, so it is faster than shown.
-Python with light checks went from 533 to 1,160.
+Python with light checks carries 1,160.
 
-**So: 10 times on one core and 22 times on this two-core machine, measured. 100 times,
-about 32,000 a second, is an estimate.** At 0.16 to 0.22 ms a call it needs 5 to 7 cores,
+**About 32,000 a second is an estimate.** At 0.16 to 0.22 ms a call it needs 5 to 7 cores,
 in one machine or several. The test machine has two, so it was not measured. Tool servers
 usually become the limit first.
 
 ## What was done
 
-### 1. Waiting for Redis no longer stops everything
+### 1. Waiting for Redis does not stop other calls
 
-With `XCP_SHARED_STATE`, a Python gateway asked Redis up to 9 questions for each call and
-stood still for each answer. Those questions now wait on threads (`XCP_SHARED_THREADS`)
-while other calls go on:
+With `XCP_SHARED_STATE`, a Python gateway asks Redis up to 9 questions for each call. They
+wait on threads (`XCP_SHARED_THREADS`) while other calls go on:
 
-| Extra distance to Redis | Before | Now |
+| Extra distance to Redis | One at a time | On threads |
 |---|---:|---:|
 | none (same machine) | about 400 | 360 |
 | 0.5 ms (same region) | about 60 | 380 |
@@ -47,7 +44,7 @@ than one core: for that, run more gateways, or the compiled one.
 
 ### 2. A compiled gateway that uses every core
 
-What every call goes through was written again in Go. Two decisions carry it, and neither
+What every call goes through is written again in Go. Two decisions carry it, and neither
 depends on the language:
 
 - **One log is both the journal and the state.** The Python gateway makes two database
@@ -56,8 +53,7 @@ depends on the language:
 - **Verify once, compare after that.** A signature is checked when it is first seen.
   Expiry, scope, agent and revocation are checked every time.
 
-Go rather than Rust, which an earlier version of this page recommended: the prototype was
-in Go, and its standard library has the TLS and HTTP this needs. It is a third
+It is in Go because the standard library has the TLS and HTTP this needs. It is a third
 implementation to keep in step, so the tests compare it with the Python one.
 
 ### 3. Each agent has a home

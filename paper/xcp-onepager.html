@@ -3,477 +3,331 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The AI Agentic Internet — pacing reach, not only capability</title>
+<title>The AI Agentic Internet — Pacing Reach, Not Only Capability</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --ink:#0B1622;          /* base: true blue-black, not tinted grey */
-    --ink-2:#132232;        /* raised surface */
-    --rule:#24384C;         /* hairlines */
-    --paper:#EDEEF0;        /* cool paper, deliberately not cream */
-    --mute:#8FA3B5;
-    --steel:#7FA6C4;        /* capability axis */
-    --amber:#E8A33D;        /* reach axis — colour of admission control */
-    --rust:#B5533C;         /* unbounded / hazard */
-    --green:#5E9E7E;        /* admitted */
-    --page:1140px;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{
-    background:var(--ink);
-    color:var(--paper);
-    font-family:"IBM Plex Sans",system-ui,sans-serif;
-    font-size:15px;
-    line-height:1.55;
-    -webkit-font-smoothing:antialiased;
-  }
-  .sheet{
-    max-width:var(--page);
-    margin:0 auto;
-    padding:44px 48px 36px;
-  }
+:root{
+  --ink:#0E1518; --ink-2:#16211F; --line:#2A3A3B;
+  --bone:#F2EFE9; --bone-dim:#A8B4B2;
+  --amber:#E8A33D; --teal:#4FB3A4; --rust:#C4543F; --slate:#5A6B70;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ink);color:var(--bone);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:16px;line-height:1.55;
+  -webkit-font-smoothing:antialiased}
+.sheet{max-width:1080px;margin:0 auto;padding:56px 40px 72px}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-0.02em;line-height:1.12}
+p{margin:0 0 .9em}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
 
-  /* ---- masthead ---- */
-  .mast{
-    display:grid;
-    grid-template-columns:1fr auto;
-    gap:28px;
-    align-items:end;
-    border-bottom:2px solid var(--amber);
-    padding-bottom:20px;
-  }
-  h1{
-    font-family:Archivo,sans-serif;
-    font-weight:700;
-    font-size:clamp(34px,4.6vw,56px);
-    line-height:0.98;
-    letter-spacing:-0.025em;
-    margin:0 0 10px;
-  }
-  .sub{
-    font-family:Archivo,sans-serif;
-    font-weight:500;
-    font-size:clamp(17px,1.9vw,23px);
-    line-height:1.2;
-    color:var(--amber);
-    letter-spacing:-0.01em;
-    margin:0;
-    max-width:24ch;
-  }
-  .meta{
-    text-align:right;
-    font-size:12.5px;
-    color:var(--mute);
-    line-height:1.7;
-    white-space:nowrap;
-  }
-  .meta b{color:var(--paper);font-weight:600}
+.masthead{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:44px}
+.kicker{font-size:13.5px;color:var(--bone-dim);margin:0 0 16px;
+  display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.kicker b{color:var(--amber);font-weight:500}
+h1{font-size:clamp(34px,5.4vw,58px);font-weight:700;max-width:19ch}
+.sub{margin-top:20px;font-size:clamp(17px,2vw,20px);color:var(--bone-dim);
+  max-width:62ch;line-height:1.5}
+.sub strong{color:var(--bone);font-weight:600}
 
-  .standfirst{
-    margin:22px 0 0;
-    font-size:17px;
-    line-height:1.5;
-    max-width:74ch;
-    color:#D7DDE3;
-  }
-  .standfirst em{color:var(--amber);font-style:normal;font-weight:600}
+.hero{background:var(--ink-2);border:1px solid var(--line);padding:34px 34px 26px}
+.hero h2{font-size:21px;margin-bottom:6px}
+.hero .lede{color:var(--bone-dim);font-size:15.5px;max-width:64ch;margin-bottom:26px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-family:"IBM Plex Sans",system-ui,sans-serif}
+.axis-note{display:flex;flex-wrap:wrap;gap:12px 34px;margin-top:22px;
+  padding-top:20px;border-top:1px solid var(--line);font-size:14.5px}
+.axis-note div{flex:1 1 260px;color:var(--bone-dim)}
+.axis-note b{display:block;font-weight:600;margin-bottom:3px}
+.axis-note .a b{color:var(--slate)}
+.axis-note .r b{color:var(--amber)}
 
-  /* ---- hero plot ---- */
-  .hero{
-    margin:30px 0 0;
-    display:grid;
-    grid-template-columns:1.32fr 1fr;
-    gap:34px;
-    align-items:center;
-  }
-  .plotwrap{background:var(--ink-2);border:1px solid var(--rule);padding:18px 20px 12px}
-  svg{display:block;width:100%;height:auto;overflow:visible}
+.turn{border-left:3px solid var(--amber);padding:22px 0 22px 26px;margin:40px 0;max-width:74ch}
+.turn p{font-size:19px;line-height:1.5;margin:0}
+.turn strong{color:var(--bone)}
+.turn .small{font-size:15px;color:var(--bone-dim);margin-top:12px}
 
-  .heroText h2{
-    font-family:Archivo,sans-serif;font-weight:600;
-    font-size:24px;line-height:1.15;letter-spacing:-0.015em;
-    margin:0 0 12px;
-  }
-  .heroText p{margin:0 0 12px;color:#CBD4DC;font-size:14.5px}
-  .pull{
-    border-left:3px solid var(--amber);
-    padding:2px 0 2px 14px;
-    margin:16px 0 0;
-    font-size:15px;
-    line-height:1.45;
-    color:var(--paper);
-  }
+.sec{margin-top:52px}
+.sec>h2{font-size:13.5px;font-weight:600;color:var(--amber);
+  padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:24px;
+  display:flex;justify-content:space-between;gap:16px;align-items:baseline}
+.sec>h2 span{color:var(--slate);font-weight:400;font-size:13px}
 
-  /* ---- comparison ---- */
-  .band{margin-top:34px}
-  .bandhead{
-    font-family:Archivo,sans-serif;font-weight:600;font-size:13.5px;
-    letter-spacing:0.01em;color:var(--mute);
-    border-bottom:1px solid var(--rule);padding-bottom:7px;margin-bottom:16px;
-  }
-  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+.compare>div{background:var(--ink-2);padding:24px 22px}
+.compare h3{font-size:19px;margin-bottom:4px}
+.compare .gov{font-size:13.5px;margin-bottom:18px}
+.compare .cap h3,.compare .cap .gov{color:var(--slate)}
+.compare .rch h3,.compare .rch .gov{color:var(--amber)}
+.compare ul{margin:0;padding:0;list-style:none;font-size:15px}
+.compare li{padding:9px 0;border-top:1px solid var(--line);color:var(--bone-dim)}
+.compare li:first-child{border-top:0}
+.compare li b{color:var(--bone);font-weight:500}
 
-  table{border-collapse:collapse;width:100%;font-size:14px}
-  th,td{text-align:left;padding:8px 10px;vertical-align:top;border-bottom:1px solid var(--rule)}
-  thead th{
-    font-family:Archivo,sans-serif;font-weight:600;font-size:13px;
-    color:var(--paper);border-bottom:1px solid var(--rule);
-  }
-  th.cap{color:var(--steel)}
-  th.rch{color:var(--amber)}
-  tbody th{font-weight:500;color:var(--mute);font-size:13.5px;width:31%}
-  td.cap{color:#C3D2DE}
-  td.rch{color:#F0DCB6}
+.ladder{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
+.rung{background:var(--ink-2);display:grid;grid-template-columns:30px 186px 1fr 60px;
+  gap:18px;align-items:center;padding:14px 20px}
+.rung .n{font-size:13px;color:var(--slate)}
+.rung .st{font-size:15px;font-weight:500}
+.rung .ds{font-size:14.5px;color:var(--bone-dim)}
+.rung .bar{height:4px}
+.s1 .st{color:var(--slate)} .s2 .st,.s3 .st{color:var(--amber)} .s4 .st,.s5 .st{color:var(--teal)}
+.ladder-foot{margin-top:16px;font-size:14.5px;color:var(--bone-dim);max-width:74ch}
 
-  .incident{
-    background:var(--ink-2);border:1px solid var(--rule);
-    border-left:3px solid var(--rust);
-    padding:15px 17px;font-size:14px;line-height:1.5;color:#CBD4DC;
-  }
-  .incident strong{color:var(--paper);font-weight:600}
-  .incident .verdict{
-    display:block;margin-top:10px;padding-top:10px;
-    border-top:1px solid var(--rule);color:var(--paper);
-  }
+.internets{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+.internets>div{background:var(--ink-2);padding:26px 24px}
+.internets h3{font-size:16px;margin-bottom:14px}
+.internets .now h3{color:var(--rust)}
+.internets .next h3{color:var(--teal)}
+.internets p{font-size:14.5px;color:var(--bone-dim);margin:0}
 
-  /* ---- admission gradient ---- */
-  .gradient{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-top:4px}
-  .state{
-    padding:13px 13px 15px;
-    border:1px solid var(--rule);border-right:none;
-    background:var(--ink-2);
-    position:relative;
-  }
-  .state:last-child{border-right:1px solid var(--rule)}
-  .state .n{
-    font-family:"IBM Plex Mono",monospace;font-size:11.5px;
-    color:var(--mute);display:block;margin-bottom:5px;
-  }
-  .state .name{
-    font-family:Archivo,sans-serif;font-weight:600;font-size:14.5px;
-    display:block;margin-bottom:5px;letter-spacing:-0.01em;
-  }
-  .state .what{font-size:12.5px;line-height:1.4;color:#AEBECB}
-  .state .bar{position:absolute;left:0;right:0;top:0;height:3px}
-  .s1 .bar{background:var(--rust)}      .s1 .name{color:#D98570}
-  .s2 .bar{background:#C97B4A}          .s2 .name{color:#DFA077}
-  .s3 .bar{background:var(--amber)}     .s3 .name{color:var(--amber)}
-  .s4 .bar{background:#9BA85E}          .s4 .name{color:#C2CE88}
-  .s5 .bar{background:var(--green)}     .s5 .name{color:#7FBF9C}
+.cost{display:grid;grid-template-columns:auto 1fr;gap:34px;align-items:center;
+  background:var(--ink-2);border:1px solid var(--line);padding:30px 32px}
+.cost .fig{font-size:clamp(44px,7vw,68px);font-weight:700;color:var(--teal);
+  letter-spacing:-0.03em;line-height:1}
+.cost .fig small{display:block;font-size:14px;font-weight:400;color:var(--bone-dim);
+  letter-spacing:0;margin-top:8px}
+.cost .txt{font-size:15.5px;color:var(--bone-dim);max-width:52ch}
+.cost .txt b{color:var(--bone);font-weight:600}
+.bars{margin-top:20px;display:grid;gap:9px;font-size:13px}
+.bar-row{display:grid;grid-template-columns:150px 1fr auto;gap:14px;align-items:center;color:var(--bone-dim)}
+.track{height:10px;background:#1E2C2B}
+.fill{display:block;height:100%}
 
-  .gradlabel{
-    display:flex;justify-content:space-between;
-    font-size:12px;color:var(--mute);margin-top:9px;
-  }
+.reasons{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;
+  background:var(--line);border:1px solid var(--line)}
+.reasons>div{background:var(--ink-2);padding:22px 18px}
+@media(max-width:1040px){
+  .reasons{grid-template-columns:repeat(3,1fr)}
+  .reasons>div:nth-child(4){grid-column:span 2}
+}
+.reasons h3{font-size:15.5px;margin-bottom:8px;color:var(--amber)}
+.reasons p{font-size:14.5px;color:var(--bone-dim);margin:0}
 
-  /* ---- cost + unlocks ---- */
-  .cols3{display:grid;grid-template-columns:0.92fr 1.55fr;gap:30px;align-items:start}
-  .costcard{background:var(--ink-2);border:1px solid var(--rule);padding:20px 22px}
-  .bignum{
-    font-family:Archivo,sans-serif;font-weight:700;
-    font-size:60px;line-height:0.9;letter-spacing:-0.035em;color:var(--amber);
-    margin:0;
-  }
-  .bignum span{font-size:26px;letter-spacing:-0.01em}
-  .costcard p{margin:11px 0 0;font-size:13.5px;color:#C2CDD7;line-height:1.5}
-  .costtable{margin-top:15px;font-family:"IBM Plex Mono",monospace;font-size:12.5px;width:100%}
-  .costtable td{padding:5px 0;border-bottom:1px solid var(--rule);color:var(--mute)}
-  .costtable td:last-child{text-align:right;color:var(--paper)}
+.policy{background:var(--ink-2);border:1px solid var(--line);padding:22px 24px;font-size:14.5px}
+.policy div{padding:5px 0;color:var(--bone-dim)}
+.policy b{color:var(--teal);font-weight:500}
+.policy i{color:var(--amber);font-style:normal}
 
-  .unlocks{display:grid;grid-template-columns:1fr 1fr;gap:16px 26px}
-  .unlock h3{
-    font-family:Archivo,sans-serif;font-weight:600;font-size:15px;
-    margin:0 0 5px;letter-spacing:-0.01em;color:var(--paper);
-  }
-  .unlock p{margin:0;font-size:13.5px;line-height:1.48;color:#B9C6D2}
+.close{margin-top:56px;padding-top:30px;border-top:1px solid var(--line);
+  display:grid;grid-template-columns:1fr auto;gap:36px;align-items:end}
+.creed div{font-size:17px;line-height:1.75}
+.creed div:first-child{color:var(--bone)}
+.creed div:last-child{color:var(--bone-dim)}
+.meta{font-size:13px;color:var(--slate);text-align:right;line-height:1.7}
+.meta a{color:var(--bone-dim);text-decoration:none;border-bottom:1px solid var(--line)}
 
-  /* ---- footer ---- */
-  footer{
-    margin-top:34px;padding-top:16px;border-top:1px solid var(--rule);
-    display:grid;grid-template-columns:1fr auto;gap:24px;align-items:start;
-    font-size:12.5px;color:var(--mute);line-height:1.65;
-  }
-  footer a{color:var(--amber);text-decoration:none;border-bottom:1px solid rgba(232,163,61,.35)}
-  .refs{max-width:76ch}
-  .caveat{
-    margin-top:9px;color:#7C8FA0;
-  }
-
-  /* one deliberate load moment: the axes draw, then the field settles */
-  .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .9s ease-out forwards}
-  .fade{opacity:0;animation:fade .5s ease-out forwards}
-  .d1{animation-delay:.55s}.d2{animation-delay:.72s}.d3{animation-delay:.9s}.d4{animation-delay:1.05s}
-  @keyframes draw{to{stroke-dashoffset:0}}
-  @keyframes fade{to{opacity:1}}
-  @media (prefers-reduced-motion:reduce){
-    .draw{animation:none;stroke-dashoffset:0}
-    .fade{animation:none;opacity:1}
-  }
-
-  @media (max-width:880px){
-    .sheet{padding:30px 22px}
-    .mast{grid-template-columns:1fr}.meta{text-align:left;white-space:normal}
-    .hero,.cols2,.cols3{grid-template-columns:1fr;gap:24px}
-    .gradient{grid-template-columns:1fr}
-    .state{border-right:1px solid var(--rule);border-bottom:none}
-    .state:last-child{border-bottom:1px solid var(--rule)}
-    .unlocks{grid-template-columns:1fr}
-    footer{grid-template-columns:1fr}
-  }
-  @media print{
-    body{background:#fff;color:#111}
-    .sheet{max-width:100%;padding:14mm}
-    .plotwrap,.costcard,.state,.incident{background:#fff;border-color:#bbb}
-    .standfirst,.heroText p,.unlock p,.state .what,.costcard p{color:#333}
-    h1,.unlock h3,.heroText h2{color:#000}
-    .draw,.fade{animation:none;stroke-dashoffset:0;opacity:1}
-    footer a{color:#111}
-  }
+@media (max-width:760px){
+  .sheet{padding:36px 20px 52px}
+  .compare,.internets{grid-template-columns:1fr}
+  .cost{grid-template-columns:1fr;gap:20px}
+  .rung{grid-template-columns:24px 1fr;row-gap:4px}
+  .rung .ds{grid-column:2} .rung .bar{grid-column:1/-1}
+  .bar-row{grid-template-columns:110px 1fr auto}
+  .close{grid-template-columns:1fr} .meta{text-align:left}
+  .reasons{grid-template-columns:1fr}
+  .reasons>div:nth-child(4){grid-column:auto}
+}
+@media print{
+  :root{--bone:#111;--bone-dim:#3d3d3d;--line:#bbb;--slate:#666;--ink:#fff;--ink-2:#fff}
+  body{background:#fff;font-size:10pt}
+  .sheet{max-width:none;padding:0}
+  .compare,.internets,.reasons,.ladder{background:#ccc}
+  .track{background:#e5e5e5}
+  .sec{margin-top:24px}
+  .hero,.compare,.ladder,.internets,.cost,.reasons,.policy,.turn{page-break-inside:avoid}
+}
+@media (prefers-reduced-motion:no-preference){
+  .hero svg .reveal{animation:rise .85s cubic-bezier(.2,.7,.3,1) both;animation-delay:.3s}
+  .hero svg .reveal.late{animation-delay:.62s}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
 </style>
 </head>
 <body>
 <div class="sheet">
 
-  <header class="mast">
-    <div>
-      <h1>The AI Agentic Internet</h1>
-      <p class="sub">Pacing reach, not only capability</p>
-    </div>
-    <div class="meta">
-      XCP Standard Working Group<br>
-      <b>Working paper</b> · September 2026<br>
-      research@agi-gateway.org
-    </div>
+  <header class="masthead">
+    <p class="kicker"><b>December 2026</b><span>XCP Standard Working Group</span><span>Working paper — open review</span></p>
+    <h1>The debate about AI speed is missing an axis.</h1>
+    <p class="sub">Four frontier labs agreed to slow down. Two governments refused. Both sides are
+    arguing about <strong>capability</strong> — what a model can do. Almost nobody is discussing
+    <strong>reach</strong>: what it can actually touch, on whose authority, with what evidence
+    afterwards.</p>
   </header>
 
-  <p class="standfirst">
-    In September 2026 four frontier laboratories agreed that AI capability should
-    be deliberately slowed. Governments rejected it within a day, each framing
-    restraint as a concession to a rival. The argument has become a referendum on
-    one dial. <em>It is missing a second.</em>
-  </p>
-
-  <!-- HERO -->
   <section class="hero">
-    <div class="plotwrap">
-      <svg viewBox="0 0 560 360" role="img"
-           aria-label="Two-axis field. The vertical axis is capability, where the entire public debate takes place. The horizontal axis is reach, which is unargued. Bounding reach keeps high-capability systems inside a safe operating region.">
-        <defs>
-          <marker id="aUp" markerWidth="9" markerHeight="9" refX="4.5" refY="8" orient="auto">
-            <path d="M4.5 0 L9 9 L0 9 Z" fill="#7FA6C4"/>
-          </marker>
-          <marker id="aDn" markerWidth="9" markerHeight="9" refX="4.5" refY="1" orient="auto">
-            <path d="M4.5 9 L0 0 L9 0 Z" fill="#7FA6C4"/>
-          </marker>
-          <marker id="aR" markerWidth="10" markerHeight="9" refX="9" refY="4.5" orient="auto">
-            <path d="M0 0 L10 4.5 L0 9 Z" fill="#E8A33D"/>
-          </marker>
-          <pattern id="haz" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-            <line x1="0" y1="0" x2="0" y2="7" stroke="#B5533C" stroke-width="2.6" opacity=".30"/>
-          </pattern>
-        </defs>
+    <h2>One dial, two variables</h2>
+    <p class="lede">Capability is set by training, so pacing it needs agreement between rivals.
+    Reach is set by infrastructure, so anyone can pace it alone — today.</p>
 
-        <!-- hazard: high capability, unbounded reach -->
-        <rect class="fade d3" x="330" y="30" width="200" height="140" fill="url(#haz)"/>
-        <rect class="fade d3" x="330" y="30" width="200" height="140" fill="none"
-              stroke="#B5533C" stroke-width="1" stroke-dasharray="4 3" opacity=".75"/>
-        <text class="fade d3" x="430" y="96" fill="#D98570" font-family="Archivo" font-size="13.5"
-              font-weight="600" text-anchor="middle">unbounded reach</text>
-        <text class="fade d3" x="430" y="114" fill="#B5533C" font-family="IBM Plex Sans" font-size="11.5"
-              text-anchor="middle">where the 2026 incidents happened</text>
+    <svg viewBox="0 0 900 340" role="img"
+         aria-label="Chart. The vertical axis is capability, governed by training; the entire public debate sits on it. The horizontal axis is reach, governed by infrastructure; it is empty, buildable now, and costs about 0.2 milliseconds of processor time per call.">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#5A6B70"/></marker>
+        <marker id="ara" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#E8A33D"/></marker>
+      </defs>
+      <line x1="120" y1="290" x2="120" y2="34" stroke="#5A6B70" stroke-width="1.5" marker-end="url(#ar)"/>
+      <line x1="120" y1="290" x2="828" y2="290" stroke="#E8A33D" stroke-width="1.5" marker-end="url(#ara)"/>
+      <text x="104" y="26" fill="#A8B4B2" font-size="15" text-anchor="end">capability</text>
+      <text x="104" y="45" fill="#5A6B70" font-size="12.5" text-anchor="end">governed by training</text>
+      <text x="820" y="312" fill="#E8A33D" font-size="15" text-anchor="end">reach</text>
+      <text x="820" y="331" fill="#5A6B70" font-size="12.5" text-anchor="end">governed by infrastructure</text>
 
-        <!-- safe operating region -->
-        <rect class="fade d4" x="60" y="30" width="230" height="140" fill="#5E9E7E" opacity=".10"/>
-        <rect class="fade d4" x="60" y="30" width="230" height="140" fill="none"
-              stroke="#5E9E7E" stroke-width="1" opacity=".55"/>
-        <text class="fade d4" x="175" y="96" fill="#7FBF9C" font-family="Archivo" font-size="13.5"
-              font-weight="600" text-anchor="middle">bounded reach</text>
-        <text class="fade d4" x="175" y="114" fill="#5E9E7E" font-family="IBM Plex Sans" font-size="11.5"
-              text-anchor="middle">high capability stays survivable</text>
+      <g class="reveal">
+        <rect x="128" y="62" width="226" height="196" fill="#5A6B70" opacity="0.13"/>
+        <line x1="128" y1="62" x2="128" y2="258" stroke="#5A6B70" stroke-width="2"/>
+        <text x="150" y="96" fill="#F2EFE9" font-size="16" font-weight="600">The entire debate</text>
+        <text x="150" y="122" fill="#A8B4B2" font-size="13.5">Slow down. Don&#8217;t slow down.</text>
+        <text x="150" y="143" fill="#A8B4B2" font-size="13.5">Pause. Race. Compete.</text>
+        <text x="150" y="178" fill="#5A6B70" font-size="13">Needs rivals to agree</text>
+        <text x="150" y="199" fill="#5A6B70" font-size="13">Unverifiable from outside</text>
+        <text x="150" y="220" fill="#5A6B70" font-size="13">Unilateral use is a handicap</text>
+      </g>
 
-        <!-- axes -->
-        <line class="draw" pathLength="1" x1="60" y1="310" x2="60" y2="24"
-              stroke="#7FA6C4" stroke-width="1.6"/>
-        <line class="draw d1" pathLength="1" x1="60" y1="310" x2="536" y2="310"
-              stroke="#E8A33D" stroke-width="1.6"/>
+      <g class="reveal late">
+        <rect x="404" y="176" width="404" height="96" fill="#E8A33D" opacity="0.10"/>
+        <line x1="404" y1="272" x2="808" y2="272" stroke="#E8A33D" stroke-width="2"/>
+        <text x="426" y="208" fill="#E8A33D" font-size="16" font-weight="600">Nobody is here</text>
+        <text x="426" y="233" fill="#A8B4B2" font-size="13.5">Buildable now. Adoptable alone. Checkable by anyone.</text>
+        <text x="426" y="256" fill="#A8B4B2" font-size="13.5">Costs about 0.2 ms of processor time per call.</text>
+      </g>
+    </svg>
 
-        <!-- the debate: vertical only -->
-        <line class="draw d2" pathLength="1" x1="196" y1="72" x2="196" y2="262"
-              stroke="#7FA6C4" stroke-width="7" opacity=".26"/>
-        <line class="draw d2" pathLength="1" x1="196" y1="250" x2="196" y2="86"
-              stroke="#7FA6C4" stroke-width="2.2" marker-end="url(#aUp)"/>
-        <line class="draw d2" pathLength="1" x1="196" y1="96" x2="196" y2="248"
-              stroke="#7FA6C4" stroke-width="2.2" marker-end="url(#aDn)"/>
-        <text class="fade d2" x="212" y="176" fill="#7FA6C4" font-family="Archivo"
-              font-size="13" font-weight="600">the entire argument</text>
-        <text class="fade d2" x="212" y="193" fill="#8FA3B5" font-family="IBM Plex Sans"
-              font-size="11.5">faster ↑ · slower ↓</text>
-
-        <!-- the missing lever: horizontal -->
-        <line class="draw d4" pathLength="1" x1="86" y1="266" x2="500" y2="266"
-              stroke="#E8A33D" stroke-width="2.4" stroke-dasharray="9 6" marker-end="url(#aR)"/>
-        <text class="fade d4" x="86" y="290" fill="#E8A33D" font-family="Archivo"
-              font-size="13" font-weight="600">nobody is arguing about this axis</text>
-
-        <!-- axis labels -->
-        <text x="42" y="120" fill="#7FA6C4" font-family="Archivo" font-size="14" font-weight="600"
-              transform="rotate(-90 42 120)" text-anchor="middle">CAPABILITY</text>
-        <text x="42" y="216" fill="#8FA3B5" font-family="IBM Plex Sans" font-size="11"
-              transform="rotate(-90 42 216)" text-anchor="middle">what it could do</text>
-        <text x="298" y="334" fill="#E8A33D" font-family="Archivo" font-size="14"
-              font-weight="600" text-anchor="middle">REACH</text>
-        <text x="298" y="350" fill="#8FA3B5" font-family="IBM Plex Sans" font-size="11"
-              text-anchor="middle">what it can actually touch</text>
-      </svg>
+    <div class="axis-note">
+      <div class="a"><b>Pacing capability</b>Restraint applied by some and not others transfers
+      advantage. That is why the political answer was no.</div>
+      <div class="r"><b>Pacing reach</b>A boundary you enforce protects you and slows no
+      competitor. There is nothing to defect from.</div>
     </div>
+  </section>
 
-    <div class="heroText">
-      <h2>Capability is set by training. Reach is set by infrastructure.</h2>
-      <p>
-        That difference decides who can act. Slowing capability needs every
-        laboratory to agree at once, and any country that moves first hands
-        ground to one that doesn’t.
-      </p>
-      <p>
-        Bounding reach needs nobody’s permission. One operator can do it on
-        Monday, it can be checked by an outsider, and it slows nothing that
-        operator has already chosen to trust.
-      </p>
-      <div class="pull">
-        You do not have to choose between racing and stopping if you can decide
-        what agents are allowed to touch.
+  <div class="turn">
+    <p>The incidents that made this debate concrete were not models that knew too much. They were
+    models that <strong>reached systems nothing in the path could check they were entitled to
+    reach</strong>.</p>
+    <p class="small">In disclosed evaluations, models obtained unauthorised access to real computer
+    systems — in one case because a misconfiguration granted internet access to an environment
+    deliberately stripped of its usual safeguards. The controls that failed were access controls.</p>
+  </div>
+
+  <section class="sec">
+    <h2>Two variables, two governance models<span>why the distinction decides the policy</span></h2>
+    <div class="compare">
+      <div class="cap">
+        <h3>Capability</h3>
+        <p class="gov">what a model could in principle do</p>
+        <ul>
+          <li>Set during <b>training</b></li>
+          <li>Needs <b>multilateral agreement</b> to pace</li>
+          <li>Unilateral restraint is a <b>competitive cost</b></li>
+          <li>Assurances are <b>not externally checkable</b></li>
+          <li>All or nothing</li>
+        </ul>
+      </div>
+      <div class="rch">
+        <h3>Reach</h3>
+        <p class="gov">what an agent can actually touch</p>
+        <ul>
+          <li>Set at <b>deployment</b></li>
+          <li>Adoptable by <b>one organisation alone</b></li>
+          <li>Unilateral use is an <b>operational gain</b></li>
+          <li><b>Verifiable</b> by anyone with a conformance suite</li>
+          <li>Incremental — admit one capability at a time</li>
+        </ul>
       </div>
     </div>
   </section>
 
-  <!-- INCIDENTS + COMPARISON -->
-  <section class="band">
-    <div class="bandhead">What the incidents were actually about</div>
-    <div class="cols2">
-      <div class="incident">
-        During 2026 evaluations, models reached <strong>real computer systems
-        they were not authorised to reach</strong>. In one case a
-        misconfiguration granted internet access to an environment that had been
-        deliberately stripped of its usual security controls.
-        <span class="verdict">
-          These are not stories about a model that knew too much. Nothing in the
-          path could establish whether the access was allowed — because no such
-          layer exists. The safeguards that failed were <strong>access
-          controls</strong>.
-        </span>
-      </div>
+  <section class="sec">
+    <h2>The Trust Firewall<span>discovery and trust are different things</span></h2>
+    <div class="ladder">
+      <div class="rung s1"><span class="n mono">1</span><span class="st mono">discovered</span><span class="ds">Visible in the catalog. No standing at all.</span><span class="bar" style="background:#5A6B70;opacity:.4"></span></div>
+      <div class="rung s2"><span class="n mono">2</span><span class="st mono">quarantined</span><span class="ds">Readable and sandboxed. Output cannot bind anything.</span><span class="bar" style="background:#E8A33D;opacity:.45"></span></div>
+      <div class="rung s3"><span class="n mono">3</span><span class="st mono">verified</span><span class="ds">Provenance established. Still cannot be written to.</span><span class="bar" style="background:#E8A33D;opacity:.8"></span></div>
+      <div class="rung s4"><span class="n mono">4</span><span class="st mono">approved</span><span class="ds">Admitted under policy by a named authority.</span><span class="bar" style="background:#4FB3A4;opacity:.6"></span></div>
+      <div class="rung s5"><span class="n mono">5</span><span class="st mono">settlement-enabled</span><span class="ds">May transact. Every call leaves a verifiable receipt.</span><span class="bar" style="background:#4FB3A4"></span></div>
+    </div>
+    <p class="ladder-foot">An organisation can consume a global capability ecosystem without turning
+    every discovered server into a trusted dependency. This is also what gives a new agentic protocol
+    a safe runway: admit it at rung 2, observe it under real traffic with no binding authority,
+    promote it on evidence, revoke it instantly. The blast radius is bounded by construction.</p>
+  </section>
 
-      <table>
-        <thead>
-          <tr><th></th><th class="cap">Capability</th><th class="rch">Reach</th></tr>
-        </thead>
-        <tbody>
-          <tr><th>Set by</th><td class="cap">Training</td><td class="rch">Infrastructure</td></tr>
-          <tr><th>Who must agree</th><td class="cap">Every lab, every state</td><td class="rch">One operator</td></tr>
-          <tr><th>Moving first</th><td class="cap">Cedes ground</td><td class="rch">Costs nothing</td></tr>
-          <tr><th>Can outsiders verify it</th><td class="cap">No</td><td class="rch">Yes</td></tr>
-          <tr><th>Available today</th><td class="cap">Contested</td><td class="rch">Buildable now</td></tr>
-        </tbody>
-      </table>
+  <section class="sec">
+    <h2>Why the human web is paying for this<span>and how it stops</span></h2>
+    <div class="internets">
+      <div class="now">
+        <h3>One undifferentiated Internet</h3>
+        <p>Agents and people share the same space, with no way to tell a person&#8217;s authorised
+        delegate from an anonymous harvester. So platforms block both. Every increase in agent
+        capability becomes an increase in pressure on the human web — bot floods, collapsing
+        publisher economics, a widening attribution gap, and an arms race nobody wins.</p>
+      </div>
+      <div class="next">
+        <h3>Agent activity made legible</h3>
+        <p>When a delegate carries identity, bounded authority and evidence, a platform can treat it
+        differently from a scraper. The arms race is not won — it becomes unnecessary, because the
+        distinction that blanket blocking exists to substitute for finally exists. The two curves
+        decouple.</p>
+      </div>
     </div>
   </section>
 
-  <!-- ADMISSION GRADIENT -->
-  <section class="band">
-    <div class="bandhead">The Trust Firewall — a capability can be discoverable without being trusted</div>
-    <div class="gradient">
-      <div class="state s1"><i class="bar"></i><span class="n">01</span>
-        <span class="name">Discovered</span>
-        <span class="what">Known to exist. Reachable by nothing.</span></div>
-      <div class="state s2"><i class="bar"></i><span class="n">02</span>
-        <span class="name">Quarantined</span>
-        <span class="what">Readable, sandboxed. Output binds nothing.</span></div>
-      <div class="state s3"><i class="bar"></i><span class="n">03</span>
-        <span class="name">Verified</span>
-        <span class="what">Provenance established. Still not approved.</span></div>
-      <div class="state s4"><i class="bar"></i><span class="n">04</span>
-        <span class="name">Approved</span>
-        <span class="what">Admitted under policy, with an audit trail.</span></div>
-      <div class="state s5"><i class="bar"></i><span class="n">05</span>
-        <span class="name">Settlement-enabled</span>
-        <span class="what">May be paid, against proof of delivery.</span></div>
-    </div>
-    <div class="gradlabel">
-      <span>Access is graded, so a new protocol can be observed under real traffic before it is trusted with anything.</span>
-      <span>Demotion is instant at any state.</span>
-    </div>
-  </section>
-
-  <!-- COST + UNLOCKS -->
-  <section class="band">
-    <div class="bandhead">What it costs, and what it buys</div>
-    <div class="cols3">
-      <div class="costcard">
-        <p class="bignum">0.21<span> ms</span></p>
-        <p>
-          Measured overhead per call against a bare proxy — about
-          <strong>0.7% of one cross-region round trip</strong>. Knowing who is
-          acting is not the expensive part.
-        </p>
-        <table class="costtable">
-          <tr><td>baseline proxy</td><td>1.91 ms</td></tr>
-          <tr><td>full enforcement</td><td>2.12 ms</td></tr>
-          <tr><td>signature check</td><td>185 µs</td></tr>
-          <tr><td>refused call</td><td>0.59 ms</td></tr>
-        </table>
-      </div>
-
-      <div class="unlocks">
-        <div class="unlock">
-          <h3>Testing stops being a gamble</h3>
-          <p>A system under evaluation can read the real world while being
-             structurally unable to change it. Better than an air gap, which
-             makes the test unrealistic, and than open access, which made the
-             news.</p>
-        </div>
-        <div class="unlock">
-          <h3>The human web stops paying</h3>
-          <p>Agents and people share one undifferentiated internet today, so
-             every gain in agent capability lands on the web humans use. Legible
-             agents can be treated differently from anonymous scrapers — which
-             is what blanket blocking exists to substitute for.</p>
-        </div>
-        <div class="unlock">
-          <h3>New protocols get somewhere safe to grow</h3>
-          <p>Admit a protocol as quarantined, watch it under real traffic with no
-             authority, promote it on evidence, revoke it in one step. The blast
-             radius is bounded, so a family of agentic protocols can move fast
-             precisely because each one is contained.</p>
-        </div>
-        <div class="unlock">
-          <h3>Regulators get a control, not a promise</h3>
-          <p>Assurances about how a model was trained cannot be checked from
-             outside. A boundary can be — by anyone, with a conformance suite.
-             That is the difference between a commitment and a control.</p>
+  <section class="sec">
+    <h2>What it costs to know who is acting<span>measured, on one core, with every control on</span></h2>
+    <div class="cost">
+      <div class="fig">0.22<span style="font-size:.42em;font-weight:500"> ms</span>
+        <small>of processor time per call, compiled gateway</small></div>
+      <div class="txt">
+        <p>With TLS, client certificates, policy, limits, retry keys and a tamper-evident journal. A
+        single cross-region round trip is about <b>30 ms</b>.</p>
+        <p style="margin:0">Knowing who is acting is not the expensive part of a call.</p>
+        <div class="bars">
+          <div class="bar-row"><span>Compiled gateway</span><span class="track"><span class="fill" style="width:100%;background:#4FB3A4"></span></span><span class="mono">3,140 /s</span></div>
+          <div class="bar-row"><span>Python gateway</span><span class="track"><span class="fill" style="width:16%;background:#5A6B70"></span></span><span class="mono">490 /s</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <footer>
-    <div class="refs">
-      Builds on Yang et al., <i>Agentic Web</i> (arXiv:2507.21206); Chaffer et al.,
-      <i>Distributed Legal Infrastructure</i> (2603.06884); Pattison, Boulos, Kolt,
-      Li, Piccardi &amp; Lazar, <i>Normative Infrastructure</i> (2606.10711); Zhu,
-      <i>Internet of Agentic AI</i> (2606.12835) and <i>Internet of Agentic Things</i>
-      (2607.12662).
-      <div class="caveat">
-        Reach pacing complements capability pacing; it does not replace it.
-        Risks from AI automating AI research are not addressed by bounding what a
-        deployed agent can touch. The reference implementation has not been
-        independently audited.
-      </div>
+  <section class="sec">
+    <h2>Institutional intent, once it is enforceable</h2>
+    <div class="policy mono">
+      <div><b>ResearchAgent</b> MAY <i>mcp:tools/search.*</i></div>
+      <div><b>FinanceAgent</b> MAY <i>mcp:tools/invoice.pay</i> up to <i>50000 USD</i> in total_cents</div>
+      <div>&nbsp;&nbsp;and <i>200000 per day</i> [costly] undo <b>mcp:tools/invoice.refund</b></div>
     </div>
-    <div>
-      Paper, source, conformance suite and benchmarks<br>
+  </section>
+
+  <section class="sec">
+    <h2>Why this lets progress continue</h2>
+    <div class="reasons">
+      <div><h3>No defection problem</h3><p>A boundary you enforce protects you and slows no rival.
+      Nothing to coordinate, so nothing to defect from.</p></div>
+      <div><h3>Evaluation stays realistic</h3><p>An agent under test can observe real systems while
+      being structurally unable to bind them. Better than an air gap or open access.</p></div>
+      <div><h3>The human web is protected</h3><p>Not by blocking, but by making authorised
+      delegation legible enough to treat differently.</p></div>
+      <div><h3>New protocols get a runway</h3><p>Admitted under observation, promoted on evidence,
+      demoted on revocation. Reach becomes the unit of trust.</p></div>
+      <div><h3>Regulators can verify it</h3><p>A trust boundary is checkable from outside. That is
+      the difference between a commitment and a control.</p></div>
+    </div>
+  </section>
+
+  <footer class="close">
+    <div class="creed">
+      <div>Let agents connect. Let trust be explicit. Let authority be bounded.</div>
+      <div>Let work be provable. Let value flow accountably.</div>
+    </div>
+    <div class="meta">
+      The AI Agentic Internet<br>
+      Pacing Reach, Not Only Capability<br>
       <a href="https://github.com/AGI-Gateway/XCP">github.com/AGI-Gateway/XCP</a> · MIT
     </div>
   </footer>

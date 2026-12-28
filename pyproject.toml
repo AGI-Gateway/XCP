@@ -6,12 +6,12 @@
 # and the discovery modules are standard library only. That claim is worth
 # packaging rather than merely documenting, because the people most likely to
 # evaluate a trust layer are the ones least able to pull nine transitive
-# dependencies into an environment to do it. `pip install xcp` installs nothing
+# dependencies into an environment to do it. `pip install agi-gateway-xcp` installs nothing
 # but this project.
 #
 # Everything that needs a dependency is an extra, and each extra exists because
-# a specific surface needs it -- not as a convenience grouping. `xcp[gateway]`
-# runs a node; `xcp[client]` calls one; `xcp[admin]` operates a federation.
+# a specific surface needs it -- not as a convenience grouping. `agi-gateway-xcp[gateway]`
+# runs a node; `agi-gateway-xcp[client]` calls one; `agi-gateway-xcp[admin]` operates a federation.
 #
 # THE ONE THING TO WATCH
 # ----------------------
@@ -26,8 +26,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "xcp"
-version = "0.1.0"
+# `xcp` on PyPI is an unrelated package. The command is still `xcp`.
+name = "agi-gateway-xcp"
+version = "0.2.0"
 description = "XCP, the eXtended Control Protocol: a trust layer for the agentic internet: per-call authority decisions for AI agents, tools and federated nodes."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -120,10 +121,10 @@ dev = [
   "mkdocs-material>=9.5",
 ]
 all = [
-  "xcp[gateway]",
-  "xcp[engine]",
-  "xcp[admin]",
-  "xcp[otel]",
+  "agi-gateway-xcp[gateway]",
+  "agi-gateway-xcp[engine]",
+  "agi-gateway-xcp[admin]",
+  "agi-gateway-xcp[otel]",
 ]
 
 [project.scripts]

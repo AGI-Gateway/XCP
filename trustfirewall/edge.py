@@ -4,7 +4,7 @@ trustfirewall.edge — when something in front of the firewall ends TLS.
 The firewall has to know which certificate is on the connection. If it ends TLS itself it
 can look. Behind a load balancer it cannot, and a header saying so is only as good as
 whoever wrote it. So the edge SIGNS what it saw, for this one request and this one
-firewall. Found by external review (XCP-EA-04).
+firewall.
 
     at the edge       headers = strip(request.headers)
                       headers[H_EDGE] = attest(EDGE_KEY, footprint=…, audience="fw-1", …)

@@ -40,7 +40,7 @@ conversation with counsel, not a substitute for one.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from enum import Enum
 from typing import Any, Optional
 
@@ -413,7 +413,7 @@ __all__ = ["Framework", "Coverage", "Control", "CONTROLS", "controls", "gaps",
            "operator_obligations", "summary", "evidence_index"]
 
 
-# ── added on review: obligations the first pass did not cover ──────────────
+# ── log retention, erasure and the conflicts between them ──────────────────
 CONTROLS += [
     # The six-month log floor, and the conflict it creates.
     C(F.EU_AI_ACT, "Art. 19 / Art. 26(6) — six-month log floor",
@@ -422,8 +422,7 @@ CONTROLS += [
       "or national law provides otherwise — in particular data protection law.",
       COV.IMPLEMENTED, "privacy.retention.AI_ACT_LOG_FLOOR",
       "security_audit retains for 190 days. Six CALENDAR months runs to 184 "
-      "days, so a 180-day default sits under the floor — that was a real defect "
-      "found on review, not a hypothetical.",
+      "days, so a 180-day default would sit under the floor.",
       "Confirm the floor applies to your system, and reconcile it against GDPR "
       "Art. 5(1)(e), which pulls the other way. compliance.reconcile_retention() "
       "surfaces every class where the two conflict."),

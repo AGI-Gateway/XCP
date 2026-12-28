@@ -42,7 +42,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Iterable, Optional
+from typing import Any
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 # Operations we refuse to expose without an explicit opt-in.

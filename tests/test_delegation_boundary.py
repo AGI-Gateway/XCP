@@ -3,14 +3,9 @@ test_delegation_boundary.py — an agent in one datacentre asking one in another
 
 WHAT THIS FILE IS ABOUT
 -----------------------
-/v1/a2a/delegate authorised a delegation and returned `accepted: True`, which a
-caller could reasonably read as delivery. Independent review found it (B.4.5),
-the handler's own comment admitted "here we echo an accepted delegation", and
-the fix at the time was to stop making the claim. §9.3 of the draft now requires
-the destination to authenticate independently.
-
-That was a correction to a false claim. The capability did not exist. These
-tests are mostly about the one property that makes it safe:
+Authorising a delegation is not delivering it, and the destination must
+authenticate independently. These tests are mostly about the one property that
+makes that safe:
 
     AUTHORITY NARROWS AT A BOUNDARY AND NEVER WIDENS.
 
@@ -26,10 +21,8 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -161,9 +154,8 @@ def test_an_unparseable_tier_is_not_a_tier():
 def test_the_ticket_carries_the_tier_in_the_lattices_own_spelling():
     """
     assertedTier is a SIGNED field compared against trust.tiers cell strings.
-    Normalising it with .upper() produced "A2XH2", which compares unequal to
-    "A2xH2" -- it first showed up as a ticket reporting it had been narrowed
-    when nothing had been.
+    Normalising it with .upper() would give "A2XH2", which compares unequal to
+    "A2xH2", and a ticket would report a narrowing that did not happen.
     """
     _, _, t = _ticketed(tier="a2xh2")
     assert t.asserted_tier == "A2xH2"

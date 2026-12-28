@@ -68,7 +68,7 @@ from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any, Iterable, Optional, Sequence
 
-from .questions import Tier, Verdict
+from .questions import Verdict
 
 __all__ = ["Scrutiny", "Route", "Advice", "advise", "RouteSet",
            "AUTHORIZATION_NEUTRAL_FIELDS", "RouteError"]

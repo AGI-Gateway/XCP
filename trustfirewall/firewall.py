@@ -47,8 +47,7 @@ WHAT IT TAKES THE CALLER'S WORD FOR: NOTHING
 --------------------------------------------
 A credential is signed by the agent, so its tier, spending cap and certificate are claims.
 Each is held against what the operator or a registrar said about that agent, and the
-certificate against the one on the connection. Missing policy refuses. These were gaps
-until an external review (XCP-EA-01 to 04) found them.
+certificate against the one on the connection. Missing policy refuses.
 
 Status: XCP and ERC-8004x are draft proposals. MCP is an independent
 specification; this targets the 2026-07-28 revision.

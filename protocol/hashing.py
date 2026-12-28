@@ -1,37 +1,17 @@
 """
 protocol.hashing — one hash function, and a loud failure when it is unavailable.
 
-THE DEFECT THIS REPLACES
-------------------------
-Eleven modules in this repository each carried their own copy of:
-
-    def digest(data: bytes) -> str:
-        if _ETH:
-            return "0x" + _keccak(data).hex()
-        return "0x" + hashlib.sha3_256(data).hexdigest()
-
-keccak256 and SHA3-256 are not the same function. They differ in padding, so
-they return different output for the same input. That `if` therefore means the
-binding digest a node computes depends on whether `eth_utils` happened to be
-importable in the environment it booted in.
-
-The failure that produces is as bad as it sounds and worse than it looks. Two
-operators install the same version of this package. One installs `xcp[client]`,
-which pulls `eth-utils`; the other installs the base distribution, which by
-design pulls nothing. Both nodes come up healthy. Every stateless credential
-minted by one is rejected by the other, because they are signing over different
-digests of identical bytes. Nothing in either log says "different hash
-function", because neither node knows there is more than one.
-
-It survived because it is invisible to testing. A suite run without `eth_utils`
-exercises the fallback consistently and passes: it proves the implementation
-agrees with itself, which is the one property that was never in doubt. This
-project's own differential harness exists because self-consistency is not
-agreement -- and the fallback was in the code that harness was written to guard.
+WHY NOT A FALLBACK
+------------------
+keccak256 and SHA3-256 are not the same function. They differ in padding, so they
+return different output for the same input. If a node used SHA3-256 when `eth_utils`
+is missing, two healthy nodes on the same version would sign over different digests
+of identical bytes and reject each other's credentials, with nothing in either log to
+say why. No test that runs in one environment would show it.
 
 WHY FAIL RATHER THAN POLYFILL
 -----------------------------
-Three options existed. Hard-require `eth-utils` everywhere, which would end the
+There are three options. Require `eth-utils` everywhere, which would end the
 zero-dependency base install the CLI and lattice legitimately provide. Ship a
 pure-Python keccak, which adds a cryptographic primitive this project would then
 own and have to keep correct. Or refuse to produce a digest at all when the real
@@ -56,8 +36,8 @@ from __future__ import annotations
 from typing import Optional
 
 #: Resolved once at import. A per-call import would make the first caller's
-#: environment decide for every later one, which is a quieter version of the
-#: bug this module exists to remove.
+#: environment decide for every later one, which is what this module
+#: exists to prevent.
 _keccak = None
 _IMPORT_ERROR: Optional[str] = None
 
@@ -76,8 +56,8 @@ _MESSAGE = (
     "binding digests no other node agrees with, rejecting every credential "
     "minted elsewhere with no indication why.\n"
     "Install a distribution that provides it:\n"
-    "    pip install 'xcp[client]'     # to call a gateway\n"
-    "    pip install 'xcp[gateway]'    # to run a node\n"
+    "    pip install 'agi-gateway-xcp[client]'     # to call a gateway\n"
+    "    pip install 'agi-gateway-xcp[gateway]'    # to run a node\n"
     "The base distribution has no dependencies on purpose; the trust lattice, "
     "`xcp config` and `xcp compliance` need no hash and keep working without "
     "one."
@@ -107,8 +87,7 @@ def digest(data: bytes) -> str:
     """
     keccak256 as an 0x-prefixed lowercase hex string.
 
-    This is the project's canonical digest. Every module that previously
-    defined its own now delegates here, so there is one answer to "what hash
+    This is the project's canonical digest. Every module uses it, so there is one answer to "what hash
     does XCP use" and it cannot vary by environment.
     """
     return "0x" + keccak256(data).hex()

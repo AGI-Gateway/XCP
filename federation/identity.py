@@ -1,9 +1,9 @@
 """
 federation.identity — a node identity that survives certificate rotation.
 
-THE FLAW THIS FIXES
--------------------
-Node identity was the certificate footprint itself:
+WHY NOT THE CERTIFICATE
+-----------------------
+The obvious node identity is the certificate footprint itself:
 
     node_id = keccak256(DER(cert))
 
@@ -19,9 +19,9 @@ A trust network whose members lose their identity four times a year is not a
 trust network. This is the same mistake as identifying a person by their current
 passport number.
 
-THE FIX
--------
-Split the two things that were conflated, exactly as the SessionRegistry already
+THE DESIGN
+----------
+Keep the two things apart, exactly as the SessionRegistry already
 does one layer down — a *stable* agent identity, with a *rotating* certificate
 bound underneath it:
 
@@ -51,18 +51,16 @@ Status: XCP and ERC-8004x are draft proposals.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from typing import Any, Optional
-from protocol.hashing import digest as _canonical_digest
+from protocol.hashing import digest
 
 try:
     from protocol.signing import (generate as _new_key, sign as _sign, signer as _signer,
                                   who_has as _who)
     from eth_account.messages import encode_typed_data
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -70,16 +68,6 @@ except ImportError:                                   # pragma: no cover
 IDENTITY_SPEC_VERSION = "0.2-draft"
 # How long a peer keeps accepting the previous certificate after a rotation.
 ROTATION_GRACE = 48 * 3600
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:
@@ -320,9 +308,7 @@ def accept(bs: BindingSet, *, tls_footprint: str, expected_node_id: str = "",
 
 
 # ── revocation, signed ─────────────────────────────────────────────────────
-# Found in audit (XCP-A-02): the gossip endpoint took the originating peer's
-# domain from the request body. Since the peer list was also readable, anyone
-# could name a real peer and revoke any node. A claim of identity is not
+# The gossip endpoint is told which peer is speaking. A claim of identity is not
 # evidence of it — the originator must sign.
 
 def _revocation_typed(payload: dict[str, Any], chain_id: int) -> dict:

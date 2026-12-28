@@ -16,7 +16,6 @@ thought to add to an allowlist.
 """
 from __future__ import annotations
 
-import itertools
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,8 +25,8 @@ sys.path.insert(0, str(ROOT))
 
 from engine import (Advice, Cascade, Choice, COMPLEXITY, COMPLEXITY_LEVELS,
                     DEFAULT_BUDGET_MICROS, DEFAULT_RULES, Deterministic,
-                    FastText, Noul, Question, RISK, RISK_LEVELS, Route,
-                    RouteError, RouteSet, Score, Scrutiny, SetFit,
+                    FastText, Noul, RISK, RISK_LEVELS, Route,
+                    RouteError, RouteSet, Scrutiny, SetFit,
                     STANDARD_QUESTIONS, STANDARD_ROUTES, Tier, Verdict,
                     advise, classify, extract)
 from engine.advice import AUTHORIZATION_NEUTRAL_FIELDS            # noqa: E402

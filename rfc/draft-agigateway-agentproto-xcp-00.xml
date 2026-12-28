@@ -1,0 +1,554 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" version="3" category="exp" submissionType="IETF" ipr="trust200902" docName="draft-agigateway-agentproto-xcp-00" tocInclude="true" symRefs="true" sortRefs="true" consensus="true" xml:lang="en">
+<front>
+<title abbrev="XCP Encapsulation">The eXtended Control Protocol (XCP): Layered Encapsulation for Connections Between Agents</title>
+<seriesInfo name="Internet-Draft" value="draft-agigateway-agentproto-xcp-00"/>
+<author><organization>AGI-Gateway</organization><address><email>research@agi-gateway.org</email><uri>https://github.com/AGI-Gateway/XCP</uri></address></author>
+<date year="2026" month="December" day="28"/>
+<area>ART</area><workgroup>Agent Communication Protocols</workgroup>
+<keyword>agent</keyword><keyword>encapsulation</keyword><keyword>mandate</keyword><keyword>delegation</keyword>
+<abstract>
+<t>TCP gives two hosts a connection: each segment names its source and destination, carries a sequence number, and is acknowledged. It says nothing about who is behind the ports, who answers for them, or whether what is asked was permitted.</t>
+<t>This document applies TCP's method to connections between agents. An XCP segment names the keys at both ends. On opening, a connection carries a stack of signed layers: the endpoint that holds the key, the organisation that vouches for it, the principal, the mandate and the purpose. Every segment is sealed over that stack, and every action adds the intent it expresses. Sequence numbers count actions, so that a retry is never a second action and the outcome of each can be asked for. Segments can be nested, so that organisations can form their own connection around one between their agents.</t>
+<t>XCP runs over TLS or QUIC. It is not a transport protocol and does not replace TCP. It carries existing credentials and does not define new ones.</t>
+</abstract>
+<note removeInRFC="true"><name>Discussion Venue</name><t>Discussion of this document takes place on the Agent Communication Protocols Working Group mailing list (agentproto@ietf.org), which is archived at <eref target="https://mailarchive.ietf.org/arch/browse/agentproto/"/>. This is an individual submission. It has no working group standing.</t></note>
+<note removeInRFC="true"><name>Name</name><t>This protocol is unrelated to the Explicit Control Protocol, a congestion control protocol that was discussed in the IETF under the same abbreviation. The name can change if the working group prefers another.</t></note>
+</front>
+<middle>
+<section anchor="intro"><name>Introduction</name>
+<t>When one agent asks another to pay an invoice, the receiver has six questions:</t>
+<ol>
+<li>Which device or process is this, and is it still the same one?</li>
+<li>Which organisation answers for it?</li>
+<li>On whose behalf is it acting?</li>
+<li>What was it permitted to do, and by whom?</li>
+<li>What is the work for?</li>
+<li>What exactly is it asking for now?</li>
+</ol>
+<t>Mechanisms exist for most of these one at a time. Transport security answers part of the first. Tokens answer part of the third and fourth. They travel in different places, are checked by different components, and can be recombined: a valid token with someone else's request, or an approved request sent twice. Nothing ties the answers to one another, or to the sequence of things the agent goes on to do.</t>
+<t>Networking met the same kind of problem and solved it by encapsulation. Each layer adds its own header around the one above, each header answers one question, and a receiver removes them in order. This document does the same for the six questions.</t>
+<section anchor="tcp"><name>What Is Taken From TCP</name>
+<table anchor="tab-tcp"><name>TCP mechanisms and their counterparts</name>
+<thead><tr><th>TCP <xref target="RFC9293"/></th><th>XCP</th><th>What changes</th></tr></thead>
+<tbody>
+<tr><td>Source and destination port, with IP addresses</td><td>Source and destination endpoint identifier</td><td>Names a key, not a place. It stays the same when the network changes.</td></tr>
+<tr><td>SYN, SYN-ACK, ACK</td><td>OPEN, ACCEPT, first sealed segment</td><td>Agrees on who is speaking and with what authority, not only on numbers.</td></tr>
+<tr><td>Sequence number</td><td>Sequence number</td><td>Counts messages and actions, not octets.</td></tr>
+<tr><td>Acknowledgment</td><td>Acknowledgment, and a separate outcome</td><td>"I have your request" and "it was done" are different statements.</td></tr>
+<tr><td>Retransmission</td><td>Retry with the same number</td><td>Receiving it twice does not perform it twice.</td></tr>
+<tr><td>Window</td><td>Window</td><td>Number of actions that may be outstanding.</td></tr>
+<tr><td>Checksum</td><td>Seal</td><td>A signature over the segment and the whole stack of layers.</td></tr>
+<tr><td>Options</td><td>Layers and other options</td><td>Up to 64 KB rather than 40 octets.</td></tr>
+<tr><td>RST, FIN</td><td>RESET, CLOSE</td><td>Carry a reason.</td></tr>
+</tbody></table>
+</section>
+<section anchor="nottransport"><name>What Is Not</name>
+<t>XCP has no congestion control, no retransmission timer, no segmentation of a byte stream and no path MTU. TCP or QUIC below it provides these. It has no key exchange and no encryption of its own. TLS 1.3 <xref target="RFC8446"/> or QUIC <xref target="RFC9000"/> below it provides these.</t>
+<t>The charter of the working group excludes a new transport protocol <xref target="CHARTER"/>. This document stays within that. Extending TCP itself was considered and rejected: its option space is 40 octets, middleboxes remove what they do not recognize, and a TCP connection ends at the first gateway, which is where the questions above begin.</t>
+</section>
+</section>
+<section anchor="terms"><name>Terminology</name>
+<t>The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>", "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>", "<bcp14>SHALL NOT</bcp14>", "<bcp14>SHOULD</bcp14>", "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>", "<bcp14>NOT RECOMMENDED</bcp14>", "<bcp14>MAY</bcp14>", and "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as described in BCP 14 <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when, they appear in all capitals, as shown here.</t>
+<dl>
+<dt>Endpoint:</dt><dd>Whatever holds a private key and speaks XCP with it: an agent, a tool, or a gateway.</dd>
+<dt>Opener, accepter:</dt><dd>The endpoint that sends OPEN, and the one that answers it.</dd>
+<dt>Gateway:</dt><dd>An endpoint that an organisation places at its boundary.</dd>
+<dt>Layer:</dt><dd>An option that answers one of the questions in <xref target="intro"/>, by means of a credential.</dd>
+<dt>Stack:</dt><dd>The layers that one side has presented on a connection.</dd>
+<dt>Context:</dt><dd>A digest that commits to both stacks. See <xref target="context"/>.</dd>
+<dt>Action:</dt><dd>An operation with an effect outside the connection, requested in an ACTION segment.</dd>
+<dt>Outcome:</dt><dd>What became of an action. See <xref target="outcomes"/>.</dd>
+</dl>
+</section>
+<section anchor="model"><name>Model</name>
+<section anchor="stack"><name>The Stack</name>
+<figure anchor="fig-stack"><name>The stack and what signs each layer</name><artwork><![CDATA[
+                                        Signed by        Sent
+  +----------------------------------+
+  | Payload   the request itself     |  (sealed)         each segment
+  +----------------------------------+
+  | Intent    this action, now       |  the agent        each action
+  +----------------------------------+
+  | Purpose   what the work is for   |  accountable      on opening
+  |                                  |  person
+  +----------------------------------+
+  | Mandate   what is permitted      |  the delegator    on opening
+  +----------------------------------+
+  | Principal on whose behalf        |  their identity   on opening
+  |                                  |  provider
+  +----------------------------------+
+  | Organisation  who answers for it |  the organisation on opening
+  +----------------------------------+
+  | Endpoint  which key, on what     |  the device or    on opening
+  |                                  |  its issuer
+  +==================================+
+  | Segment header and seal          |  the endpoint     each segment
+  +==================================+
+  | TLS 1.3 over TCP, or QUIC        |
+  +----------------------------------+
+]]></artwork></figure>
+<t>The layers are signed by different parties, at different times, and for different lengths of time. What makes them one stack is that each names the endpoint below it, and that the endpoint seals all of them together with every segment it sends.</t>
+<t>The upper layers are long. They are sent once, when a connection opens. After that a segment commits to them through a digest of 32 octets.</t>
+</section>
+<section anchor="orgs"><name>Two Connections, One Inside the Other</name>
+<t>Agents of different organisations usually meet through gateways. A gateway that terminates a connection and starts a new one breaks the chain between the agents. A gateway that only forwards cannot take responsibility for anything. With nesting, both connections exist:</t>
+<figure anchor="fig-nest"><name>An agent connection carried inside an organisation connection</name><artwork><![CDATA[
+ Organisation A                          Organisation B
++----------------------+                +----------------------+
+| agent a --- gateway A ================ gateway B --- agent b |
++----------------------+                +----------------------+
+
+    |<------------- agent connection (inner) ------------>|
+                   |<= organisation connection =>|
+                              (outer)
+
+On the wire between the gateways:
+
++--------------+-------------------------------------+---------+
+| outer header | payload:                            | outer   |
+| gateway A to | +--------------+---------+--------+ | seal by |
+| gateway B    | | inner header | request | inner  | | gateway |
+|              | | a to b       |         | seal   | | A       |
+|              | |              |         | by a   | |         |
+|              | +--------------+---------+--------+ |         |
++--------------+-------------------------------------+---------+
+]]></artwork></figure>
+<t>The outer connection is between the signing endpoints of the two organisations. Its seal says "organisation A let this through". The inner seal says "agent a asked for this". Neither can be made from the other, and a receiver can check both.</t>
+</section>
+</section>
+<section anchor="layers"><name>The Layers</name>
+<t>A layer is an option (<xref target="options"/>) whose value starts with a two-octet credential format, followed by the credential. XCP defines how layers fit together. It does not define new credentials, except for the two basic ones in this section that have no existing equivalent. The formats in <xref target="tab-formats"/> are initial values.</t>
+<table anchor="tab-formats"><name>Credential formats</name>
+<thead><tr><th>Value</th><th>Format</th><th>Layers</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>SHA-256 digest of a credential the receiver may already have</td><td>All but intent</td></tr>
+<tr><td>1</td><td>The basic format of the layer, defined in this section</td><td>Endpoint, intent</td></tr>
+<tr><td>2</td><td>X.509 certificate chain, DER, leaf first <xref target="RFC5280"/></td><td>Endpoint, organisation</td></tr>
+<tr><td>3</td><td>JSON Web Token <xref target="RFC7519"/></td><td>Organisation, principal, mandate, path</td></tr>
+<tr><td>4</td><td>CBOR Web Token <xref target="RFC8392"/></td><td>Organisation, principal, mandate, path</td></tr>
+<tr><td>5</td><td>XCP gateway record, JSON <xref target="XCP-GW"/></td><td>Organisation, mandate, purpose, path</td></tr>
+</tbody></table>
+<t>A receiver that gets format 0 and does not hold the credential answers with the reason "layer wanted" and the type of the layer.</t>
+<section anchor="l-endpoint"><name>Endpoint: Which Key, on What</name>
+<t>This is the physical layer of the stack, in the sense that it names something that exists in one place: a key in a device, a hardware security module, or a running process. It takes the role of an address, for both source and destination.</t>
+<t>The basic format is the public key as a DER-encoded SubjectPublicKeyInfo <xref target="RFC5280"/>. The endpoint identifier is the SHA-256 digest of that structure. It is computed from the key and not from a certificate, so that it survives the renewal of a certificate for the same key.</t>
+<t>A key can be copied, and an endpoint identifier says only that the sender has it. An endpoint that needs to show that its key cannot leave a device, or what software is using it, includes attestation evidence in the Evidence option. The roles of <xref target="RFC9334"/> apply: the endpoint is the attester, and the receiver relies on a verifier that it has chosen. A receiver <bcp14>MUST NOT</bcp14> describe an endpoint as hardware-backed on the basis of its own statement.</t>
+</section>
+<section anchor="l-org"><name>Organisation: Who Answers for It</name>
+<t>A statement, signed with a key of the organisation, that this endpoint acts for it. It <bcp14>MUST</bcp14> contain a name for the organisation that the receiver can check (a domain name, for example), the endpoint, a validity period, and a number that increases with each new statement. The receiver <bcp14>MUST</bcp14> remember the highest number it has accepted and refuse lower ones. Without that rule, an old statement about a stolen key could be presented again after it was replaced.</t>
+<t>The key of the organisation is long-lived and distinct from any certificate. How a receiver comes to trust it is a matter of configuration or of a separate discovery mechanism. A domain that a statement merely claims is not evidence.</t>
+<t>On an agent connection, this layer ties the agent to its organisation. On an organisation connection, it identifies the signing endpoints at both ends.</t>
+</section>
+<section anchor="l-principal"><name>Principal: On Whose Behalf</name>
+<t>The person or legal entity whose authority is being used, as stated by an identity provider: typically an access token bound to the endpoint's key <xref target="RFC8705"/> <xref target="RFC9449"/>. This layer is absent when an agent acts for its organisation and for nobody in particular.</t>
+<t>A sender can state how strongly it checked an identity. The receiver decides what that is worth to it. It <bcp14>MAY</bcp14> treat the identity as weaker than stated and <bcp14>MUST NOT</bcp14> treat it as stronger.</t>
+</section>
+<section anchor="l-mandate"><name>Mandate: What Is Permitted</name>
+<t>A statement by a delegator that this endpoint may do certain things until a certain time. It <bcp14>MUST</bcp14> name the endpoint, list scopes, have an expiry, and be signed by a delegator that the receiver trusts for those scopes. A mandate that does not name an endpoint works for whoever holds it and <bcp14>MUST</bcp14> be refused.</t>
+<t>An OAuth access token that is bound to the endpoint's key meets this definition. No second permission system is needed next to an existing one.</t>
+</section>
+<section anchor="l-purpose"><name>Purpose: What the Work Is For</name>
+<t>A mandate says what an agent may do. It does not say why. An agent can remain within its scopes and still do something that nobody wanted. The purpose is a record signed by an accountable person. It <bcp14>SHOULD</bcp14> contain:</t>
+<ul>
+<li>an identifier, and a statement of the work in plain language;</li>
+<li>who is meant to benefit;</li>
+<li>the endpoints that may work under it, and the scopes it needs;</li>
+<li>any measure that is being optimised, what it stands for, and when to stop trusting it;</li>
+<li>the organisation, jurisdiction and laws it is subject to, with the scopes that those laws forbid;</li>
+<li>an expiry, and the number of actions after which a person has to review it.</li>
+</ul>
+<t>A receiver can check who signed it, whether it names the endpoint, whether an action needs a scope outside it, and whether it has expired. It cannot check whether the purpose is good or whether the agent pursues it. An implementation <bcp14>MUST NOT</bcp14> present a verified purpose as proof of either.</t>
+</section>
+<section anchor="l-intent"><name>Intent: This Action, Now</name>
+<t>The other layers are true for the whole connection. The intent belongs to one ACTION segment. It states, in a form that can be compared with the mandate without understanding the payload, what the action is. The basic format is a CBOR map <xref target="RFC8949"/> in deterministic encoding:</t>
+<table anchor="tab-intent"><name>Members of the intent map</name>
+<thead><tr><th>Key</th><th>Member</th><th>Type</th><th>Presence</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Scope that the action needs</td><td>text</td><td>required</td></tr>
+<tr><td>2</td><td>Target: the tool or agent that is to act</td><td>text</td><td>required</td></tr>
+<tr><td>3</td><td>Time after which it must not be started, in seconds since 1970-01-01 UTC</td><td>unsigned integer</td><td>required</td></tr>
+<tr><td>4</td><td>Effect: 0 none, 1 can be undone, 2 cannot be undone</td><td>unsigned integer</td><td>optional</td></tr>
+<tr><td>5</td><td>Purpose identifier, if the stack has more than one</td><td>text</td><td>optional</td></tr>
+<tr><td>6</td><td>Reason, in plain language</td><td>text</td><td>optional</td></tr>
+</tbody></table>
+<t>The seal covers the intent and the payload together, so an intent cannot be moved to another payload. The accepter <bcp14>MUST</bcp14> still derive the scope and target from the payload itself where it understands it, and refuse the action if they differ. An agent that states "read" and sends "delete" is caught here or not at all.</t>
+<t>Effect and reason are claims by the agent. They can make a receiver more careful. They <bcp14>MUST NOT</bcp14> make it less careful. "Intent" in this document means only what is stated here. No protocol can show what a model was trying to do.</t>
+</section>
+<section anchor="l-path"><name>Path: How It Got Here</name>
+<t>When agent b passes work on to agent c, it opens a connection of its own to c, with its own endpoint, organisation and mandate. The path layer then lists the endpoints through which the work came, each entry signed by the one that added it and covering all the entries before it. A receiver <bcp14>MUST</bcp14> refuse a path that contains itself, that contains the same endpoint twice, or that is longer than the lowest limit stated in it. An implementation without a configured limit <bcp14>SHOULD</bcp14> use 3.</t>
+</section>
+<section anchor="narrow"><name>Layers Only Narrow</name>
+<t>What a connection permits is the intersection of what each layer permits and what the receiver's own policy permits. No layer adds to another. A strong organisation does not make up for a missing mandate, and a good purpose does not extend one. If a credential in one layer was derived from another, it <bcp14>MUST NOT</bcp14> permit more than its source did.</t>
+<t>Which layers are required is for the receiver to decide, possibly per scope. It <bcp14>MUST</bcp14> refuse when a layer that it requires is absent, invalid, or cannot be checked. It <bcp14>MUST NOT</bcp14> continue as though a layer had not been asked for.</t>
+</section>
+</section>
+<section anchor="format"><name>Segment Format</name>
+<t>All integers are unsigned and in network byte order.</t>
+<figure anchor="fig-seg"><name>An XCP segment</name><artwork><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|Version| Type  |N|  Reserved   |         Header Length         |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                        Payload Length                         |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                    Connection ID (16 octets)                  +
+|                              ...                              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                   Sequence Number (8 octets)                  +
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                Acknowledgment Number (8 octets)               +
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|            Window             |           Reserved            |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++             Source Endpoint Identifier (32 octets)            +
+|                              ...                              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++          Destination Endpoint Identifier (32 octets)          +
+|                              ...                              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                       Options (variable) ...                  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                       Payload (variable) ...                  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|        Seal Algorithm         |          Seal Length          |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                         Seal (variable) ...                   |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+]]></artwork></figure>
+<dl>
+<dt>Version:</dt><dd>1.</dd>
+<dt>Type:</dt><dd>See <xref target="tab-types"/>.</dd>
+<dt>N:</dt><dd>Nested. The payload is one complete XCP segment. Allowed only in DATA.</dd>
+<dt>Reserved:</dt><dd>Zero. A receiver <bcp14>MUST</bcp14> refuse other values, so that later versions can give them a meaning.</dd>
+<dt>Header Length:</dt><dd>Octets from the start of the segment to the start of the payload. The fixed part is 108 octets.</dd>
+<dt>Payload Length:</dt><dd>At most 16777216 (2^24). A receiver <bcp14>MAY</bcp14> have a lower limit and <bcp14>MUST</bcp14> apply it before it allocates memory.</dd>
+<dt>Connection ID:</dt><dd>Chosen at random by the opener. It does not change when the connection moves to another transport connection. It is not a secret and gives no access.</dd>
+<dt>Sequence and Acknowledgment Number:</dt><dd>See <xref target="seq"/>.</dd>
+<dt>Window:</dt><dd>See <xref target="window"/>.</dd>
+</dl>
+<section anchor="types"><name>Segment Types</name>
+<table anchor="tab-types"><name>Segment types</name>
+<thead><tr><th>Value</th><th>Type</th><th>Numbered</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>OPEN</td><td>no</td><td>Presents the opener's stack.</td></tr>
+<tr><td>2</td><td>ACCEPT</td><td>no</td><td>Presents the accepter's stack.</td></tr>
+<tr><td>3</td><td>ACTION</td><td>yes</td><td>Requests an action.</td></tr>
+<tr><td>4</td><td>OUTCOME</td><td>yes</td><td>Says what became of an action.</td></tr>
+<tr><td>5</td><td>UPDATE</td><td>yes</td><td>Replaces layers of the sender's stack.</td></tr>
+<tr><td>6</td><td>QUERY</td><td>no</td><td>Asks for the outcome of an action.</td></tr>
+<tr><td>7</td><td>ATTACH</td><td>no</td><td>Moves the connection to this transport connection.</td></tr>
+<tr><td>8</td><td>RESET</td><td>no</td><td>Ends the connection at once.</td></tr>
+<tr><td>9</td><td>CLOSE</td><td>yes</td><td>Sends nothing more after this.</td></tr>
+<tr><td>10</td><td>DATA</td><td>yes</td><td>Carries anything that is not an action: conversation, partial results, a nested segment.</td></tr>
+</tbody></table>
+<t>In a segment that is not numbered, the sequence number is 0 for OPEN and ACCEPT, and otherwise the number that the sender will use next.</t>
+</section>
+<section anchor="options"><name>Options</name>
+<t>An option is a type of two octets, a length of two octets, and a value of that length. Options <bcp14>MUST</bcp14> appear in increasing order of type, and at most once each. For ordering and comparison the highest bit is ignored. A receiver <bcp14>MUST</bcp14> refuse a segment with an option that it does not understand, unless the highest bit of its type is set.</t>
+<table anchor="tab-options"><name>Options</name>
+<thead><tr><th>Type</th><th>Option</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Endpoint</td><td>layer</td></tr>
+<tr><td>2</td><td>Organisation</td><td>layer</td></tr>
+<tr><td>3</td><td>Principal</td><td>layer</td></tr>
+<tr><td>4</td><td>Mandate</td><td>layer</td></tr>
+<tr><td>5</td><td>Purpose</td><td>layer</td></tr>
+<tr><td>6</td><td>Intent</td><td>layer</td></tr>
+<tr><td>7</td><td>Path</td><td>layer</td></tr>
+<tr><td>16</td><td>Nonce</td><td>16 random octets</td></tr>
+<tr><td>17</td><td>Action</td><td>sequence number of an action (8 octets), outcome (1 octet)</td></tr>
+<tr><td>18</td><td>Reason</td><td>code (2 octets), UTF-8 text for a person</td></tr>
+<tr><td>19</td><td>Channel</td><td>32 octets, see <xref target="channel"/></td></tr>
+<tr><td>20</td><td>Wanted</td><td>list of layer types (2 octets each)</td></tr>
+<tr><td>21</td><td>Dialog</td><td>dialog identifier, as defined by the working group</td></tr>
+<tr><td>22</td><td>Evidence</td><td>attestation evidence</td></tr>
+</tbody></table>
+</section>
+<section anchor="seal"><name>Seal</name>
+<t>The seal is a signature by the source endpoint. Its input is the concatenation of:</t>
+<ol>
+<li>the 14 ASCII characters "XCP segment v1" and one octet with the value 0;</li>
+<li>the context of the sender, 32 octets (<xref target="context"/>);</li>
+<li>the seal algorithm, 2 octets;</li>
+<li>the SHA-256 digest of the header, including the options;</li>
+<li>the SHA-256 digest of the payload.</li>
+</ol>
+<t>The payload enters through its digest. A record that keeps the header, the digest and the seal can therefore be checked later, without keeping the payload.</t>
+<t>Seal algorithm 1 is Ed25519 <xref target="RFC8032"/>. Implementations <bcp14>MUST</bcp14> support it. A receiver <bcp14>MUST</bcp14> refuse an algorithm that does not match the type of the endpoint's key.</t>
+</section>
+</section>
+<section anchor="conn"><name>Connections</name>
+<section anchor="opening"><name>Opening</name>
+<figure anchor="fig-open"><name>Opening a connection and performing one action</name><artwork><![CDATA[
+Opener                                             Accepter
+   |                                                   |
+   |-- OPEN  endpoint, organisation, principal, ------>|
+   |         mandate, purpose, nonce                   | checks the
+   |                                                   | stack
+   |<------- ACCEPT  endpoint, organisation, nonce ----|
+   |                                                   |
+   |  both now have the same context                   |
+   |                                                   |
+   |-- ACTION 1  intent, payload --------------------->| knows that
+   |                                                   | the opener is
+   |                                                   | present
+   |<------- OUTCOME 1  ack 1, performed, result ------|
+   |                                                   |
+   |-- DATA 2  ack 1 --------------------------------->| may forget
+   |                                                   | the result
+]]></artwork></figure>
+<t>OPEN and ACCEPT <bcp14>MUST</bcp14> each contain an endpoint layer and a nonce. The accepter checks the opener's stack as in <xref target="processing"/>. If it needs a layer that is absent, it answers with RESET, the reason "layer wanted" and the Wanted option. The opener <bcp14>MUST</bcp14> check that the source of ACCEPT is the destination it asked for, and check the accepter's stack before it sends anything else. An agent that proves its own mandate and does not ask who is receiving it has done half of the job.</t>
+<t>An OPEN can be recorded and sent again. This leads to an ACCEPT with a new nonce and to nothing more, since the sender cannot seal a segment for the new context. The accepter <bcp14>MUST NOT</bcp14> perform anything, or count anything against a limit of the opener, before it has received a correctly sealed segment after ACCEPT. This is the third part of the handshake.</t>
+</section>
+<section anchor="context"><name>Context</name>
+<t>The context is what a seal commits to in addition to the segment.</t>
+<ul>
+<li>For OPEN, it is 32 octets with the value 0.</li>
+<li>For ACCEPT, it is the SHA-256 digest of the OPEN segment.</li>
+<li>After that, it is SHA-256("XCP context v1" || 0x00 || SHA-256(OPEN) || SHA-256(ACCEPT)).</li>
+</ul>
+<t>The segments are taken whole, including their seals. From here on each side has a context for what it sends. An UPDATE is sealed with the current one, and replaces it with SHA-256("XCP update v1" || 0x00 || current context || SHA-256(UPDATE)) for everything that the same side sends after it.</t>
+<t>Any segment therefore commits to the endpoints, organisations, principal, mandate and purpose that were in force on both sides when it was sent. It cannot be moved to a connection with other layers.</t>
+</section>
+<section anchor="seq"><name>Sequence and Acknowledgment</name>
+<t>Each side numbers its numbered segments 1, 2, 3 and so on. The receiver processes them in order and does not process a segment while an earlier one is missing. It <bcp14>MAY</bcp14> perform several actions at the same time once they have been accepted.</t>
+<t>The acknowledgment number is the highest number up to which the sender of the segment has accepted everything from the other side and has recorded that it did. It does not say that an action was performed. Only OUTCOME says that.</t>
+</section>
+<section anchor="retry"><name>Retries</name>
+<t>A sender that is not sure whether a numbered segment arrived sends the same octets again. The receiver compares the digest of the whole segment with the one it recorded for that number:</t>
+<ul>
+<li>If they are equal, it repeats the outcome that it has, or says that the action is in progress. It <bcp14>MUST NOT</bcp14> perform the action again.</li>
+<li>If they differ, it <bcp14>MUST NOT</bcp14> perform anything. If the seal is valid, it answers with RESET and the reason "sequence conflict". Otherwise the segment is treated as malformed (<xref target="reset"/>).</li>
+<li>If the number was accepted before and the record is gone, it <bcp14>MUST NOT</bcp14> perform anything. The sender can use QUERY.</li>
+</ul>
+<t>The receiver <bcp14>MUST</bcp14> keep the record of an action until the outcome has been acknowledged. After that it needs only the highest number it has accepted. Protection against repetition therefore does not expire while the connection exists, and it does not need a growing store.</t>
+<t>A sender <bcp14>MUST</bcp14> store a segment before it sends it for the first time. If it asks for the same thing under a new number, it is a new action.</t>
+</section>
+<section anchor="outcomes"><name>Outcomes</name>
+<table anchor="tab-outcomes"><name>Outcomes</name>
+<thead><tr><th>Value</th><th>Outcome</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>not received</td><td>Nothing with this number has arrived. Only in answer to QUERY.</td></tr>
+<tr><td>1</td><td>performed</td><td>It took place. The payload is the result, good or bad.</td></tr>
+<tr><td>2</td><td>not performed</td><td>It certainly did not take place and will not. The Reason option says why.</td></tr>
+<tr><td>3</td><td>in progress</td><td>Accepted, not finished. Another OUTCOME follows.</td></tr>
+<tr><td>4</td><td>unknown</td><td>It may have taken place. The performer cannot tell.</td></tr>
+<tr><td>5</td><td>no record</td><td>It was accepted at some time and the record is gone. Only in answer to QUERY.</td></tr>
+</tbody></table>
+<t>All but 3 are final. An endpoint <bcp14>MUST NOT</bcp14> report "not performed" unless it is certain. A refused connection to a tool is certain. A timeout is not. An endpoint that passed the action on <bcp14>MUST NOT</bcp14> report an outcome that is more certain than the one it received.</t>
+<t>QUERY names an action in the Action option, with outcome 0. The answer is an OUTCOME. A QUERY never causes an action to be performed. After "unknown", a requester finds out by other means, or asks a person. It does not try again under a new number of its own accord.</t>
+</section>
+<section anchor="window"><name>Window</name>
+<t>The window is the number of ACTION segments without a final outcome that the sender of the segment will accept from the other side. A window of 0 pauses new actions. It does not affect other segments. An ACTION that exceeds the window is answered with "not performed" and the reason "limit reached".</t>
+<t>If a mandate has a cumulative limit, such as an amount per day, the endpoint that enforces it <bcp14>MUST</bcp14> count an action before it performs it, <bcp14>MUST</bcp14> keep it counted if the outcome is unknown, and <bcp14>MUST</bcp14> release it only if the outcome is "not performed". It <bcp14>MUST</bcp14> count over all connections that use the same mandate. Otherwise a second connection would double the limit.</t>
+</section>
+<section anchor="update"><name>Update</name>
+<t>UPDATE contains the layers that change: a renewed mandate, for example. It <bcp14>MUST NOT</bcp14> contain an endpoint layer, since a new key is a new endpoint and needs a new connection. The receiver checks the new layers together with the ones that remain. If it does not accept them it sends RESET.</t>
+</section>
+<section anchor="channel"><name>Attachment to a Transport Connection</name>
+<t>A connection that is not nested is attached to one transport connection at a time. The Channel option contains the exporter value defined in <xref target="RFC9266"/> for the TLS connection in use. It <bcp14>MUST</bcp14> be present in an OPEN, ACCEPT or ATTACH that is sent directly over TLS or QUIC. The receiver <bcp14>MUST</bcp14> compare it with its own value and refuse the segment if they differ. This stops an attacker in the middle who holds valid certificates of its own from relaying segments between two TLS connections.</t>
+<t>When the transport connection is lost, the opener makes a new one and sends ATTACH. The accepter answers with ATTACH. Each acknowledgment number tells the other side what to send again. The accepter <bcp14>MUST</bcp14> check that each layer of the stack is still valid at that time and has not been revoked. A segment on a transport connection to which the connection is not attached is discarded.</t>
+</section>
+<section anchor="reset"><name>Reset and Close</name>
+<t>RESET ends a connection at once, in both directions. Actions that were accepted still have outcomes, and an endpoint that sends RESET <bcp14>SHOULD</bcp14> continue to answer QUERY for as long as it would have kept the records. CLOSE ends one direction. The connection has ended when both sides have sent CLOSE and every action has a final outcome.</t>
+<table anchor="tab-reasons"><name>Reason codes</name>
+<thead><tr><th>Code</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>unspecified</td></tr>
+<tr><td>2</td><td>not supported</td></tr>
+<tr><td>3</td><td>layer wanted</td></tr>
+<tr><td>4</td><td>layer not accepted (endpoint, organisation or principal)</td></tr>
+<tr><td>5</td><td>mandate expired or not accepted</td></tr>
+<tr><td>6</td><td>scope not covered by the mandate</td></tr>
+<tr><td>7</td><td>not covered by the purpose, or purpose suspended</td></tr>
+<tr><td>8</td><td>intent does not match the payload, or is too late</td></tr>
+<tr><td>9</td><td>a person has to approve this first</td></tr>
+<tr><td>10</td><td>limit reached</td></tr>
+<tr><td>11</td><td>revoked</td></tr>
+<tr><td>12</td><td>sequence conflict</td></tr>
+<tr><td>13</td><td>shared record not available</td></tr>
+<tr><td>14</td><td>path too long, or a loop</td></tr>
+</tbody></table>
+<t>A refusal that concerns one action is an OUTCOME "not performed". RESET is for the connection as a whole. A segment that is malformed, or whose seal is wrong, <bcp14>MUST NOT</bcp14> be answered in any way that depends on its contents, since its sender is not known. The receiver closes the transport connection.</t>
+</section>
+</section>
+<section anchor="processing"><name>Processing by a Receiver</name>
+<t>A receiver checks from the outside to the inside and stops at the first failure. The order puts the cheap checks first and keeps strangers away from the expensive ones.</t>
+<ol>
+<li>Lengths, version, type, reserved bits, and the order of the options.</li>
+<li>The destination is this endpoint, and the connection is attached here.</li>
+<li>For a numbered segment, whether the number has been used (<xref target="retry"/>).</li>
+<li>The source is the endpoint of this connection, and the seal is valid.</li>
+<li>For a new or changed stack: endpoint, organisation, principal, mandate, purpose and path, in this order. Each must be valid now and must name the endpoint below it.</li>
+<li>For an ACTION: every layer that can expire or be revoked is still good; the intent has not expired; it matches the payload; its scope is within the mandate and the purpose; no limit is exceeded.</li>
+<li>The receiver records the segment. If it cannot, it <bcp14>MUST NOT</bcp14> perform the action.</li>
+<li>It performs the action and records the outcome.</li>
+</ol>
+<t>Several instances can serve one endpoint. They <bcp14>MUST</bcp14> then share the sequence state and the counts. An instance that cannot reach the shared record refuses with the reason "shared record not available" and does not decide alone.</t>
+</section>
+<section anchor="nesting"><name>Nesting</name>
+<t>A gateway that carries an agent connection wraps each inner segment, unchanged, in a DATA segment with the N flag. It <bcp14>MUST</bcp14> check what it can of the inner segment first: at least that its source belongs to its own organisation when sending, and that its destination does when receiving. It <bcp14>MAY</bcp14> refuse an inner action. It does so by withholding the segment and telling its own agent. It cannot answer in the name of the other agent, because it cannot make that seal. The other agent will not process anything after the missing number, so the inner connection has to be ended and opened again.</t>
+<t>The gateway sees the inner stack and can apply the policy of its organisation to it: which other organisations may be contacted, for which purposes, up to which amounts. The gateway at the other end checks that the organisation layer of the inner OPEN names the same organisation as the outer connection, or one for which that organisation is known to act.</t>
+<t>An inner connection has no Channel option, since its segments do not travel directly over TLS. The outer connection has one.</t>
+<t>An inner payload that gateways must not read has to be encrypted by the agents. XCP carries it unchanged. This document does not define how.</t>
+<t>Implementations <bcp14>MUST</bcp14> limit the depth of nesting that they process. The <bcp14>RECOMMENDED</bcp14> limit is 2.</t>
+</section>
+<section anchor="bindings"><name>Bindings</name>
+<dl>
+<dt>TLS over TCP:</dt><dd>Segments follow one another on the connection. Their lengths delimit them. TLS 1.3 or later <bcp14>MUST</bcp14> be used, without early data.</dd>
+<dt>QUIC:</dt><dd>One bidirectional stream for each XCP connection, so that one does not wait for another.</dd>
+<dt>HTTP:</dt><dd>A POST request contains one or more segments, and its response the segments sent in return, with the media type "application/xcp-segments". This is for deployments that have only HTTP. The accepter can send only when asked.</dd>
+</dl>
+<t>Each segment costs 176 octets with Ed25519, in addition to its options and payload, and one signature and one verification. Each level of nesting costs the same again. For actions this is small. For a stream of audio it is not, and media would better be sent outside XCP under keys that an XCP connection has agreed.</t>
+</section>
+<section anchor="fit"><name>Relation to Other Work</name>
+<dl newline="true">
+<dt>Charter and requirements</dt>
+<dd>XCP is offered as input to the dialog management protocol of <xref target="CHARTER"/>. A dialog identifier is carried and not defined here. <xref target="tab-req"/> relates it to <xref target="USECASES"/>. It does not cover modalities, task priority, discovery or the content of dialogs.</dd>
+<dt>Architecture</dt>
+<dd>In terms of <xref target="ARCH"/>, an XCP connection would carry the exchanges of one or more agentic dialogs between two parties.</dd>
+<dt>Other candidate protocols</dt>
+<dd><xref target="PACE"/> defines dialog management with a binding to Media over QUIC, and <xref target="ASIP"/> takes the Session Initiation Protocol as its model. The layers and the seal described here could be carried by either. If the working group selects one of them, the parts of this document that may still be useful are the context digest, numbered actions with outcomes, and nesting.</dd>
+<dt>OAuth and WIMSE</dt>
+<dd>These define the credentials that XCP carries. Changes to them belong in their working groups. <xref target="CROSS-ORG"/> describes the problem of delegation between organisations.</dd>
+<dt>Agent application protocols</dt>
+<dd>Protocols such as MCP and A2A are payload. XCP does not change them.</dd>
+</dl>
+<table anchor="tab-req"><name>Requirements addressed</name>
+<thead><tr><th>Requirement in <xref target="USECASES"/></th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>CMN-2, CMN-3: mutual authentication, protection in transit</td><td><xref target="opening"/>, <xref target="bindings"/></td></tr>
+<tr><td>CMN-4, CMN-5: structured errors</td><td><xref target="reset"/></td></tr>
+<tr><td>CMN-7: algorithm agility</td><td><xref target="seal"/></td></tr>
+<tr><td>CMN-8 to CMN-10: validity at time of use, revocation</td><td><xref target="processing"/>, <xref target="reset"/></td></tr>
+<tr><td>CMN-11, CMN-12: change and end of a dialog</td><td><xref target="update"/>, <xref target="reset"/></td></tr>
+<tr><td>B1-6 to B1-8: resumption</td><td><xref target="channel"/></td></tr>
+<tr><td>B2-5, B2-6: authorization covers one operation</td><td><xref target="l-intent"/></td></tr>
+<tr><td>B3-1 to B3-4, B3-6 to B3-8: several hops</td><td><xref target="l-path"/>, <xref target="narrow"/></td></tr>
+<tr><td>A1-2, B1-5, B3-10: cancellation</td><td>Not yet. See <xref target="questions"/>.</td></tr>
+</tbody></table>
+</section>
+<section anchor="impl" removeInRFC="true"><name>Implementation Status</name>
+<t>This section records the status of known implementations at the time of posting, as described in <xref target="RFC7942"/>. The information was supplied by a contributor and has not been verified by the IETF. Listing an implementation does not imply endorsement.</t>
+<t>The XCP gateways <xref target="XCP-GW"/> are open source under the MIT licence: one in Python, and one in Go for throughput with fewer features. No production deployment is known, and there has been no independent security audit. They implement the layers, but carry them in HTTP header fields and JSON. They do <strong>not</strong> implement the segment format, the handshake or nesting. A codec of about 340 lines in the same repository, rfc/xcp_segment.py, implements the format, the seal, the context, retries and outcomes, and produced the values in <xref target="vectors"/>. The two have not been joined.</t>
+<table anchor="tab-impl"><name>This document and the XCP gateway</name>
+<thead><tr><th>Part</th><th>In the gateways today</th></tr></thead>
+<tbody>
+<tr><td>Endpoint</td><td>Keccak-256 digest of the client certificate, compared with the TLS 1.3 connection. It changes when the certificate does. No attestation.</td></tr>
+<tr><td>Organisation</td><td>Node identity: a long-lived key that signs certificate, domain, validity and an increasing sequence number.</td></tr>
+<tr><td>Principal</td><td>OAuth token bound to the certificate. Three levels each for the agent and the person, narrowed by the receiver.</td></tr>
+<tr><td>Mandate</td><td>Names the certificate, a delegator, scopes and an expiry of at most 90 days. Signed with secp256k1, or with secp256k1 and ML-DSA-65 together.</td></tr>
+<tr><td>Purpose</td><td>As in <xref target="l-purpose"/>. The register is held by the operator. The agent sends only the identifier.</td></tr>
+<tr><td>Intent</td><td>No field of its own. The gateway derives scope, target and arguments from the request, and records a digest.</td></tr>
+<tr><td>Path</td><td>Ticket signed by the originating node: the task by digest, the list of hops, at most 3, valid for 120 seconds and for one use.</td></tr>
+<tr><td>Outcomes</td><td>For a call relayed between nodes, the node that made it signs one of executed, failed, unknown or refused, over the digest of the ticket and of the answer. It is reported as delivered, and no more, if that signature is missing or wrong. There is no QUERY.</td></tr>
+<tr><td>Retries and limits</td><td>A key chosen by the client, kept for 24 hours. Limits are counted before the action and are shared between instances.</td></tr>
+<tr><td>Shared record not available</td><td>Refuses.</td></tr>
+</tbody></table>
+<t>Credential format 5 is there so that these records can be carried unchanged. They name the endpoint by the digest of its certificate, so the endpoint layer has to be in format 2 next to them.</t>
+</section>
+<section anchor="questions"><name>Open Questions</name>
+<ol>
+<li>Is an encapsulation of this kind useful to the working group as a whole protocol, or only some parts of it as components?</li>
+<li>Purpose is not covered by existing IETF credentials. Is it for this group, for OAuth, or for neither?</li>
+<li>Cancelling an action that is in progress needs a segment of its own, with its own outcome. Should it be added?</li>
+<li>Should a segment be sealed with a signature, which a third party can check, or with a key shared by the two endpoints, which is faster and leaves no proof? Both have uses.</li>
+<li>Processing in order means that one missing segment holds up the rest. Is one sequence per dialog better than one per connection?</li>
+<li>Should the header be CBOR rather than a fixed layout?</li>
+</ol>
+</section>
+<section anchor="security"><name>Security Considerations</name>
+<dl>
+<dt>What a seal proves.</dt><dd>That the holder of a key sent this segment, on this connection, with these layers in force. It does not prove that the request was wise, that the agent was not deceived by text it had read, or that the result is true. An agent under the control of an attacker makes valid seals. Mandates that are narrow and short, limits, and approval by a person bound the damage.</dd>
+<dt>Stolen keys.</dt><dd>Whoever has the key is the endpoint. Keys <bcp14>SHOULD</bcp14> be held where they cannot be exported. An organisation withdraws an endpoint by issuing a statement with a higher number that no longer covers it. Receivers learn of this only when they next see or fetch one. How long that can take is limited by the validity period, which should be short.</dd>
+<dt>Revocation.</dt><dd>A connection can last for days, so checks on opening are not enough. Step 6 of <xref target="processing"/> applies to each action. If a source of revocation information cannot be reached, a receiver <bcp14>MUST NOT</bcp14> take this to mean that nothing was revoked.</dd>
+<dt>Replay.</dt><dd>A segment is bound to its connection by the context, and to its place by its number. OPEN is discussed in <xref target="opening"/>.</dd>
+<dt>Two readings of one segment.</dt><dd>If a gateway and an agent read the same octets differently, one approves what the other does not perform. The format has one encoding for each segment, and a receiver refuses anything else. The same care is needed for the payload: where scope and target are derived from JSON with a repeated member name, for example, it has to be refused.</dd>
+<dt>Gateways.</dt><dd>A gateway can delay or drop segments. It can read them if they are not encrypted. It cannot change or invent inner segments. A gateway holds the signing key of its organisation, or access to it, and is a valuable target.</dd>
+<dt>Resource use.</dt><dd>Checking a stack can take several signature verifications and lookups. A receiver <bcp14>SHOULD</bcp14> limit OPEN segments per transport connection and per source, limit the size of layers, and not fetch anything on the instruction of a peer that it has not authenticated.</dd>
+<dt>State.</dt><dd>If a receiver loses its sequence state, it can no longer tell a retry from a new action. It <bcp14>MUST</bcp14> then answer RESET for the connections concerned and not begin again from zero.</dd>
+<dt>Algorithms.</dt><dd>SHA-256 is fixed for version 1. Signatures can be replaced through the algorithm field, including by ones that resist quantum computers. Their size would then dominate the cost: an ML-DSA-65 signature is 3309 octets, against 64 for Ed25519. A deployment can require such signatures on the layers, which are sent once, before it requires them on every segment.</dd>
+</dl>
+</section>
+<section anchor="privacy"><name>Privacy Considerations</name>
+<t>The stack tells the other side a great deal: a stable identifier of a device, an employer, a person, the reason for the work. An endpoint <bcp14>SHOULD</bcp14> send the layers that the receiver asks for and no others, and <bcp14>SHOULD</bcp14> check who the receiver is first, by opening with its endpoint and organisation only where the rest is sensitive.</t>
+<t>An endpoint identifier that is used with many receivers lets them link its activity. Different keys for different counterparties prevent this. Credentials with selective disclosure can reduce what a principal reveals.</t>
+<t>A signature can be shown to others, and its maker cannot deny it. This is wanted for accountability, and is a cost to the person behind the agent. Records <bcp14>SHOULD</bcp14> keep digests of payloads and not the payloads. A digest of something that can be guessed can be guessed as well, so such records are still personal data.</t>
+</section>
+<section anchor="iana"><name>IANA Considerations</name>
+<t>If this work is adopted, it will ask for a registry of XCP segment types, options, credential formats, seal algorithms and reason codes with the initial values in this document, and for registration of the media type "application/xcp-segments" and of an ALPN protocol identifier. No action is requested now.</t>
+</section>
+</middle>
+<back>
+<references><name>References</name>
+<references><name>Normative References</name>
+<reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119"><front><title>Key words for use in RFCs to Indicate Requirement Levels</title><author initials="S." surname="Bradner" fullname="S. Bradner"/><date year="1997" month="March"/></front><seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="2119"/><seriesInfo name="DOI" value="10.17487/RFC2119"/></reference>
+<reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174"><front><title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title><author initials="B." surname="Leiba" fullname="B. Leiba"/><date year="2017" month="May"/></front><seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="8174"/><seriesInfo name="DOI" value="10.17487/RFC8174"/></reference>
+<reference anchor="RFC5280" target="https://www.rfc-editor.org/info/rfc5280"><front><title>Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile</title><author initials="D." surname="Cooper" fullname="D. Cooper"/><author initials="S." surname="Santesson" fullname="S. Santesson"/><author initials="S." surname="Farrell" fullname="S. Farrell"/><author initials="S." surname="Boeyen" fullname="S. Boeyen"/><author initials="R." surname="Housley" fullname="R. Housley"/><author initials="W." surname="Polk" fullname="W. Polk"/><date year="2008" month="May"/></front><seriesInfo name="RFC" value="5280"/><seriesInfo name="DOI" value="10.17487/RFC5280"/></reference>
+<reference anchor="RFC8032" target="https://www.rfc-editor.org/info/rfc8032"><front><title>Edwards-Curve Digital Signature Algorithm (EdDSA)</title><author initials="S." surname="Josefsson" fullname="S. Josefsson"/><author initials="I." surname="Liusvaara" fullname="I. Liusvaara"/><date year="2017" month="January"/></front><seriesInfo name="RFC" value="8032"/><seriesInfo name="DOI" value="10.17487/RFC8032"/></reference>
+<reference anchor="RFC8446" target="https://www.rfc-editor.org/info/rfc8446"><front><title>The Transport Layer Security (TLS) Protocol Version 1.3</title><author initials="E." surname="Rescorla" fullname="E. Rescorla"/><date year="2018" month="August"/></front><seriesInfo name="RFC" value="8446"/><seriesInfo name="DOI" value="10.17487/RFC8446"/></reference>
+<reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949"><front><title>Concise Binary Object Representation (CBOR)</title><author initials="C." surname="Bormann" fullname="C. Bormann"/><author initials="P." surname="Hoffman" fullname="P. Hoffman"/><date year="2020" month="December"/></front><seriesInfo name="STD" value="94"/><seriesInfo name="RFC" value="8949"/><seriesInfo name="DOI" value="10.17487/RFC8949"/></reference>
+<reference anchor="RFC9000" target="https://www.rfc-editor.org/info/rfc9000"><front><title>QUIC: A UDP-Based Multiplexed and Secure Transport</title><author initials="J." surname="Iyengar" fullname="J. Iyengar"/><author initials="M." surname="Thomson" fullname="M. Thomson"/><date year="2021" month="May"/></front><seriesInfo name="RFC" value="9000"/><seriesInfo name="DOI" value="10.17487/RFC9000"/></reference>
+<reference anchor="RFC9266" target="https://www.rfc-editor.org/info/rfc9266"><front><title>Channel Bindings for TLS 1.3</title><author initials="S." surname="Whited" fullname="S. Whited"/><date year="2022" month="July"/></front><seriesInfo name="RFC" value="9266"/><seriesInfo name="DOI" value="10.17487/RFC9266"/></reference>
+</references>
+<references><name>Informative References</name>
+<reference anchor="RFC9293" target="https://www.rfc-editor.org/info/rfc9293"><front><title>Transmission Control Protocol (TCP)</title><author initials="W." surname="Eddy" fullname="W. Eddy"/><date year="2022" month="August"/></front><seriesInfo name="STD" value="7"/><seriesInfo name="RFC" value="9293"/><seriesInfo name="DOI" value="10.17487/RFC9293"/></reference>
+<reference anchor="RFC7519" target="https://www.rfc-editor.org/info/rfc7519"><front><title>JSON Web Token (JWT)</title><author initials="M." surname="Jones" fullname="M. Jones"/><author initials="J." surname="Bradley" fullname="J. Bradley"/><author initials="N." surname="Sakimura" fullname="N. Sakimura"/><date year="2015" month="May"/></front><seriesInfo name="RFC" value="7519"/><seriesInfo name="DOI" value="10.17487/RFC7519"/></reference>
+<reference anchor="RFC8392" target="https://www.rfc-editor.org/info/rfc8392"><front><title>CBOR Web Token (CWT)</title><author initials="M." surname="Jones" fullname="M. Jones"/><author initials="E." surname="Wahlstroem" fullname="E. Wahlstroem"/><author initials="S." surname="Erdtman" fullname="S. Erdtman"/><author initials="H." surname="Tschofenig" fullname="H. Tschofenig"/><date year="2018" month="May"/></front><seriesInfo name="RFC" value="8392"/><seriesInfo name="DOI" value="10.17487/RFC8392"/></reference>
+<reference anchor="RFC8705" target="https://www.rfc-editor.org/info/rfc8705"><front><title>OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens</title><author initials="B." surname="Campbell" fullname="B. Campbell"/><author initials="J." surname="Bradley" fullname="J. Bradley"/><author initials="N." surname="Sakimura" fullname="N. Sakimura"/><author initials="T." surname="Lodderstedt" fullname="T. Lodderstedt"/><date year="2020" month="February"/></front><seriesInfo name="RFC" value="8705"/><seriesInfo name="DOI" value="10.17487/RFC8705"/></reference>
+<reference anchor="RFC9334" target="https://www.rfc-editor.org/info/rfc9334"><front><title>Remote ATtestation procedureS (RATS) Architecture</title><author initials="H." surname="Birkholz" fullname="H. Birkholz"/><author initials="D." surname="Thaler" fullname="D. Thaler"/><author initials="M." surname="Richardson" fullname="M. Richardson"/><author initials="N." surname="Smith" fullname="N. Smith"/><author initials="W." surname="Pan" fullname="W. Pan"/><date year="2023" month="January"/></front><seriesInfo name="RFC" value="9334"/><seriesInfo name="DOI" value="10.17487/RFC9334"/></reference>
+<reference anchor="RFC9449" target="https://www.rfc-editor.org/info/rfc9449"><front><title>OAuth 2.0 Demonstrating Proof of Possession (DPoP)</title><author initials="D." surname="Fett" fullname="D. Fett"/><author initials="B." surname="Campbell" fullname="B. Campbell"/><author initials="J." surname="Bradley" fullname="J. Bradley"/><author initials="T." surname="Lodderstedt" fullname="T. Lodderstedt"/><author initials="M." surname="Jones" fullname="M. Jones"/><author initials="D." surname="Waite" fullname="D. Waite"/><date year="2023" month="September"/></front><seriesInfo name="RFC" value="9449"/><seriesInfo name="DOI" value="10.17487/RFC9449"/></reference>
+<reference anchor="RFC7942" target="https://www.rfc-editor.org/info/rfc7942"><front><title>Improving Awareness of Running Code: The Implementation Status Section</title><author initials="Y." surname="Sheffer" fullname="Y. Sheffer"/><author initials="A." surname="Farrel" fullname="A. Farrel"/><date year="2016" month="July"/></front><seriesInfo name="BCP" value="205"/><seriesInfo name="RFC" value="7942"/><seriesInfo name="DOI" value="10.17487/RFC7942"/></reference>
+<reference anchor="USECASES" target="https://datatracker.ietf.org/doc/html/draft-ietf-agentproto-usecases-requirements-01"><front><title>Agentic AI Use Cases and Requirements</title><author initials="T." surname="Reddy" fullname="T. Reddy"/><author initials="Z." surname="Sarker" fullname="Z. Sarker"/><author initials="K." surname="Yao" fullname="K. Yao"/><date year="2026" month="December" day="8"/></front><seriesInfo name="Internet-Draft" value="draft-ietf-agentproto-usecases-requirements-01"/><annotation>Requirement identifiers quoted here were taken from revision -00.</annotation></reference>
+<reference anchor="ARCH" target="https://datatracker.ietf.org/doc/html/draft-manyfolks-agentproto-arch-01"><front><title>Architecture for AI Agent Communications on the Internet</title><author initials="J." surname="Rosenberg" fullname="J. Rosenberg"/><author initials="Z." surname="Sarker" fullname="Z. Sarker"/><author initials="T." surname="Reddy" fullname="T. Reddy"/><author initials="K." surname="Yao" fullname="K. Yao"/><author initials="D." surname="Liu" fullname="D. Liu"/><author initials="S." surname="Krishnan" fullname="S. Krishnan"/><author initials="H." surname="Moussa" fullname="H. Moussa"/><author initials="A." surname="Akhavain" fullname="A. Akhavain"/><date year="2026" month="December" day="15"/></front><seriesInfo name="Internet-Draft" value="draft-manyfolks-agentproto-arch-01"/></reference>
+<reference anchor="PACE" target="https://datatracker.ietf.org/doc/html/draft-nandakumar-agentproto-pace-02"><front><title>PACE: Protocol for Agent Communication Exchange</title><author initials="S." surname="Nandakumar" fullname="S. Nandakumar"/><author initials="C." surname="Jennings" fullname="C. Jennings"/><date year="2026" month="December"/></front><seriesInfo name="Internet-Draft" value="draft-nandakumar-agentproto-pace-02"/></reference>
+<reference anchor="ASIP" target="https://datatracker.ietf.org/doc/html/draft-rosenberg-agentproto-asip-00"><front><title>The Agentic Session Initiation Protocol (A-SIP)</title><author initials="J." surname="Rosenberg" fullname="J. Rosenberg"/><date year="2026" month="November" day="2"/></front><seriesInfo name="Internet-Draft" value="draft-rosenberg-agentproto-asip-00"/></reference>
+<reference anchor="CROSS-ORG" target="https://datatracker.ietf.org/doc/html/draft-reece-wimse-cross-org-delegation-02"><front><title>Cross-Organizational Delegation for Workload and Agent Identity: Problem Statement and Requirements</title><author initials="M." surname="Reece" fullname="M. Reece"/><date year="2026" month="August" day="31"/></front><seriesInfo name="Internet-Draft" value="draft-reece-wimse-cross-org-delegation-02"/></reference>
+<reference anchor="CHARTER" target="https://datatracker.ietf.org/doc/charter-ietf-agentproto/"><front><title>Agent Communication Protocols (agentproto) Charter</title><author><organization>IETF</organization></author><date year="2026" month="October"/></front></reference>
+<reference anchor="XCP-GW" target="https://github.com/AGI-Gateway/XCP"><front><title>XCP (eXtended Control Protocol) gateway</title><author><organization>AGI-Gateway</organization></author><date year="2026" month="December"/></front></reference>
+</references>
+</references>
+<section anchor="vectors"><name>Test Vectors</name>
+<t>An opener with the Ed25519 private key 0101...01 (32 octets) opens a connection to an accepter with the private key 0202...02. The Connection ID is 000102...0f. The nonces are 16 octets of a1 and of b2. Both stacks consist of an endpoint layer in the basic format. The Channel option is absent, as in a nested connection. The opener then sends the action {"invoice":77,"cents":6000} with the scope "mcp:tools/invoice.pay", the target "billing", the time 1798761600 and the effect 2.</t>
+<sourcecode type="test-vectors"><![CDATA[
+source key seed      01 x 32
+destination key seed 02 x 32
+source endpoint
+   fd110d301d2f077de1414b8f99f441b1403fab207b2052fbd2c065e4ee8e7dc2
+destination endpoint
+   47dea58ea00fae9417ee19d76755bfef690899021132effb04fe1f9e4f0c8059
+context after OPEN and ACCEPT
+   8687e8926dc2a3828faa2a5437842af6dc2c81c8b05f1a9e58f090d9ed2446b1
+OPEN, 246 octets, SHA-256
+   a5712683514465a36d7f0ae8951bc2f4ee8f672d49980a8c3597ea38c4a9188e
+ACCEPT, 246 octets, SHA-256
+   f1514faa9d6248dc94ede350bf7a48966a3a55880c186d064187839705fc5f7d
+ACTION, 250 octets, SHA-256
+   75666bd9309643d15a033f2599386f2907dc515c103f94bf845ba975db680913
+OUTCOME, 205 octets, SHA-256
+   59c823fe29164b0c4f4145c07606a9ddca804e69b53fcf006b50eae077bb4ab2
+ACTION in full
+   1300009b0000001b000102030405060708090a0b0c0d0e0f0000000000000001
+   000000000000000000040000fd110d301d2f077de1414b8f99f441b1403fab20
+   7b2052fbd2c065e4ee8e7dc247dea58ea00fae9417ee19d76755bfef69089902
+   1132effb04fe1f9e4f0c80590006002b0001a401756d63703a746f6f6c732f69
+   6e766f6963652e706179026762696c6c696e67031a6b36ec8004027b22696e76
+   6f696365223a37372c2263656e7473223a363030307d00010040728efaf43b2a
+   7eb55b8218cec11f0ec9cf6070af77cc8955d2740e83b5e406ee44f6d6225028
+   5ed55ff304077054d54890b0cb4462f0cfc8ccacd87a6c6b4800
+]]></sourcecode>
+</section>
+<section anchor="ack" numbered="false"><name>Acknowledgments</name>
+<t>An AI assistant was used to prepare the text of this document and the codec. AGI-Gateway is responsible for its content.</t>
+</section>
+</back>
+</rfc>

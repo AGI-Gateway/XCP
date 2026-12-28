@@ -197,12 +197,11 @@
       classifier that makes routing cheap without touching authorization, and the one contract every language SDK
       is held to. Every figure is traced from the code it describes, not from the prose about it.</p>
     <dl class="meta">
-      <div><dt>Commit</dt><dd>2da50b6 · main</dd></div>
-      <div><dt>Release</dt><dd>v0.1.0 · signed</dd></div>
+      <div><dt>Release</dt><dd>v0.2.0 · signed</dd></div>
       <div><dt>Protocol</dt><dd>MCP 2026-07-28</dd></div>
-      <div><dt>Suite</dt><dd>812 pass · CI green</dd></div>
+      <div><dt>Suite</dt><dd>CI on every push</dd></div>
       <div><dt>Conformance</dt><dd>18 checks · 2 impls</dd></div>
-      <div><dt>SDK vectors</dt><dd>139 cases · 3 ports</dd></div>
+      <div><dt>SDK vectors</dt><dd>260 cases · 3 ports</dd></div>
     </dl>
   </div>
 
@@ -331,31 +330,17 @@
 
     <h3>One parser, one digest</h3>
 
-    <p>Two primitives sit beneath every plane and had to be consolidated before five language SDKs could exist,
-      because each was quietly a <em>family</em> of implementations rather than one.</p>
+    <p>Two primitives sit beneath every plane, and every implementation has to agree on them.</p>
 
-    <p><code>protocol.identity</code> is now the only parser for <code>XCP-Agent-Identity</code>. It was written
-      three times — inline in the Python gateway, again in the Node gateway, and a third time in the Python client
-      — and it stripped whitespace with Python's <code>str.strip()</code> while citing RFC 9110 §5.5, where OWS is
-      <strong>exactly space and horizontal tab</strong>. That removed ten further codepoint classes, so a footprint
-      with a trailing non-breaking space (U+00A0) matched a registered binding here and answered 401 on an
-      RFC-faithful node. Same bytes, two verdicts, nothing in either log about whitespace.</p>
+    <p><code>protocol.identity</code> is the only parser for <code>XCP-Agent-Identity</code>. RFC 9110 §5.5 defines
+      optional whitespace as <strong>exactly space and horizontal tab</strong>, and languages disagree about
+      <code>trim()</code>. If one node stripped a trailing non-breaking space (U+00A0) and another did not, the same
+      bytes would get two verdicts, with nothing in either log about whitespace.</p>
 
-    <p><code>protocol.hashing</code> is now the only digest. Eleven modules each carried
-      <code>if _ETH: keccak(data) else: sha3_256(data)</code>, and those are different functions. A node installed
-      as <code>xcp[client]</code> and one installed as the base distribution computed different binding digests for
-      identical bytes, so each rejected every credential the other minted — both healthy, neither aware there was a
-      choice of hash. It now <strong>refuses</strong> rather than substituting, because a digest is not a checksum
-      with a local consumer; it is the value two implementations must agree on, and one nobody else can reproduce is
-      worse than an error.</p>
+    <p><code>protocol.hashing</code> is the only digest. If Keccak-256 is not available it <strong>refuses</strong>
+      rather than substituting another hash, because a digest is not a checksum with a local consumer; it is the
+      value two implementations must agree on, and one nobody else can reproduce is worse than an error.</p>
 
-    <div class="rule-note">
-      <p><strong>Both were invisible to testing, for the same reason.</strong> A suite run without
-        <code>eth_utils</code> exercises the fallback consistently and passes. It proves the implementation agrees
-        with itself, which was never in question. Self-consistency is not agreement — which is the premise the
-        project's differential harness already rested on, and the fallback was sitting inside the code that harness
-        was written to guard.</p>
-    </div>
 
     <h3>The four streams</h3>
     <p>XCP distinguishes four conversation shapes, because each needs a different pair of things verified. The
@@ -685,10 +670,8 @@
 
     <div class="rule-note">
       <p><strong>The supply-chain rule applies to XCP itself.</strong> The project enforces signed, digest-pinned
-        manifests on everyone else's tools, so publishing unsigned images would be indefensible. The v0.1.0 release
-        signs with keyless cosign through GitHub OIDC and then <em>verifies</em> in a job that depends on the build —
-        because the first attempt published an image, failed to sign it, and skipped verification, so the only check
-        that would have noticed never ran.</p>
+        manifests on everyone else's tools, so publishing unsigned images would be indefensible. Each release
+        is signed with keyless cosign through GitHub OIDC and then <em>verified</em> in a job that depends on the build.</p>
     </div>
   </section>
 
@@ -1226,9 +1209,9 @@
 
     <h3>Three validated profiles, and a layer that refuses</h3>
 
-    <p>The four shapes above are now declared rather than described. <code>ops/profiles.py</code> holds three
+    <p>The four shapes above are declared, not only described. <code>ops/profiles.py</code> holds three
       profiles — <strong>evaluation</strong>, <strong>enforce</strong>, <strong>private-federation</strong> —
-      validated against the 62-setting registry, so a profile naming a renamed setting fails the build instead of
+      validated against the 119-setting registry, so a profile naming a renamed setting fails the build instead of
       shipping as a file nobody diffs. A setting moved <em>off</em> its safe default must carry a reason, which is
       rendered into the generated <code>.env</code> so an operator copying it is told what they are accepting.</p>
 
@@ -1256,16 +1239,10 @@
     </div>
 
     <div class="rule-note">
-      <p><strong>Writing that module found two defects in the chart.</strong> It passed ten Helm values the chart
-        did not read — it would have rendered cleanly and produced a node missing every setting the operator
-        declared. Fixing that surfaced the rest: <code>values.yaml</code> declared <code>server.enabled</code> and
-        there was <em>no server template</em>, so turning it on did nothing, silently. The image supports three
-        roles and the chart could deploy two. Figure 5.1's three roles are now three roles in the chart as well.</p>
-      <p>The abuse-control settings were not rendered into the pod at all. They now render unconditionally rather
-        than behind a conditional, so <code>kubectl describe</code> states the posture instead of relying on the
-        image default. The test suite now checks value correspondence in <em>both</em> directions: a value a
-        template reads and <code>values.yaml</code> does not declare is the dangerous one, and a value declared
-        that nothing reads is a setting an operator can change with no effect.</p>
+      <p><strong>Chart and settings are checked in both directions.</strong> A value a template reads and
+        <code>values.yaml</code> does not declare is the dangerous one; a value declared that nothing reads is a
+        setting an operator can change with no effect. The abuse-control settings are always rendered, so
+        <code>kubectl describe</code> states the posture instead of relying on the image default.</p>
     </div>
 
     <div class="rule-note">
@@ -1383,10 +1360,10 @@
       through it, and logging an AI system's own inferences and inputs is the operator's job, so EU AI Act Art. 12 is
       recorded as an enabler rather than as satisfied.</p>
 
-    <h3>And now, several SDKs held to one contract</h3>
-    <p>The loop above had one gap: an implementation could pass the conformance suite as a <em>node</em> while a
-      client library built against it disagreed about the same bytes. Three language ports — Python, TypeScript, Go
-      — are now held to 139 generated input/output cases read from a single location, and no package publishes
+    <h3>Several SDKs held to one contract</h3>
+    <p>The loop above leaves one gap: an implementation can pass the conformance suite as a <em>node</em> while a
+      client library built against it disagrees about the same bytes. So three language ports — Python, TypeScript, Go
+      — are held to 260 generated input/output cases read from a single location, and no package publishes
       until every one of them reproduces every case. Section 8 draws it, including the four traps that are the
       idiomatic choice in their language and wrong in all of them.</p>
 
@@ -1394,8 +1371,7 @@
     <p>Nothing in XCP is a new wire format where an existing one would do. Discovery is RFC 8615 well-known URIs.
       Delegation borrows its shape from RFC 9449 proof-of-possession rather than bearer tokens, and its attestation
       vocabulary from RFC 9334. The OAuth bridge is RFC 6749 with a <code>widens()</code> guard. Header parsing
-      follows RFC 9110 §5.5 — including its optional whitespace rules, which is where the one honest differential
-      divergence lives. Routing policy cites RFC 9522, which obsoleted RFC 3272. Tool semantics are MCP
+      follows RFC 9110 §5.5 — including its optional whitespace rules. Routing policy cites RFC 9522, which obsoleted RFC 3272. Tool semantics are MCP
       revision 2026-07-28.</p>
   </section>
 
@@ -1646,13 +1622,12 @@
         execution". For a system whose job is authorization, that is the one application to decline.</p>
     </div>
 
-    <h3>Two defects the engine's own tests found</h3>
+    <h3>Two rules for reading a verdict</h3>
     <ul>
       <li><strong>A confidence floor over the argmax is wrong for an ordered Score.</strong> Mass legitimately
         spreads across adjacent levels, so <code>{low: 0.55, medium: 0.45}</code> is informative but never clears
-        0.70. Worse, it made bimodality <em>undetectable</em>: a 0.45 / 0.45 split between "low" and "critical" —
-        exactly the case a caller most needs told about — always abstained on the floor before
-        <code>bimodal()</code> was ever consulted, so that code was dead. A Score is now gated on
+        0.70, and a 0.45 / 0.45 split between "low" and "critical" is exactly the case a caller most needs told
+        about. So a Score is gated on
         <em>interpretability</em> instead: concentrated within one level of the top, or clearly bimodal. A flat
         distribution is the only shape worth abstaining on, because a flat severity is no severity.</li>
       <li><strong><code>p_yes()</code> returns 0.0 on abstention, not 0.5.</strong> An abstention is the absence of
@@ -1676,8 +1651,7 @@
       plausible, collectively inconsistent implementations — and the inconsistency does not show up as a failing
       test. It shows up as one node authenticating a session another refuses.</p>
 
-    <p>That has already happened here once, between the Python and Node gateways, over a trailing space, and it was
-      found by differential analysis rather than by either test suite. So the protocol surface is described once,
+    <p>So the protocol surface is described once,
       mechanically, from the implementation the conformance suite already certifies — and every port is held to
       input/output cases generated from it.</p>
 
@@ -1712,9 +1686,9 @@
           <text x="468" y="64" class="tb acc">THE CONTRACT</text>
           <text x="468" y="86" class="tm">descriptor.json</text>
           <text x="468" y="104" class="ts">16 endpoints · 9 cells</text>
-          <text x="468" y="118" class="ts">18 checks · 62 settings</text>
+          <text x="468" y="118" class="ts">18 checks · 119 settings</text>
           <text x="468" y="142" class="tm">vectors/*.json</text>
-          <text x="468" y="160" class="ts">139 cases, offline-checkable</text>
+          <text x="468" y="160" class="ts">260 cases, offline-checkable</text>
           <text x="468" y="178" class="ts">committed, diffed in CI</text>
 
           <!-- ports -->
@@ -1780,50 +1754,38 @@
       </table>
     </div>
 
-    <p>One failure was the <strong>vector format's</strong> fault rather than the port's: a 40-digit agent id emitted
-      as a JSON <em>number</em> came back from <code>JSON.parse</code> as <code>1e+40</code>. Agent ids are uint256
-      on chain and a JSON number cannot carry an integer past 2<sup>53</sup>, so no language with a double-based
-      parser could reproduce that case. The port was right; the contract was wrong. Ids are now decimal strings.</p>
+    <p>Agent ids are <strong>decimal strings</strong> in the vectors. They are uint256
+      on chain and a JSON number cannot carry an integer past 2<sup>53</sup>, and a double-based
+      parser would silently change it.</p>
 
     <div class="rule-note">
       <p><strong>The Go test mutation-checks itself.</strong> Swapping its hand-written OWS loop for
         <code>strings.TrimSpace</code> produces fifteen failures with explicit diagnostics. A guard that cannot be
-        shown to fail is not a guard — and the Go port passed on its first run only because the TypeScript failures
-        had already taught which traps to avoid.</p>
-      <p>CI then caught one more, on the first push: <code>go test ./sdk/go/...</code> cannot run from the
-        repository root, because the root is not a Go module and <code>sdk/go</code> is a nested one. It passed
-        locally, where it had been run from inside the directory. Worse, the assertion guarding that step matched
-        the literal string <code>"go test ./sdk/go"</code> — so it matched the broken command and certified the
-        bug. It now asserts the step declares <code>working-directory: sdk/go</code>, which is the property that
-        makes the command work rather than the string that happened to be there.</p>
+        shown to fail is not a guard.</p>
     </div>
 
     <h3>The base install has no dependencies</h3>
 
-    <p><code>pip install xcp</code> installs nothing but XCP. That is not a convenience — it is why an evaluator can
+    <p><code>pip install agi-gateway-xcp</code> installs nothing but XCP. That is not a convenience — it is why an evaluator can
       try a trust layer at all, since the people most likely to assess one are the least able to pull nine
       transitive dependencies into an environment to do it. The trust lattice is arithmetic over nine cells,
       <code>xcp config</code> reads a registry, and <code>xcp compliance</code> reads a table; none of it needs a
       hash or a network. Signing, binding and membership do, and those surfaces declare it in their extras.</p>
 
     <p>The claim is verified against the <strong>built wheel</strong> in a clean virtual environment before
-      publication, not against the source tree — because that is exactly where the keccak-versus-SHA3 defect was
-      caught, and it was invisible from the repository.</p>
+      publication, not against the source tree.</p>
   </section>
 
   <footer class="foot">
-    <p>Every figure, count and identifier above was read from the tree at commit <code>2da50b6</code> on
-      <code>main</code>: the lattice from <code>trust/tiers.py</code>, the pipeline order from the
+    <p>Every figure, count and identifier above was read from the source: the lattice from <code>trust/tiers.py</code>, the pipeline order from the
       <code>/v1/a2t/call</code> handler, the egress ordering from <code>security/xcpsec/egress.py</code>, the
       catalogue counts from <code>connectors/snapshot/servers.json</code>, the compliance figures from
-      <code>compliance/</code>, the 62 settings from <code>ops/config.py</code>, the cascade's tier costs from
-      <code>engine/cascade.py</code>, and the 139 vector cases from <code>sdk/vectors/</code>. The latency figures
+      <code>compliance/</code>, the 119 settings from <code>ops/config.py</code>, the cascade's tier costs from
+      <code>engine/cascade.py</code>, and the 260 vector cases from <code>sdk/vectors/</code>. The latency figures
       in Figure 7.1 come from <code>bench/engine.py</code> on a containerised CI-class machine; read them as orders
       of magnitude, not as a specification. Where a figure here disagrees with a number written in prose elsewhere
       in the repository, this document follows the code.</p>
-    <p>Two things stated plainly because this document would otherwise imply more than was built. The Java and .NET
-      ports do not exist — <code>dotnet</code> was not installable in the environment this was written in, and an
-      unverified fifth port is the thin wrapper the vectors exist to prevent. The Terraform module's HCL parses but
+    <p>Two things are not there. The Java and .NET ports do not exist. The Terraform module's HCL parses but
       <code>terraform validate</code> has never run against it, so its semantics are unchecked.</p>
   </footer>
 

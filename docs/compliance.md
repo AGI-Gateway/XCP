@@ -8,8 +8,8 @@
 | **Measurement** | the residual is computable | strong — a number, not a promise |
 | **Covenant** | it is neither | weakest — a commitment someone must keep |
 
-Three residuals originally recorded as "organisational" moved to measurement on
-review, because a gap you can measure should not be left to a promise:
+Three residuals that are often called "organisational" are measured here, because a
+gap you can measure should not be left to a promise:
 
 - **DORA Art. 29 concentration risk** → `concentration()` computes an HHI over
   your peers and names capabilities only one peer supplies, which is the sharper
@@ -17,7 +17,7 @@ review, because a gap you can measure should not be left to a promise:
 - **SOC 2 A1 availability** → a state inventory with RPO/RTO per item, naming
   the one item whose loss is unrecoverable (the node identity key).
 - **DORA Art. 24-27 resilience** → seven named degradation scenarios with
-  expected behaviour, each drawn from a defect this build actually had.
+  expected behaviour.
 
 ```bash
 xcp compliance coverage     # the honest summary

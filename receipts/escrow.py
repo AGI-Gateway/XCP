@@ -42,7 +42,7 @@ from enum import Enum
 from typing import Any, Optional
 
 from .receipt import (TaskSpec, CallChain, Receipt, acceptance_problem, verify_receipt,
-                      evidence_bundle, ReceiptError)
+                      evidence_bundle)
 
 
 class State(str, Enum):

@@ -13,15 +13,8 @@ handshake and the `Mcp-Session-Id` header are gone; every request is
 self-describing, so any request can land on any instance behind a plain load
 balancer — including serverless and edge deployments.
 
-That was a direct challenge to how XCP originally worked:
-
-| | before | after |
-|---|---|---|
-| MCP | stateful, session id, sticky routing | stateless request/response |
-| XCP | verify once per session, reuse | **verify per request, bound to the call** |
-
-The resolution is not to fight statelessness but to adopt it. Replace session
-state with a credential that **is** the state — minted per request, signed, and
+XCP adopts the same constraint: **verify each request, bound to the call.** Session
+state is replaced with a credential that **is** the state — minted per request, signed, and
 cryptographically bound to the specific call being made.
 
 ```

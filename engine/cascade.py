@@ -56,10 +56,10 @@ import os
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from .features import cache_key
-from .questions import Question, QuestionKind, Tier, Verdict, softmax
+from .questions import Question, Tier, Verdict, softmax
 
 __all__ = ["Backend", "Deterministic", "FastText", "SetFit", "Cascade",
            "CascadeStats", "DEFAULT_BUDGET_MICROS"]
@@ -422,7 +422,6 @@ class Cascade:
         others of the chance to be answered by tier 0.
         """
         budget = self.budget_micros if budget_micros is None else budget_micros
-        qids = tuple(q.id for q in questions)
         out: list[Verdict] = []
 
         for q in questions:

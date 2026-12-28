@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse, Response
 
 # ── optional Prometheus metrics ────────────────────────────────────────────
 try:
-    from prometheus_client import (Counter, Histogram, Gauge,
+    from prometheus_client import (Counter, Histogram,
                                    generate_latest, CONTENT_TYPE_LATEST)
     _PROM = True
 except ImportError:
@@ -73,7 +73,7 @@ if _SECURITY:
         # the container at all. deploy/docker-compose.yml sets it too.
         _sys.path.insert(0, os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "security")))
-        from xcpsec import Guard as _Guard, Trust as _Trust
+        from xcpsec import Guard as _Guard
         from xcpsec.argfirewall import ArgumentFirewall as _ArgFW, ArgSpec as _ArgSpec
         _guard = _Guard()
         _SECURITY_OK = True
@@ -211,9 +211,6 @@ if not MANDATES_SIGNED:
           "their own mandates. Development only.", flush=True)
 
 # ── policy ─────────────────────────────────────────────────────────────────
-# The policy engine and its reversibility classes existed as a tested library
-# with no reference in the gateway — the same defect as the federation module
-# before it, and the same consequence: a control nobody could actually reach.
 # XCP_POLICY points at a policy document; XCP_POLICY_APPROVED_DIGEST is what an
 # auditor approved, so the node can report whether the policy it is ENFORCING is
 # the policy that was signed off.
@@ -262,8 +259,8 @@ def _policy_check(ctx: "Ctx", action: str, args: Any, target: str):
     Evaluate institutional policy. Returns a rejection response or None.
 
     Called on every path that acts: tool calls, relayed calls, delegations and
-    tool chains. It used to be called on the first alone, so an action policy
-    forbade could be reached by asking for it another way.
+    tool chains, so an action policy forbids cannot be reached by asking for it
+    another way.
 
     A call that lacks only a person's approval is filed for the approvers, and its
     response is marked `waiting`, because waiting is not breaking a rule.
@@ -399,7 +396,7 @@ def _outcome(resp: Response, outcome: str) -> Response:
 def _why(what: str, e: Exception) -> None:
     """
     The detail of a failure, for this gateway's own log. An exception names hosts,
-    addresses and certificates, which a caller has no business learning (XCP-EA-07).
+    addresses and certificates, which a caller has no business learning.
     """
     text = "".join(c if c.isprintable() else " " for c in f"{type(e).__name__}: {e}")
     print(f"[gateway] {what}: {text[:500]}", flush=True)
@@ -904,13 +901,8 @@ def _standing_check(ctx: "Ctx", scope: str, request: "Request",
 
 
 # ── conformance profile ────────────────────────────────────────────────────
-# Independent review (GPT-5.6, findings B.4.3, B.4.4, B.4.7) observed that every
-# safe choice in this gateway was optional: self-registration was available with
-# no verifier, the argument firewall was opt-in, and the session path coexisted
-# with request credentials. Each was individually documented and collectively
-# they meant a deployment could satisfy none of them and still call itself XCP.
-#
-# The profile makes them mandatory together. A production node refuses to start
+# Every safe choice in this gateway is optional on its own, for development. The
+# production profile makes them mandatory together. A production node refuses to start
 # unless it can actually enforce what the profile claims -- which is the only
 # form of a security property that survives contact with a hurried deployment.
 _PROFILE = os.getenv("XCP_PROFILE", "development").strip().lower()
@@ -931,18 +923,16 @@ if _PROFILE == "production":
         _missing.append("XCP_POSTURE must be 'enforce'")
     # A registrar, not specifically a chain.
     #
-    # This used to demand XCP_VERIFY_URL, which made an ERC-8004 registry the
-    # only way to reach any production tier. The requirement it was protecting
-    # is narrower than that: SOMETHING other than the caller must vouch for the
+    # SOMETHING other than the caller must vouch for the
     # caller, or the trust layer is a self-attestation mechanism. An internal
     # CA or an identity provider satisfies that, and every organisation already
     # has one -- see trust/registrar.py for what each can honestly justify.
     try:
         from trust.registrar import from_env as _registrar_from_env
         _REGISTRAR_CFG = _registrar_from_env()
-        _ok, _why = _REGISTRAR_CFG.permits_production()
+        _ok, _refusal = _REGISTRAR_CFG.permits_production()
         if not _ok:
-            _missing.append(_why)
+            _missing.append(_refusal)
     except Exception as _re:
         _missing.append(f"the registrar could not be resolved: {_re}")
     if not MANDATES_SIGNED:
@@ -969,11 +959,8 @@ if _PROFILE == "production":
         _missing.append("XCP_BRAKES_DB must be set with XCP_POLICY, or a restart "
                         "resets every spending total")
     if os.getenv("XCP_ALLOW_INSECURE_PEERS", "0") == "1":
-        # Still refused, and now with somewhere to go. This used to be the only
-        # way to reach a peer on a private address, so a private federation
-        # across datacentres could not run this profile at all: the flag it
-        # needed was the flag the profile rejects. XCP_PRIVATE_PEER_CIDRS is the
-        # production-safe half of what that flag used to do.
+        # It also accepts plain HTTP. XCP_PRIVATE_PEER_CIDRS is the way to reach
+        # peers on private addresses in production.
         _missing.append(
             "XCP_ALLOW_INSECURE_PEERS must not be 1. For a private federation "
             "declare the internal ranges in XCP_PRIVATE_PEER_CIDRS instead; "
@@ -1128,11 +1115,9 @@ if PRIVATE_FEDERATION:
     print(f"[gateway] private federation: {len(PRIVATE_PEER_CIDRS)} declared "
           f"range(s), peer trust anchor={PEER_TRUST['anchor']}{_cl}", flush=True)
 
-# FOUND BY INDEPENDENT REVIEW (B.4.6). XCP-Upstream-Credential is relayed
-# without inspection, which is right for confidentiality and incomplete as a
-# contract: an unbounded, unspecified pass-through header is a confused-deputy
-# surface. The gateway still never reads, logs or stores the value; it now
-# bounds what it will carry.
+# XCP-Upstream-Credential is relayed without inspection. The gateway never reads,
+# logs or stores the value, so it bounds what it will carry: an unlimited
+# pass-through header is a confused-deputy surface.
 MAX_UPSTREAM_CREDENTIAL = int(os.getenv("XCP_MAX_UPSTREAM_CREDENTIAL", "8192"))
 
 
@@ -1183,7 +1168,7 @@ def _check_upstream_credential(request: "Request", server: str):
                       "destination"}, status_code=400)
     return None
 
-app = FastAPI(title="XCP Gateway", version="0.1.0-draft")
+app = FastAPI(title="XCP Gateway", version="0.2.0")
 # Sized before it is read: these paths carry tool arguments and may use the
 # largest tier allowance; everything else takes a small document.
 app.add_middleware(BodyLimit, large=("/v1/a2t/call", "/v1/a2a/delegate",
@@ -1301,11 +1286,8 @@ def _limit(ctx: "Ctx", method: str, scope: str = "", body: bytes = b"",
     already verified.
 
     WHY: every governed handler calls this twice -- once before auth and once
-    with the scope known -- so a VERIFIED caller was charged for one request
-    twice. `tools/call` costs 5 and the A0xH0 burst is 30, which made three
-    calls the limit for a sandbox caller. `make demo` is four, so the first
-    command in the README had never worked: it died at the A2A step with a 429.
-    The pre-auth pass exists for UNAUTHENTICATED floods, which is exactly the
+    with the scope known -- and a VERIFIED caller must not be charged twice for
+    one request. The pre-auth pass exists for UNAUTHENTICATED floods, which is exactly the
     case where ctx.verified is False, so skipping it here costs nothing it was
     there to defend. Metering once, where the scope is known, is also more
     accurate -- the scope is part of what a call costs.
@@ -1482,13 +1464,7 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
         return False, "malformed mandate proof"
     if not isinstance(proof, dict):
         return False, "malformed mandate proof"
-    # FOUND BY DIFFERENTIAL ANALYSIS against the Node implementation, which
-    # refused both of the following while this one forwarded them upstream.
-    #
-    # A mandate with no notAfter was treated as never expiring, because
-    # `int(proof.get("notAfter", 0)) and ...` short-circuits to falsy when the
-    # field is absent and the expiry check was therefore skipped entirely. An
-    # absent expiry is not an infinite one; a delegation that cannot lapse is
+    # An absent expiry is not an infinite one; a delegation that cannot lapse is
     # not a delegation.
     try:
         not_after = int(proof.get("notAfter") or 0)
@@ -1647,7 +1623,7 @@ def audit(ctx: Ctx, stream: str, detail: str = "") -> None:
           f"{'OK' if ctx.verified else 'REJECT'} {detail}", flush=True)
 
 
-def _reject(ctx: Ctx, msg_id: Any = None) -> JSONResponse:
+def _reject(ctx: Ctx) -> JSONResponse:
     return JSONResponse({"error": f"XCP: {ctx.reason}. Present a valid "
                         "session via session/open."}, status_code=401,
                         headers=({"WWW-Authenticate": 'Bearer error="invalid_token"'}
@@ -2158,11 +2134,8 @@ async def _a2a(request: Request) -> Response:
 async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
                     task: Any) -> Response:
     """Carry an authorized delegation, or say plainly that nothing was carried."""
-    # FOUND BY INDEPENDENT REVIEW (B.4.5). This previously returned
-    # accepted=True, which a caller could reasonably read as delivery. The
-    # initiating agent's authority to delegate says nothing about whether the
-    # destination authenticated or executed anything. Reporting the two
-    # separately was the correction; what follows is the capability.
+    # The initiating agent's authority to delegate says nothing about whether the
+    # destination authenticated or executed anything, so the two are reported apart.
     out: dict[str, Any] = {"authorized": True, "delivered": False,
                            # Which step there is evidence for: federation.statement.
                            "state": "authorized",
@@ -2254,7 +2227,7 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
         return False, {"error": f"{dest} is not a peer of this node; peer with "
                                 f"it before delegating across the boundary"}
     try:
-        from security.xcpsec.egress import check_url, EgressDenied
+        from security.xcpsec.egress import check_url
         check_url(peer_rec.gateway_url)
     except Exception:                               # noqa: BLE001
         return False, {"error": "the peer's gateway URL is not permitted"}
@@ -2285,9 +2258,8 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
 
 def _redeem(ticket, decision) -> None:
     """
-    A ticket authorises one task ONCE. It carried a nonce that nothing looked at, so
-    whoever had seen one could have the call made again until it expired. A sender that
-    tries again signs a new ticket. Found while checking XCP-EA-02.
+    A ticket authorises one task ONCE. Otherwise whoever had seen one could have the call
+    made again until it expired. A sender that tries again signs a new ticket.
     """
     if decision.admitted and not (ticket.nonce and _BRAKES.first(
             f"ticket|{ticket.origin_node.lower()}|{ticket.nonce}", ticket.expires_at)):
@@ -2332,7 +2304,7 @@ async def _accept(request: Request) -> Response:
 
     body = _obj(await request.body())
     try:
-        from federation.delegation import DelegationTicket, admit, DelegationError
+        from federation.delegation import DelegationTicket, admit
         ticket = DelegationTicket.from_dict(body.get("ticket") or {})
     except Exception:                               # noqa: BLE001
         return JSONResponse({"admitted": False,
@@ -3061,12 +3033,8 @@ if _NODE_KEY and _NODE_DOMAIN:
         # Fatal, not a warning. Setting XCP_NODE_KEY and XCP_NODE_DOMAIN is an
         # operator saying "I want this node to federate", so failing to build
         # the identity is a control they asked for and did not get.
-        #
-        # This used to print and carry on, and it hid a real bug: a NameError
-        # from reading NODE_SITE before it was defined came out as
-        # "federation disabled", so a configuration error looked exactly like
-        # a feature being switched off. Every peering attempt then answered
-        # "federation not configured" and nothing said why.
+        # Carrying on would make a configuration error look like a feature that
+        # is switched off.
         raise RuntimeError(
             f"XCP_NODE_KEY and XCP_NODE_DOMAIN are set but this node's "
             f"federation identity could not be built: "
@@ -3204,8 +3172,7 @@ async def node_record(request: Request) -> JSONResponse:
         return JSONResponse(_NODE_RECORD.reduced())
     try:
         import base64
-        from federation.cluster import (AccessRequest, verify_access_request,
-                                        ClusterError as _ClErr)
+        from federation.cluster import (AccessRequest, verify_access_request)
         pad = "=" * (-len(raw) % 4)
         req = AccessRequest.from_dict(
             json.loads(base64.urlsafe_b64decode(raw + pad)))
@@ -3257,16 +3224,14 @@ async def federation_peer(request: Request) -> JSONResponse:
 
     try:
         from federation import (NodeRecord, protocol_incompatible,
-                                verify_node_record, digest as _fp_digest)
-        # TLS verification stays ON. It was disabled here, which meant a peer
-        # record fetched over https could be substituted by anyone on the path
-        # — and peering is precisely where trust is established.
+                                verify_node_record)
+        # TLS verification stays ON: without it a peer record could be substituted
+        # by anyone on the path, and peering is precisely where trust is
+        # established.
         #
-        # The trust ANCHOR now comes from federation.peerfetch, so a node whose
+        # The trust ANCHOR comes from federation.peerfetch, so a node whose
         # peers carry certificates from the organisation's own CA can verify
-        # them. The client used to take the ambient system store, which failed
-        # an internal chain before the footprint binding below was ever
-        # reached: a private federation could not peer at all.
+        # them.
         from federation.peerfetch import fetch_node_record
         # Present our own membership so a peer that gates its record serves us
         # the full one. Minted per fetch and bound to the domain we are asking,
@@ -3310,15 +3275,9 @@ async def federation_peer(request: Request) -> JSONResponse:
         return JSONResponse({"error": f"cannot federate: {incompat}"},
                             status_code=409)
 
-    # FOUND BY INDEPENDENT REVIEW (GPT-5.6, finding B.1). The library has
-    # verify_node_record(), which binds the record to the certificate the peer
-    # actually presented -- and this endpoint never called it. The record's
-    # self-declared domain was being taken as sufficient, so an unauthenticated
-    # caller controlling both `domain` and `gatewayUrl` could have any record
-    # promoted to VERIFIED.
-    #
-    # The certificate is now retrieved from the live endpoint and the record is
-    # verified against it. Over plain HTTP there is no certificate to bind to,
+    # A record's self-declared domain proves nothing: a caller may control both
+    # `domain` and `gatewayUrl`. So the certificate is retrieved from the live
+    # endpoint and verify_node_record() checks the record against it. Over plain HTTP there is no certificate to bind to,
     # so the peer CANNOT reach VERIFIED: it is recorded at the observed level
     # and the caller is told why.
     tls_verified = False
@@ -3391,11 +3350,8 @@ async def federation_peer(request: Request) -> JSONResponse:
 
     known = _FED.peers.get(domain)
     try:
-        # FOUND BY INDEPENDENT REVIEW (GPT-5.6, finding B.2). `mutual` was
-        # taken from the request body and passed straight through, so the
-        # initiating caller could award itself PEERED -- the STRONGEST trust
-        # level -- by setting a boolean. Mutual trust means "we verified them
-        # and they verified us"; the second half cannot be self-asserted.
+        # Mutual trust means "we verified them and they verified us"; the second
+        # half cannot be self-asserted, so `mutual` is never read from the request.
         #
         # This path now grants at most VERIFIED. PEERED requires the peer to
         # confirm independently, which is a separate exchange.
@@ -3464,9 +3420,8 @@ async def federation_revoke(request: Request) -> JSONResponse:
         return JSONResponse({"error": "from and a signed revocation are required"},
                             status_code=400)
 
-    # The originating domain used to be taken from the body and trusted. Since
-    # the peer list was also public, anyone could name a real peer and revoke
-    # any node. The revocation must now be signed by the peer's node key.
+    # The domain in the body is only a claim. The revocation must be signed by
+    # that peer's node key.
     peer = _FED.peers.get(frm)
     if peer is None:
         return JSONResponse({"accepted": False,
@@ -3485,10 +3440,6 @@ async def federation_revoke(request: Request) -> JSONResponse:
              "reason": "revocations are accepted only from a verified peer"},
             status_code=403)
     _fed_audit(f"revocation accepted for {node_id[:18]}… from {frm}")
-    # FOUND BY INDEPENDENT REVIEW (B.4.5). This previously returned
-    # accepted=True, which a caller could reasonably read as delivery. The
-    # initiating agent's authority to delegate says nothing about whether the
-    # destination authenticated or executed anything.
     return JSONResponse({"accepted": True, "nodeId": node_id})
 
 

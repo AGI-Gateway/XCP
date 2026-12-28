@@ -1,14 +1,9 @@
 """
 test_registrar.py — the chain is one option, and the lattice stays honest.
 
-XCP's lattice always said A0 means "self-asserted keypair" and A2 means "a legal
-entity signs the root". That was a claim about who vouched, and it never needed
-a blockchain -- but the implementation did: session/open refused any request
-without a non-zero ERC-8004 agentId, and the production profile refused to start
-without a verifier. So the only chain-free path was the development profile,
-which self-registers anything.
-
-These tests hold the replacement to two standards at once:
+In XCP's lattice A0 means "self-asserted keypair" and A2 means "a legal entity signs
+the root". That is a claim about who vouched, and it needs no blockchain. These tests
+hold the registrars to two standards at once:
 
   * A node must be able to run the production profile with nothing but the CA
     or identity provider the operator already has.
@@ -26,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from trust.registrar import (CEILINGS, PRODUCTION_SAFE, Attestation,  # noqa: E402
-                             Registrar, RegistrarConfig, RegistrarError,
+                             Registrar, RegistrarError,
                              describe, from_env)
 from trust.tiers import AgentTier, HumanTier, resolve                 # noqa: E402
 

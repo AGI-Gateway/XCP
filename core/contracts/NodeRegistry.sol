@@ -48,7 +48,7 @@ pragma solidity ^0.8.24;
  * leaf not under the claimed root, or a route id billed in two epochs.
  *
  * STATUS: draft. Staking value is a regulated activity in many jurisdictions;
- * see federation/README.md before deploying this with anything real at stake.
+ * see docs/agentic-internet.md before deploying this with anything real at stake.
  */
 contract NodeRegistry {
     // ── node identity ──────────────────────────────────────────────────────

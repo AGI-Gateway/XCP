@@ -69,7 +69,7 @@ def reference() -> str:
         purpose = p.purpose.split(".")[0] + "."
         out.append(f"| `{p.name}` | {purpose} | {len(p.settings)} | "
                    f"{len(p.operator_supplied)} |")
-    out += ["", f"Files: `deploy/profiles/*.env`.", ""]
+    out += ["", "Files: `deploy/profiles/*.env`.", ""]
 
     if NEVER_IN_A_PROFILE:
         out += ["### Deliberately absent from every profile", ""]
