@@ -36,6 +36,8 @@ jobs:
       - run: |
           pip install -r requirements.txt pytest
           npm ci --ignore-scripts --prefix core/gateway-ts
+          # Used by the shared-state tests, which fail in CI without it.
+          command -v redis-server || { sudo apt-get update -q && sudo apt-get install -yq redis-server; }
       - run: make test
 
   # Every SDK port must agree with the committed contract before anything is

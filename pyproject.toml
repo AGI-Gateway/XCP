@@ -28,7 +28,7 @@ build-backend = "setuptools.build_meta"
 [project]
 # `xcp` on PyPI is an unrelated package. The command is still `xcp`.
 name = "agi-gateway-xcp"
-version = "0.2.1"
+version = "0.2.2"
 description = "XCP, the eXtended Control Protocol: a trust layer for the agentic internet: per-call authority decisions for AI agents, tools and federated nodes."
 readme = "README.md"
 requires-python = ">=3.11"
