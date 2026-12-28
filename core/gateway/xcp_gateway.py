@@ -1168,7 +1168,7 @@ def _check_upstream_credential(request: "Request", server: str):
                       "destination"}, status_code=400)
     return None
 
-app = FastAPI(title="XCP Gateway", version="0.2.0")
+app = FastAPI(title="XCP Gateway", version="0.2.1")
 # Sized before it is read: these paths carry tool arguments and may use the
 # largest tier allowance; everything else takes a small document.
 app.add_middleware(BodyLimit, large=("/v1/a2t/call", "/v1/a2a/delegate",

@@ -3,6 +3,15 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/). Until 1.0, minor versions
 may break.
 
+## [0.2.1] — 2026-12-28
+
+No change to the gateway or the protocol.
+
+### Changed
+
+- New npm versions are staged by the release workflow and wait for a maintainer's approval on
+  npm. The workflow can no longer publish one by itself.
+
 ## [0.2.0] — 2026-12-28
 
 ### Added
