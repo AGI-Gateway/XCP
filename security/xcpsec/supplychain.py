@@ -29,11 +29,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
+# This library is also used by itself, with the repository not on the path.
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak
     _ETH = True
@@ -154,9 +158,8 @@ class SupplyChainVerifier:
             return False
         typed = _manifest_typed_data(manifest.server, manifest.version,
                                      manifest.digest, chain_id)
-        recovered = Account.recover_message(
-            encode_typed_data(full_message=typed),
-            signature=manifest.signature)
+        recovered = _signer(
+            encode_typed_data(full_message=typed), manifest.signature)
         if recovered.lower() != manifest.publisher.lower():
             return False
         return (not self.trusted_publishers
@@ -199,11 +202,10 @@ def sign_manifest(private_key: str, manifest: ToolManifest,
         raise SupplyChainError("eth-account required to sign manifests")
     typed = _manifest_typed_data(manifest.server, manifest.version,
                                  manifest.digest, chain_id)
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(encode_typed_data(full_message=typed),
-                               private_key=private_key).signature.hex()
-    manifest.publisher = acct.address
-    manifest.signature = "0x" + sig if not sig.startswith("0x") else sig
+    signed_by = _who(private_key)
+    sig = _sign(encode_typed_data(full_message=typed), private_key)
+    manifest.publisher = signed_by
+    manifest.signature = sig
     return manifest
 
 

@@ -186,7 +186,7 @@ spec:
       securityContext: {runAsNonRoot: true, runAsUser: 999}
       containers:
         - name: redis
-          image: redis:7-alpine
+          image: redis:8-alpine
           env: [{name: PASSWORD, valueFrom: {secretKeyRef: {name: redis, key: password}}}]
           args: [--port, "0", --tls-port, "6379", --tls-auth-clients, "no",
                  --tls-cert-file, /pki/redis.crt, --tls-key-file, /pki/redis.key,

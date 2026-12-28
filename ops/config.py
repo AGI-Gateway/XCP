@@ -285,6 +285,11 @@ SETTINGS: tuple[Setting, ...] = (
             "evaluated against it and the gateway REFUSES TO START if the "
             "document cannot be loaded — a policy you asked for and did not get "
             "is a control you believe you have.", ),
+    Setting("XCP_PQ", R.GATEWAY, "prefer",
+            "Post-quantum cryptography. `prefer` uses it wherever both sides can. "
+            "`require` refuses TLS connections agreed with a curve alone, in and out, "
+            "and signatures without an ML-DSA half, and does not start where it cannot. "
+            "Every role reads it. `python -m protocol.pq` shows where you stand."),
     Setting("XCP_APPROVERS", R.GATEWAY, "",
             "Comma-separated addresses of the people who may approve calls that "
             "policy holds for a person. Unset, those calls stay refused."),
@@ -314,8 +319,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_FAST_RING_RESET", R.GATEWAY, "0",
             "ROLE=fast: 1 starts once after XCP_FAST_NODES changed. Agents that move "
             "begin new budgets and forget their retry keys."),
-    Setting("XCP_FAST_JOURNAL_FILE_MB", R.GATEWAY, "1024",
-            "ROLE=fast: size at which the journal goes on in a new file."),
+    Setting("XCP_FAST_JOURNAL_FILE_MB", R.GATEWAY, "256",
+            "ROLE=fast: size at which the journal goes on in a new file. A restart reads "
+            "the unfinished one in full, and a summary of the others."),
     Setting("XCP_FAST_ANSWER_MB", R.GATEWAY, "256",
             "ROLE=fast: memory for answers given again to a retry. One that no longer "
             "fits is not repeated, and the call is not made again."),
@@ -422,6 +428,13 @@ SETTINGS: tuple[Setting, ...] = (
             "limiting, an admin token and secure peering are all in place — a "
             "profile that is claimed and not enforced is worse than one never "
             "claimed."),
+    Setting("XCP_SEALED_CREDENTIALS_ONLY", R.GATEWAY, "0",
+            "1 forwards an XCP-Upstream-Credential only if it is sealed. The gateway "
+            "cannot tell whom an ordinary key was issued for; a sealed one opens at one "
+            "upstream, whoever it is sent to."),
+    Setting("XCP_REQUIRE_RETRY_KEY", R.GATEWAY, "0",
+            "1 refuses a call without an Idempotency-Key (status 428), so that no retry "
+            "can do it twice. Ordinary MCP clients do not send one."),
     Setting("XCP_MAX_UPSTREAM_CREDENTIAL", R.GATEWAY, "8192",
             "Maximum bytes the gateway will relay in XCP-Upstream-Credential. "
             "The value is never read, logged or stored; this bounds what the "
@@ -479,7 +492,7 @@ SETTINGS: tuple[Setting, ...] = (
             "Calls a wrapper process may have waiting on the upstream at once, "
             "for all agents together."),
     Setting("XCP_SEAL_PRIVATE", R.WRAPPER, "",
-            "X25519 private key for sealed credentials. Without it a sealed "
+            "Private key for sealed credentials. Without it a sealed "
             "wrapper refuses to start, because regenerating silently "
             "invalidates every credential already sealed to it.", secret=True),
     Setting("XCP_SEAL_PREVIOUS", R.WRAPPER, "",
@@ -519,6 +532,9 @@ SETTINGS: tuple[Setting, ...] = (
             "this name by convention; a running node never needs either.",
             secret=True),
     Setting("SOLC", R.TOOLING, "", "Path to solc for contract compilation."),
+    Setting("XCP_KEY", R.TOOLING, "",
+            "The key that `python -m protocol.signing upgrade` or `who` reads.",
+            secret=True),
     Setting("RPC_URL", R.TOOLING, "", "RPC endpoint for contract deployment."),
     Setting("DEPLOYER_KEY", R.TOOLING, "",
             "Deployment key. Read from the environment and never written "

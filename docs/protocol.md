@@ -58,7 +58,11 @@ A JSON object (compact) proving authorization for the specific action:
 - `leaf` — keccak of the canonical mandate fields; recomputed, never trusted
 - `proof` — Merkle inclusion path to the session's `mandateRoot`
 - `signature` — the delegator's EIP-712 signature over all of the above except
-  `leaf` and `proof`
+  `leaf` and `proof`. Classical: `0x` and 65 bytes of secp256k1. Hybrid: `mldsa65:` and,
+  as unpadded base64url, those 65 bytes, the ML-DSA-65 public key (1952) and an ML-DSA-65
+  signature (3309, context `XCP`) of the same bytes the classical one hashes. Both must
+  hold. The `delegator` is then `0x<address>+mldsa65:0x<Keccak-256 of the public key>`.
+  See [post-quantum cryptography](post-quantum.md)
 
 A mandate counts only if its delegator is trusted: listed in
 `XCP_MANDATE_SIGNERS`, or committed to in the session's on-chain mandate root.
@@ -163,6 +167,22 @@ Scope required: `a2a:delegate/<peerDid>`. **Both** the caller's and the peer's
 sessions must be verified before a delegation is bridged — neither side extends
 implicit trust.
 
+With a `destination`, the gateway signs a ticket for that node and delivers it. A ticket works
+**once**. The answer's `state` is the furthest step there is evidence for:
+
+| `state` | Means | Evidence |
+|---|---|---|
+| `authorized` | This gateway allowed it. It has not been handed over | Its journal |
+| `delivered` | The destination answered, but did not sign what it decided. `evidenceMissing` says why | None |
+| `accepted`, `refused` | The destination took it on, or did not | `statement`, signed by the destination |
+| `unknown` | The answer was lost. It may have arrived | None |
+
+A tool call relayed through another node comes back with `XCP-Delegation-Statement`: *executed*,
+*failed*, *unknown* or *refused*, with a digest of the exact answer. The gateway passes it on only
+if the signature is the other node's. It is base64url JSON with `ticket`, `state`, `tier`,
+`result`, `by`, `at` and `signature`, where the signature is over
+`XCP-Delegation-Statement-v1:` and the digest of the other fields as sorted JSON.
+
 ### T2T — Tool ↔ Tool
 
 ```
@@ -217,6 +237,8 @@ A payment is allowed only if (a) the rail's bit is set in the session binding an
 | `401` | session not verified (unbound, expired, revoked, or agentId mismatch) |
 | `403` | mandate gate failed (missing proof, expired, or scope not covered) |
 | `404` | unknown upstream server (A2T) |
+| `428` | this gateway needs an `Idempotency-Key` (`XCP_REQUIRE_RETRY_KEY`) |
 | `502` | upstream MCP server unreachable |
 
-Bodies are `{ "error": "XCP: <reason>" }`.
+Bodies are `{ "error": "XCP: <reason>" }`. They do not say which host or address failed: that is
+in the gateway's own log.

@@ -160,6 +160,7 @@ a row up takes a test that proves the refusal.
 | **Trust Firewall** | Authorization decided from the mandatory `Mcp-Method` / `Mcp-Name` headers, without parsing the body. The whole 20k+ corpus stays reachable; the *terms* vary by what backs the caller and what backs the server. |
 | **Proof-of-delivery** | Escrow releases on evidence — task commitment, tamper-evident call chain, signed receipt — that a third party can re-verify offline. |
 | **A trust lattice** | Agent tier × human tier → one mandate template. Free agents enter at the bottom and climb; enterprises land at the top. |
+| **Post-quantum ready** | Hybrid signatures (ML-DSA-65), TLS and sealed credentials (ML-KEM-768), each together with the classical scheme. [How, and what is not](docs/post-quantum.md) |
 | **Per-call governance** | Every action gated by a signed mandate: Merkle proof + EIP-712 + scope coverage. Revocable in about one block. |
 | **Discovery on-ramp** | One command generates your ARD catalog *and* MCP Registry manifest, with representative queries derived from your real tool surface. |
 | **Defence in depth** | Optional `xcpsec`: hardened mTLS, argument firewall, execution sandbox, supply-chain pinning, prompt-injection boundaries. |

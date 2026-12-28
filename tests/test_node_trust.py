@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import http.server
 import json
 import os
 import random
@@ -16,6 +17,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -32,6 +34,7 @@ import test_oauth as T                              # noqa: E402
 import test_purpose as TP                           # noqa: E402
 from protocol import mandate as M                   # noqa: E402
 from protocol.hashing import digest                 # noqa: E402
+from protocol.signing import who_has                # noqa: E402
 from test_hardening import GATEWAYS, slow_tool      # noqa: E402
 from trust import purpose as P                      # noqa: E402
 
@@ -155,6 +158,33 @@ def test_both_gateways_refuse_the_same_mandates():
         assert not scope or 5 < want.count("") < len(want)
 
 
+HYBRID = SPONSOR + "+mldsa65:0x" + "8" * 64
+HYBRID_2 = STRANGER + "+mldsa65:0x" + "9" * 64
+MLDSA = bool(NODE) and subprocess.run([NODE, "-e", "crypto.generateKeyPairSync('ml-dsa-65')"],
+                                      capture_output=True).returncode == 0
+if os.getenv("XCP_REQUIRE_MLDSA") and not MLDSA:
+    raise SystemExit("this Node has no ML-DSA, so hybrid signatures went untested")
+mldsa = pytest.mark.skipif(not MLDSA, reason="needs Node 24.7")
+
+
+@mldsa
+def test_both_gateways_read_the_same_hybrid_signatures():
+    from test_pq import spoiled
+    me, sign = who_has(HYBRID), lambda k: M.sign(
+        k, agent=FP, scope=["*"], not_after=NOW + 60, mandate_id="é")
+    good, other = sign(HYBRID), sign(HYBRID_2)
+    jobs = [good, other, sign(SPONSOR)]
+    for bad in spoiled(good["signature"], other["signature"]).values():
+        jobs += [{**good, "signature": bad}, {**good, "signature": bad, "delegator": addr(SPONSOR)}]
+    for signers in ([me], [addr(SPONSOR).lower()]):
+        want = [M.refusal(m, footprint=FP, scope="x", signers=signers, now=NOW) for m in jobs]
+        got = node([["refusal", m, {"footprint": FP, "scope": "x", "chainId": 8453, "now": NOW,
+                                    "signers": signers}] for m in jobs])
+        # Which half was wrong is not said, so only the decision is compared.
+        assert [bool(w) for w in want] == [bool(g) for g in got], list(zip(want, got))
+        assert want.count("") == 1
+
+
 def test_a_merkle_root_is_not_accepted_as_a_signer():
     m = M.sign(STRANGER, agent=FP, scope=["*"], not_after=NOW + 9, mandate_id="m")
     assert not M.refusal(m, footprint=FP, scope="x", root=m["leaf"], now=NOW)
@@ -239,6 +269,60 @@ class Gate:
 
 def refused(got, text, code=403):
     assert got[0] == code and text in got[1], got
+
+
+OPENSSL_35 = bool(NODE) and subprocess.run(
+    [NODE, "-e", "require('tls').createSecureContext({ecdhCurve:'X25519MLKEM768'})"],
+    capture_output=True).returncode == 0
+
+
+@pytest.mark.skipif(not (MLDSA and OPENSSL_35 and ssl.OPENSSL_VERSION_INFO >= (3, 5)),
+                    reason="needs Node 24.7, and OpenSSL 3.5 in Python")
+@pytest.mark.parametrize("script", GATEWAYS)
+def test_a_node_gateway_required_to_be_post_quantum(script, pki, tmp_path):
+    me = who_has(HYBRID)
+    seen = []
+
+    class Old(http.server.BaseHTTPRequestHandler):      # a tool server from before
+        def do_POST(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    c.load_cert_chain(pki / "server.pem", pki / "server.key")
+    c.set_ecdh_curve("prime256v1")
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Old)
+    s.socket = c.wrap_socket(s.socket, server_side=True)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    env = {"XCP_RATE_LIMIT": "0", "XCP_MANDATE_SIGNERS": me, "XCP_PURPOSE_SIGNERS": "",
+           "XCP_UPSTREAMS": json.dumps({"s": f"https://localhost:{s.server_port}/mcp"}),
+           "NODE_EXTRA_CA_CERTS": str(pki / "ca.pem")}
+    try:
+        for pq, ran in (("prefer", 1), ("require", 0)):
+            seen.clear()
+            with Gate(pki, script, tmp_path, XCP_PQ=pq, **env) as g:
+                assert g.open().status_code == 200
+                refused(g.call(key=SPONSOR), "does not trust")
+                got = g.call(key=HYBRID)
+                assert got[0] != 403 and (script != "core/gateway-ts/gateway.mjs"
+                                          or len(seen) == ran), (pq, got, seen)
+                old = ssl.create_default_context(cafile=str(pki / "ca.pem"))
+                old.set_ecdh_curve("X25519")
+                old = httpx.Client(base_url=f"https://localhost:{g.port}", verify=old)
+                if ran:
+                    assert old.get("/health").status_code == 200
+                else:
+                    with pytest.raises(httpx.ConnectError):
+                        old.get("/health")
+    finally:
+        s.shutdown()
+    env["XCP_MANDATE_SIGNERS"] = addr(SPONSOR)
+    with pytest.raises(AssertionError, match="no post-quantum key"):
+        Gate(pki, script, tmp_path, XCP_PQ="require", **env).__enter__()
 
 
 @pytest.mark.parametrize("script", GATEWAYS)

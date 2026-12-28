@@ -423,9 +423,10 @@ def test_delegations_and_tool_chains_have_brakes_too(gw):
 def test_a_call_relayed_for_a_peer_has_brakes_too(gw, monkeypatch):
     import federation.delegation as D
     from types import SimpleNamespace as NS
-    ticket = NS(origin_domain="o", origin_node="0x1", cluster_id="", agent_id=7,
-                chain_id=1, footprint=A, expires_at=int(time.time()) + 60)
-    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(lambda d: ticket))
+    fresh = lambda d: D.DelegationTicket(               # noqa: E731
+        origin_domain="o", origin_node="0x1", agent_id=7, chain_id=1, footprint=A,
+        expires_at=int(time.time()) + 60, nonce=os.urandom(8).hex(), scope=d["scope"])
+    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(fresh))
     monkeypatch.setattr(D, "admit", lambda *a, **k: NS(
         admitted=True, problems=[], effective_tier="A2xH2"))
     for k, v in {"TOOL_RELAY": True, "_FED": NS(peers={}), "_CLUSTER": None,
@@ -434,7 +435,7 @@ def test_a_call_relayed_for_a_peer_has_brakes_too(gw, monkeypatch):
     gw.policy("* MAY mcp:tools/pay up to 100 USD and 150 per day",
               "* MAY mcp:tools/wipe [irreversible]")
     relay = lambda tool, args, **h: gw.post("/v1/tool/relay", headers=h, json={
-        "ticket": {}, "task": {"server": "s", "tool": tool, "arguments": args}})
+        "ticket": {"scope": f"mcp:tools/{tool}"}, "task": {"server": "s", "tool": tool, "arguments": args}})
     key = {"Idempotency-Key": "k"}
     assert relay("pay", USD(100), **key).status_code == 200
     assert relay("pay", USD(100), **key).headers["idempotent-replayed"] == "true"

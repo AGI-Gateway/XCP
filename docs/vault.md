@@ -193,6 +193,9 @@ caller --seal(cred, wrapper_pubkey)--> gateway --opaque blob--> wrapper
                                                                  once, discards)
 ```
 
+To forward sealed credentials and refuse every other kind, set
+`XCP_SEALED_CREDENTIALS_ONLY=1` on the gateway.
+
 `sealed` is what makes multi-tenant hosting safe: the gateway still verifies the
 session, gates the mandate and routes — but the bytes it forwards are ciphertext
 it has no key for. That preserves the property the whole system rests on, that
@@ -203,7 +206,9 @@ xcp wrap stripe --credentials sealed
 curl https://your-wrapper/xcp/credential-key     # callers seal to this
 ```
 
-Construction: ephemeral X25519 per message, HKDF-SHA256, AES-256-GCM. The
+Construction: ephemeral X25519 and ML-KEM-768 per message, HKDF-SHA256, AES-256-GCM, so
+a blob recorded today [stays closed](post-quantum.md) to a quantum computer. A sealing key
+made before this is X25519 alone and keeps working; make a new one to move. The
 recipient key and an operation context are mixed into the AAD, so a blob sealed
 for one wrapper cannot be replayed against another, and one sealed for
 `tools/call:GetAccount` cannot be reused for `DeleteAccount`.

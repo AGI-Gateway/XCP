@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,8 +35,6 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-
-	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
 
 type config struct {
@@ -61,12 +60,13 @@ type config struct {
 	MaxConnections, MaxPerAddress   int
 	Node                            string
 	Nodes                           map[string]*nodeConf
-	RingReset                       bool
+	RingReset, PQ                   bool
+	RequireKey, SealedOnly          bool
 	ShellMeta, InjectHints          string
 	Signatures                      [][2]string
 
 	signers map[string]bool
-	nodeKey *secp256k1.PrivateKey
+	nodeKey *signingKey
 	admin   string
 }
 
@@ -303,6 +303,10 @@ func call(c *caller, h http.Header, t trace, size int64, server, tool string, ar
 		return no(404, "unknown server '"+server+"'", "")
 	}
 
+	if conf.RequireKey && key == "" {
+		return &decision{status: 428, err: "XCP brakes stopped this call", reason: "this gateway needs an Idempotency-Key on every call, so that a retry cannot do it twice"}
+	}
+
 	// From here the call counts. Everything it needs is taken at once or not at all.
 	if key != "" && agents.keys.Load() >= conf.MaxKeys {
 		return &decision{status: 503, err: "XCP brakes stopped this call", reason: "this gateway holds as many retry keys as it can; the call was not made", retry: 60}
@@ -396,9 +400,11 @@ func call(c *caller, h http.Header, t trace, size int64, server, tool string, ar
 	var ns notSent
 	switch {
 	case errors.As(e, &ns):
-		outcome, d = "not sent", no(502, "upstream unreachable: "+ns.why, "")
+		logWhy("upstream "+server+" unreachable", e)
+		outcome, d = "not sent", no(502, "upstream unreachable", "")
 	case e != nil:
-		outcome, d = "unknown", no(502, "upstream unreachable: "+e.Error(), "the outcome is unknown; check what happened before trying again")
+		logWhy("upstream "+server+" unreachable", e)
+		outcome, d = "unknown", no(502, "upstream unreachable", "the outcome is unknown; check what happened before trying again")
 	default:
 		d = &decision{status: status, body: body, read: read}
 		switch status {
@@ -506,6 +512,30 @@ func (a *agent) earlier(k, cd id16, now int64) *decision {
 	return &decision{status: x.status, body: x.body, read: v, replay: true}
 }
 
+// logWhy keeps the detail of a failure for this gateway's own log. An error names hosts and
+// addresses, which a caller has no business learning.
+func logWhy(what string, e error) {
+	fmt.Fprintf(os.Stderr, "[fast] %s: %.500q\n", what, e.Error())
+}
+
+// sealed says whether a credential can be opened by one upstream only (vault/sealed.py).
+func sealed(cred string) bool {
+	b, e := base64.RawURLEncoding.DecodeString(strings.TrimRight(cred, "="))
+	if e != nil {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	for k, v := range m {
+		if _, isText := v.(string); !strings.Contains("|v|epk|n|ct|kem|", "|"+k+"|") || k != "v" && !isText {
+			return false
+		}
+	}
+	return m["v"] != nil && m["epk"] != nil && m["n"] != nil && m["ct"] != nil
+}
+
 func badCredential(h http.Header, cred, server string) (int, string) {
 	if cred == "" {
 		return 0, ""
@@ -514,6 +544,8 @@ func badCredential(h http.Header, cred, server string) (int, string) {
 	switch {
 	case len(cred) > conf.MaxCredential:
 		return 413, fmt.Sprintf("XCP-Upstream-Credential exceeds %d bytes", conf.MaxCredential)
+	case conf.SealedOnly && !sealed(cred):
+		return 400, "this gateway forwards only sealed credentials (XCP_SEALED_CREDENTIALS_ONLY); encrypt it to the upstream's published key"
 	case to != "" && to != server:
 		return 403, "XCP-Upstream-Credential is bound to a different upstream than the one addressed"
 	case to == "" && conf.Production:
@@ -730,7 +762,8 @@ func listTools(w http.ResponseWriter, r *http.Request, c *caller, m *message, se
 			if many {
 				continue
 			}
-			(&refused{-32603, s + " cannot be read: " + e.Error(), 502, m.id, nil}).send(w)
+			logWhy("tools of "+s+" not available", e)
+			(&refused{-32603, s + " cannot be read", 502, m.id, nil}).send(w)
 			return
 		}
 		for _, t := range ts {
@@ -859,7 +892,12 @@ func routes() http.Handler {
 	})
 	mux.HandleFunc("GET /admin/journal/checkpoint", func(w http.ResponseWriter, r *http.Request) {
 		if adminOK(w, r) {
-			sendJSON(w, 200, jr.checkpoint())
+			c, e := jr.checkpoint()
+			if e != nil {
+				sendJSON(w, 500, []byte(`{"error":"the checkpoint cannot be signed"}`))
+				return
+			}
+			sendJSON(w, 200, c)
 		}
 	})
 	fromNode := func(f http.HandlerFunc) http.HandlerFunc {
@@ -979,12 +1017,10 @@ func run(path string) error {
 		return errors.New("signers, upstreams, a journal and a client CA are all needed")
 	}
 	conf.admin = os.Getenv("XCP_ADMIN_TOKEN")
-	if k := strings.TrimPrefix(os.Getenv("XCP_NODE_KEY"), "0x"); k != "" {
-		kb, e := hex.DecodeString(k)
-		if e != nil || len(kb) != 32 {
-			return errors.New("XCP_NODE_KEY is not a private key")
+	if k := os.Getenv("XCP_NODE_KEY"); k != "" {
+		if conf.nodeKey, e = readKey(k); e != nil {
+			return e
 		}
-		conf.nodeKey = secp256k1.PrivKeyFromBytes(kb)
 	}
 	os.Unsetenv("XCP_ADMIN_TOKEN")
 	os.Unsetenv("XCP_NODE_KEY")
@@ -997,6 +1033,10 @@ func run(path string) error {
 	sort.Slice(serverNames, func(i, j int) bool {
 		return len(serverNames[i]) > len(serverNames[j]) || len(serverNames[i]) == len(serverNames[j]) && serverNames[i] < serverNames[j]
 	})
+	if conf.PQ {
+		client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{
+			MinVersion: tls.VersionTLS13, CurvePreferences: agreements()}
+	}
 	if e = compilePatterns(); e != nil {
 		return e
 	}
@@ -1014,11 +1054,10 @@ func run(path string) error {
 	}
 	t0 := time.Now()
 	n := min(64, runtime.GOMAXPROCS(0))
-	if jr, e = openJournal(conf.Journal, n, restore); e != nil {
+	if jr, e = openJournal(conf.Journal, n, restoreMeta); e != nil {
 		return fmt.Errorf("journal: %w\nBudgets and retries are read from it, so it has to be whole. "+
 			"Find out what happened to it before moving it aside", e)
 	}
-	replaying.Clear()
 	live := 0
 	for i := range agents.s {
 		live += len(agents.s[i].m)
@@ -1057,7 +1096,8 @@ func run(path string) error {
 		ErrorLog: stdlog.New(io.Discard, "", 0),
 	}
 	tc := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert},
-		ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: pool, NextProtos: []string{"http/1.1"}}
+		ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: pool, NextProtos: []string{"http/1.1"},
+		CurvePreferences: agreements()}
 	fmt.Printf("[fast] listening on %s, %d threads, %d journals, %d agents remembered (%s)\n",
 		conf.Listen, runtime.GOMAXPROCS(0), n, live, time.Since(t0).Round(time.Millisecond))
 	stop := make(chan os.Signal, 1)

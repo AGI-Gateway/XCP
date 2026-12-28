@@ -131,6 +131,54 @@ def peer_verify(*, bundle: Optional[str] = None) -> Any:
     return peer_ssl_context(bundle=bundle)
 
 
+def permitted_address(host: str) -> str:
+    """
+    Look a peer up once, and return an address that may be connected to.
+
+    The egress guard looked the name up, and then the client looked it up again to
+    connect. A name that answers differently the second time (DNS rebinding) was checked
+    as one address and reached as another. Found by external review.
+    """
+    from security.xcpsec.egress import (EgressDenied, EgressPolicy, address_permitted,
+                                        resolved_addresses)
+    policy, found = EgressPolicy.from_env(), resolved_addresses(host)
+    if not found or not (policy.allow_private
+                         or all(address_permitted(a, policy) for a in found)):
+        raise EgressDenied("host does not resolve to a permitted address")
+    return found[0]
+
+
+def peer_client(timeout: Any, *, bundle: Optional[str] = None):
+    """
+    An HTTP client for peers: their certificate authority, no redirects, and the address
+    that was checked is the one connected to. The certificate is still checked against the
+    name. A proxy from the environment looks names up itself, and is then the one to
+    restrict.
+    """
+    import httpcore
+    import httpx
+
+    class Checked(httpcore.AsyncNetworkBackend):
+        def __init__(self, inner: Any) -> None:
+            self._inner = inner
+
+        async def connect_tcp(self, host: str, port: int, **kw: Any) -> Any:
+            return await self._inner.connect_tcp(
+                await asyncio.to_thread(permitted_address, host), port, **kw)
+
+        async def connect_unix_socket(self, *a: Any, **kw: Any) -> Any:
+            raise OSError("a peer is not a local socket")
+
+        async def sleep(self, seconds: float) -> None:
+            await self._inner.sleep(seconds)
+
+    hc = httpx.AsyncClient(timeout=timeout, follow_redirects=False,
+                           verify=peer_verify(bundle=bundle))
+    pool = hc._transport._pool
+    pool._network_backend = Checked(pool._network_backend)
+    return hc
+
+
 @dataclass(frozen=True)
 class FetchedRecord:
     status: int
@@ -178,7 +226,6 @@ async def fetch_node_record(gateway_url: str, *,
     record with no certificate binding to verify, and refuse the peer for a
     reason that has nothing to do with the peer.
     """
-    import httpx
     url = _record_url(gateway_url)
     headers = {}
     if access is not None:
@@ -188,8 +235,7 @@ async def fetch_node_record(gateway_url: str, *,
     # development flag, and `verify=False` in federation code is the line an
     # auditor greps for -- it should not appear even where it is inert.
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False,
-                                     verify=peer_verify(bundle=bundle)) as hc:
+        async with peer_client(timeout, bundle=bundle) as hc:
             r = await hc.get(url, headers=headers)
     except Exception as e:                       # noqa: BLE001 - reported coarsely
         raise PeerFetchError(f"{type(e).__name__}") from e
@@ -204,7 +250,7 @@ def _certificate_der_blocking(host: str, port: int, *,
                               timeout: float,
                               bundle: Optional[str]) -> bytes:
     ctx = peer_ssl_context(bundle=bundle)
-    with socket.create_connection((host, port), timeout=timeout) as sock:
+    with socket.create_connection((permitted_address(host), port), timeout=timeout) as sock:
         with ctx.wrap_socket(sock, server_hostname=host) as ss:
             der = ss.getpeercert(binary_form=True)
     if not der:
@@ -246,6 +292,7 @@ def trust_summary() -> dict[str, Any]:
 
 __all__ = ["CA_BUNDLE_ENV", "MAX_RECORD_BYTES", "PeerFetchError",
            "PeerTrustConfigError", "FetchedRecord", "peer_ca_bundle",
-           "validate_config", "peer_ssl_context", "peer_verify",
+           "validate_config", "peer_ssl_context", "peer_verify", "peer_client",
+           "permitted_address",
            "fetch_node_record", "peer_certificate_der", "trust_summary",
            "encode_access"]

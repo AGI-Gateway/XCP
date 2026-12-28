@@ -31,8 +31,12 @@ presents a Merkle proof against the on-chain mandate root, a sponsor EIP-712
 signature, and a scope that must cover the request. Scope can't creep because
 it's fixed at issuance and checked on every call, and mandates carry explicit
 expiry. Sessions are authenticated by channel-bound certificates, not bearer
-tokens — there's nothing in a request to lift and replay, which is exactly
-OWASP's prescription for MCP01.
+tokens: a copied mandate is no use without the certificate's key, which is
+OWASP's prescription for MCP01. That holds where the gateway ends TLS itself. The
+agent's own retries are told apart by `Idempotency-Key`, and only if it sends one
+(`XCP_REQUIRE_RETRY_KEY`).
+
+Signatures and connections can be [post-quantum](post-quantum.md).
 
 ### Accounting — what happened, provably
 *Addresses OWASP MCP08 (Lack of Audit/Telemetry).*
@@ -134,6 +138,9 @@ downgrade, anonymous callers, cross-connection token replay).
 - **On-chain confidentiality.** Only mandate *roots* and binding metadata are
   public. Mandate contents and business data stay off-chain (leaves are hashed
   into the root). Don't put secrets in fields that reach the chain.
+- **A signature shows who said something, not that it is true.** What each proof
+  shows, and how fast a revocation reaches each gateway, is in
+  [the external review](external-review.md#what-each-proof-shows).
 - **This is draft, unaudited code.** It demonstrates the protocol and passes its
   own tests. It has not had an independent security audit. Pin to a released spec
   and get a review before production.

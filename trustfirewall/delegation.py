@@ -46,10 +46,10 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field, asdict
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
     _ETH = True
 except ImportError:                                   # pragma: no cover
@@ -137,12 +137,11 @@ def _typed(payload: dict[str, Any], chain_id: int) -> dict:
 def sign_link(private_key: str, link: Link, chain_id: int = 8453) -> Link:
     if not _ETH:
         raise DelegationError("eth-account required to sign a delegation")
-    acct = Account.from_key(private_key)
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(link.payload(), chain_id)),
-        private_key=private_key).signature.hex()
-    link.signer = acct.address
-    link.signature = sig if sig.startswith("0x") else "0x" + sig
+    signed_by = _who(private_key)
+    sig = _sign(
+        encode_typed_data(full_message=_typed(link.payload(), chain_id)), private_key)
+    link.signer = signed_by
+    link.signature = sig
     return link
 
 
@@ -198,12 +197,15 @@ def extend(private_key: str, parent: Link, *, delegate: str,
         parent=parent.digest, reversibility_cap=cap), chain_id)
 
 
-def verify_chain(chain: list[Link], *, required_scope: str = "",
+def verify_chain(chain: list[Link], *, keys: Mapping[str, str], required_scope: str = "",
                  now: Optional[int] = None,
                  chain_id: int = 8453) -> list[str]:
     """
     Check a whole chain, root first. Returns problems; empty means the final
     delegate genuinely holds what it claims.
+
+    `keys` is the address each delegator signs with, from somewhere other than the chain:
+    a link names its own signer, and anyone can write a chain that starts at your sponsor.
     """
     problems: list[str] = []
     n = now or int(time.time())
@@ -217,14 +219,18 @@ def verify_chain(chain: list[Link], *, required_scope: str = "",
             problems.append(f"link {i} has expired")
         if not link.signature:
             problems.append(f"link {i} is unsigned")
-        elif _ETH:
+        elif not _ETH:
+            problems.append("the signature cannot be checked: eth-account is not installed")
+        else:
             try:
-                rec = Account.recover_message(
+                rec = _signer(
                     encode_typed_data(
-                        full_message=_typed(link.payload(), chain_id)),
-                    signature=link.signature)
-                if link.signer and rec.lower() != link.signer.lower():
-                    problems.append(f"link {i} signature does not match signer")
+                        full_message=_typed(link.payload(), chain_id)), link.signature)
+                known = keys.get(link.delegator, "")
+                if not known:
+                    problems.append(f"link {i}: nobody said which key {link.delegator} has")
+                elif rec.lower() != known.lower():
+                    problems.append(f"link {i} is not signed with {link.delegator}'s key")
             except Exception as e:
                 problems.append(f"link {i} signature failed to recover: {e}")
 

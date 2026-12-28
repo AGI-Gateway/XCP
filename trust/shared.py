@@ -45,6 +45,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Optional
 
 from protocol.hashing import digest
+from protocol.signing import names
 from trustfirewall.limits import Decision, RateLimiter
 
 from .brakes import (DAY, MAX_ANSWER, MAX_ARGUMENTS, MAX_KEY, PENDING_PER_AGENT, BrakeError,
@@ -299,6 +300,12 @@ class Store:
             s, us = r.time()
         return s + us / 1e6
 
+    def first(self, name: str, until: int) -> bool:
+        """Take a name until then, for all gateways at once. False if it was taken."""
+        left = int(until - self.now()) + 60             # clocks differ a little
+        with self.up() as r:
+            return left > 0 and bool(r.set(PREFIX + "once:" + name, 1, nx=True, ex=left))
+
     def run(self, name: str, keys: list[str], *args: Any) -> Any:
         with self.up():
             return self._scripts[name](
@@ -314,7 +321,7 @@ class SharedBrakes(Brakes):
                  import_from: str = "") -> None:
         # Not super().__init__: that opens a database this class must never use.
         self.store, self.audience, self.saved = store, audience, True
-        self.approvers = frozenset(a.strip().lower() for a in approvers if a.strip())
+        self.approvers = names(approvers, "XCP_APPROVERS")
         self._loop, self._failures = loop, failures
         if import_from and os.path.exists(import_from):
             # Moving to shared state must not let revoked agents back in.
@@ -324,6 +331,9 @@ class SharedBrakes(Brakes):
                     self.revoke(agent)
             finally:
                 db.close()
+
+    def first(self, name: str, until: int) -> bool:
+        return self.store.first(name, until)
 
     # ── the kill switch ──
     def revoke(self, agent: str) -> None:
@@ -367,7 +377,7 @@ class SharedBrakes(Brakes):
             return [json.loads(t) for t in p.execute() if t]
 
     def decide(self, answer: Any) -> str:
-        from eth_account import Account
+        from protocol.signing import signer as _signer
         if not self.approvers:
             raise BrakeError("no approvers are configured")
         if not (isinstance(answer, dict) and all(
@@ -380,8 +390,7 @@ class SharedBrakes(Brakes):
         if text is None:
             raise BrakeError("no such request is waiting")
         try:
-            who = Account.recover_message(_message(json.loads(text), answer["verdict"]),
-                                          signature=answer["signature"]).lower()
+            who = _signer(_message(json.loads(text), answer["verdict"]), answer["signature"])
         except Exception:                               # noqa: BLE001
             raise BrakeError("the signature is invalid")
         if who not in self.approvers:

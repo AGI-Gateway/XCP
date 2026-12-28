@@ -57,16 +57,17 @@ def _authority_key() -> str:
 
 
 def cmd_init(args) -> int:
-    from eth_account import Account
-    acct = Account.create()
+    from protocol.signing import generate, who_has
+    key = generate()
+    authority = who_has(key)
     cid = cluster_id_from_name(args.name)
     print(f"""
 Cluster authority created.
 
   cluster name     {args.name}
   cluster id       {cid}
-  authority        {acct.address}
-  authority key    {acct.key.hex()}
+  authority        {authority}
+  authority key    {key}
 
 BACK THE KEY UP OFFLINE NOW. Every node is configured with the authority
 ADDRESS and refuses a charter signed by anything else, so losing the key means
@@ -74,13 +75,13 @@ reconfiguring every node in the cluster.
 
 Next, on this machine:
 
-  export {KEY_ENV}={acct.key.hex()}
+  export {KEY_ENV}={key}
   python scripts/cluster-charter.py issue --name {args.name} --epoch 1 \\
       --member 0x<node-id> --member 0x<node-id> --out ./cluster/
 
 And on every node:
 
-  XCP_CLUSTER_AUTHORITY={acct.address}
+  XCP_CLUSTER_AUTHORITY={authority}
 """.rstrip())
     return 0
 

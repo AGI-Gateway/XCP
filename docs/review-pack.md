@@ -10,7 +10,8 @@ Everything here is reproducible offline. `make test` runs the whole suite; the t
 files named below are the evidence for each claim.
 
 If you are thinking of reviewing it, start with [what we'd like you to look
-at](review-request.md).
+at](review-request.md). An AI model's reading of the source, and what we did about each
+finding, is in [the external review](external-review.md).
 
 ## What XCP promises
 

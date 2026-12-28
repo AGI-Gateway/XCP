@@ -8,7 +8,7 @@ They apply to tool calls, delegations, tool chains and calls relayed for a peer.
 |---|---|---|
 | **Approval** | Holds a call until a person signs that exact call. Good for one use, for 24 hours. | Policy, plus `XCP_APPROVERS` |
 | **Budget** | Adds up what each agent spends in 24 hours | Policy, and the agent's tier |
-| **Safe retry** | Runs a call once per `Idempotency-Key`; a repeat gets the first answer | The caller sends a key |
+| **Safe retry** | Runs a call once per `Idempotency-Key`; a repeat gets the first answer | The caller sends a key. `XCP_REQUIRE_RETRY_KEY=1` refuses calls without one |
 | **Loop breaker** | Pauses an agent making the same call 20 times in a minute, or failing 10 times in a row on one tool | Always on |
 
 Hitting a brake isn't a conflict. It never kills an agent or costs it Heaven.

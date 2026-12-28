@@ -1,6 +1,6 @@
 name: ci
 on:
-  push: {branches: [main]}
+  push: {branches: [main, 'trial/**']}     # so that main is not where a failure shows
   pull_request:
 
 jobs:
@@ -11,6 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"
@@ -56,7 +58,11 @@ jobs:
           # Used by the shared-state tests, which fail in CI without it.
           command -v redis-server || { sudo apt-get update -q && sudo apt-get install -yq redis-server; }
           python tests/test_shared.py
-          python tests/test_node_trust.py
+          XCP_REQUIRE_MLDSA=1 python tests/test_node_trust.py
+          python tests/test_pq.py
+          # The runner's Python has an older OpenSSL. The image's has post-quantum TLS.
+          docker run --rm -v "$PWD:/src" -w /src -e XCP_REQUIRE_OPENSSL_35=1 python:3.12-slim \
+            sh -c "pip install -q -r requirements.txt pytest && python tests/test_pq.py"
           # GitHub's runner ships helm. Fail, not skip, if that ever stops.
           helm lint deploy/helm
           XCP_REQUIRE_HELM=1 python tests/test_lane.py
@@ -79,6 +85,7 @@ jobs:
           python tests/test_covenants.py
           python tests/test_vault.py
           python tests/test_trustfirewall.py
+          python tests/test_external_review.py
           python tests/test_receipts.py
       - name: CLI smoke
         run: |

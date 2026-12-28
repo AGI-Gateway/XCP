@@ -13,14 +13,14 @@ Status: XCP and ERC-8004x are draft proposals; MCP is an independent spec.
 from .stateless import (RequestCredential, McpRequest, mint, verify, scope_for,
                         bind_digest, new_flow, CredentialError,
                         H_MCP_METHOD, H_MCP_NAME, H_XCP_CREDENTIAL,
-                        MCP_SPEC_TARGET, DEPRECATED_METHODS)
-from .firewall import (TrustFirewall, Decision, Effect, ServerClass,
+                        MCP_SPEC_TARGET, DEPRECATED_METHODS, ANY_SIGNER)
+from .firewall import (TrustFirewall, AgentRecord, PolicyError, Decision, Effect, ServerClass,
                        Obligations, reachability, corpus_matrix, is_read_only)
 
 __all__ = [
     "RequestCredential", "McpRequest", "mint", "verify", "scope_for",
     "bind_digest", "new_flow", "CredentialError", "H_MCP_METHOD", "H_MCP_NAME",
     "H_XCP_CREDENTIAL", "MCP_SPEC_TARGET", "DEPRECATED_METHODS",
-    "TrustFirewall", "Decision", "Effect", "ServerClass", "Obligations",
+    "ANY_SIGNER", "AgentRecord", "PolicyError", "TrustFirewall", "Decision", "Effect", "ServerClass", "Obligations",
     "reachability", "corpus_matrix", "is_read_only",
 ]

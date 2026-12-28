@@ -138,6 +138,16 @@ def test_a_key_runs_once_and_answers_again(brakes):
     assert b.replay(c) is None and isinstance(b.start(c), str)
 
 
+def test_a_name_is_taken_once_until_its_time(brakes):
+    b = brakes()
+    with ThreadPoolExecutor(8) as pool:
+        until = int(b.clock.t) + 120
+        assert sum(pool.map(lambda _: b.first("ticket|x", until), range(24))) == 1
+    b.clock.t += 121                        # a clock a little ahead does not let it through
+    assert not b.first("ticket|x", until)
+    assert b.first("ticket|y", int(b.clock.t) + 1)
+
+
 def test_a_call_that_never_left_is_given_back_and_a_lost_one_is_not(brakes):
     b = brakes()
     c = call(key="k", amount=60)

@@ -56,14 +56,17 @@ def test_the_fast_backend_is_actually_installed_here():
 def test_signature_verification_is_within_budget():
     """A soft ceiling. If this fails, the fast path has been lost again."""
     from bench.harness import measure
+    from eth_account import Account
     from trustfirewall.stateless import mint, verify
     KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
     FP = "0x" + "ab" * 32
     body = b'{"q":"x"}'
     cred = mint(KEY, agent_id=42001, chain_id=8453, footprint=FP, tier="A2xH2",
                 mcp_method="tools/call", mcp_name="search", body=body)
+    me = Account.from_key(KEY).address
     s = measure("verify", lambda: verify(cred, mcp_method="tools/call",
-                                         mcp_name="search", body=body), n=200)
+                                         mcp_name="search", body=body,
+                                         expected_signer=me), n=200)
     assert s.p95 < 2000, f"verify p95 {s.p95:.0f}µs — expected well under 2ms"
 
 

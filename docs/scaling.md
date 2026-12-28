@@ -70,9 +70,8 @@ See [several gateways](compiled-gateway.md#several-gateways).
 
 - **Take over when a home fails.** Today its agents wait until it is back. Another gateway
   could follow its journal and take over once it has read all of it.
-- **Start faster.** A restart reads 24 hours of journal. After a day at 1,000 calls a second,
-  that is about 5 minutes on 8 cores (an estimate), and at 32,000 it is hours. A saved
-  summary would shorten it.
+- **Memory for retry keys.** Each takes about 90 bytes for a day. At 32,000 keyed calls a
+  second that is 250 GB, shared by all the gateways. Fewer calls need a key than carry one.
 - **Purposes, approvals and approved tools** in the compiled gateway.
 - **Totals shared by many agents.** They could be given out in portions to each gateway.
 - **Fewer bytes for each call.** A connection that has proved its mandate need not send it

@@ -69,7 +69,7 @@ from typing import Any, Optional
 from protocol.hashing import digest as _canonical_digest
 
 try:
-    from eth_account import Account
+    from protocol.signing import sign as _sign, signer as _signer
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -323,10 +323,9 @@ def mint(node_key: str, *, origin_node: str, origin_domain: str,
         task=task_digest(task), hops=list(hops or []), max_hops=max_hops,
         issued_at=n, expires_at=n + max(1, ttl),
         nonce=secrets.token_hex(16))
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(t.payload(), eip712_chain_id)),
-        private_key=node_key).signature.hex()
-    t.signature = sig if sig.startswith("0x") else "0x" + sig
+    sig = _sign(
+        encode_typed_data(full_message=_typed(t.payload(), eip712_chain_id)), node_key)
+    t.signature = sig
     return t
 
 
@@ -412,12 +411,13 @@ def admit(ticket: DelegationTicket, *, audience: str, self_node_id: str,
 
     if not ticket.signature:
         problems.append("ticket is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
-            rec = Account.recover_message(
+            rec = _signer(
                 encode_typed_data(
-                    full_message=_typed(ticket.payload(), eip712_chain_id)),
-                signature=bytes.fromhex(ticket.signature[2:]))
+                    full_message=_typed(ticket.payload(), eip712_chain_id)), ticket.signature)
         except Exception as e:                      # noqa: BLE001
             problems.append(f"ticket signature is malformed: {type(e).__name__}")
         else:

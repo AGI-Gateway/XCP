@@ -375,68 +375,14 @@ func (a *agent) ended(target string, failed bool, now time.Time) {
 	}
 }
 
-// ── after a restart ──
+// ── after a restart ── (calls are in summary.go)
 
-type replayed struct {
-	fp      string
-	key     string
-	at      int64
-	charges []charge
-}
-
-var replaying sync.Map // call id -> *replayed
-
-// restore applies one journal record to the state. Records of one call are in one
-// chain, in order; chains are read at the same time.
-func restore(v *val) {
-	at, _ := v.get("at").whole()
-	at /= 1000
-	fp := v.text("agent")
+func restoreMeta(v *val) {
 	switch v.text("kind") {
 	case "revoked":
-		agents.revoked.Store(fp, true)
+		agents.revoked.Store(v.text("agent"), true)
 	case "ring":
 		lastRing.Store(v.text("ring"))
-	case "call":
-		if at <= time.Now().Unix()-day {
-			return
-		}
-		r := &replayed{fp: fp, key: v.text("key"), at: at}
-		if cs := v.get("charges"); cs != nil {
-			for _, c := range cs.a {
-				n, _ := c.get("amount").whole()
-				r.charges = append(r.charges, charge{account: c.text("account"), currency: c.text("currency"), amount: n})
-			}
-		}
-		a := agents.locked(fp)
-		for _, c := range r.charges {
-			a.total(c.account, c.currency).by[at/bucketSec] += c.amount
-		}
-		if r.key != "" {
-			a.remember(unshort(r.key), keyState{unshort(v.text("callDigest")), at, 'r'})
-		}
-		a.Unlock()
-		replaying.Store(v.text("call"), r)
-	case "result":
-		x, ok := replaying.LoadAndDelete(v.text("call"))
-		if !ok {
-			return
-		}
-		r := x.(*replayed)
-		a := agents.locked(r.fp)
-		defer a.Unlock()
-		switch v.text("outcome") {
-		case "not sent":
-			a.uncharge(r.charges, r.at)
-			if r.key != "" {
-				a.forget(unshort(r.key))
-			}
-		case "done":
-			if s, ok := a.keys[unshort(r.key)]; ok && r.key != "" {
-				s.state = 'd'
-				a.keys[unshort(r.key)] = s
-			}
-		}
 	}
 }
 

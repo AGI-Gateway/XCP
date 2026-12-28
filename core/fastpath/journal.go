@@ -120,6 +120,9 @@ type chain struct {
 	prev   string
 	at     atomic.Value // point
 	broken atomic.Bool
+
+	first    int64            // of the file being written
+	finished chan journalFile // those that want a summary
 }
 type point struct {
 	seq  int64
@@ -199,30 +202,44 @@ func (c *chain) run() {
 			d <- err
 		}
 		if c.size >= conf.JournalBytes && !c.broken.Load() {
+			old := journalFile{filePath(c.dir, c.id, c.first), c.first}
 			if err := c.open(c.seq + 1); err != nil {
 				c.broken.Store(true)
 				fmt.Fprintln(os.Stderr, "[fast] FATAL for calls: journal", c.id, err)
+			} else if c.finished != nil {
+				select {
+				case c.finished <- old:
+				default: // far behind; the next start sees to it
+				}
 			}
 		}
 	}
 }
 
+func filePath(dir, id string, first int64) string {
+	return filepath.Join(dir, fmt.Sprintf("%s-%015d.jsonl", id, first))
+}
+
+// syncDir makes a file's name survive a power cut too.
+func syncDir(dir string) {
+	if d, e := os.Open(dir); e == nil {
+		d.Sync()
+		d.Close()
+	}
+}
+
 // open starts a new file. The chain goes on across files.
 func (c *chain) open(first int64) error {
-	p := filepath.Join(c.dir, fmt.Sprintf("%s-%015d.jsonl", c.id, first))
-	f, e := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, e := os.OpenFile(filePath(c.dir, c.id, first), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if e != nil {
 		return e
 	}
-	if d, e := os.Open(c.dir); e == nil {
-		d.Sync() // so that the file's name survives a power cut too
-		d.Close()
-	}
+	syncDir(c.dir)
 	if c.f != nil {
 		c.f.Sync()
 		c.f.Close()
 	}
-	c.f, c.size = f, 0
+	c.f, c.size, c.first = f, 0, first
 	return nil
 }
 
@@ -251,10 +268,10 @@ type journalFile struct {
 	first int64
 }
 
-func filesOf(dir, id string) (out []journalFile) {
-	ps, _ := filepath.Glob(filepath.Join(dir, id+"-*.jsonl"))
+func filesOf(dir, id, kind string) (out []journalFile) {
+	ps, _ := filepath.Glob(filepath.Join(dir, id+"-*"+kind))
 	for _, p := range ps {
-		n, e := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p)[len(id)+1:], ".jsonl"), 10, 64)
+		n, e := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p)[len(id)+1:], kind), 10, 64)
 		if e == nil {
 			out = append(out, journalFile{p, n})
 		}
@@ -297,29 +314,39 @@ func readRecord(line []byte) (*val, string, string) {
 	return v, prev, hash
 }
 
-// follow reads one chain, checks every link, and hands each record to use. With since
-// set, files last written before then are skipped and the chain is taken up after them.
-// It returns where the chain ends and any unfinished last line.
-func follow(files []journalFile, since time.Time, use func(*val)) (at point, torn []byte, e error) {
+// mapped is a file's contents without a copy of it in memory. Several of these files are
+// read at once. free it when nothing points into it any more.
+func mapped(path string) ([]byte, func(), error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, nil, e
+	}
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil || st.Size() == 0 {
+		return nil, func() {}, e
+	}
+	b, e := syscall.Mmap(int(f.Fd()), 0, int(st.Size()), syscall.PROT_READ, syscall.MAP_PRIVATE)
+	if e != nil {
+		return nil, nil, e
+	}
+	return b, func() { syscall.Munmap(b) }, nil
+}
+
+// follow reads files of one chain, checks every link, and hands each record to use. The
+// first may be from the middle of the chain. It returns where the chain ends and any
+// unfinished last line.
+func follow(files []journalFile, use func(*val)) (at point, torn []byte, e error) {
 	at = point{-1, genesis}
 	started := false
 	for i, f := range files {
-		if !since.IsZero() && i < len(files)-1 {
-			if st, e := os.Stat(f.path); e == nil && st.ModTime().Before(since) {
-				continue
-			}
-		}
-		b, e := os.ReadFile(f.path)
+		b, free, e := mapped(f.path)
 		if e != nil {
 			return at, nil, e
 		}
+		defer free()
 		if len(b) == 0 && !started {
 			at.seq = f.first - 1
-			if i > 0 { // its head is the end of the file before
-				if at, _, e = follow(files[i-1:i], time.Time{}, func(*val) {}); e != nil {
-					return at, nil, e
-				}
-			}
 		}
 		for n := 1; len(b) > 0; n++ {
 			j := bytes.IndexByte(b, '\n')
@@ -333,7 +360,7 @@ func follow(files []journalFile, since time.Time, use func(*val)) (at point, tor
 			v, prev, hash := readRecord(line)
 			if v == nil || last {
 				if last && i == len(files)-1 {
-					return at, line, nil // the write a crash cut short
+					return at, bytes.Clone(line), nil // the write a crash cut short
 				}
 				if nx, _, _ := readRecord(b[:max(0, bytes.IndexByte(b, '\n'))]); nx != nil &&
 					nx.text("kind") == "recovered" && nx.text("torn") == digest(line) {
@@ -362,7 +389,7 @@ type journal struct {
 	lock  *os.File
 }
 
-func openJournal(dir string, n int, use func(*val)) (*journal, error) {
+func openJournal(dir string, n int, meta func(*val)) (*journal, error) {
 	if e := os.MkdirAll(dir, 0o700); e != nil {
 		return nil, e
 	}
@@ -383,24 +410,31 @@ func openJournal(dir string, n int, use func(*val)) (*journal, error) {
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	made, errs := map[string]*chain{}, []error{}
+	made, errs, todo := map[string]*chain{}, []error{}, map[string][]journalFile{}
 	for id := range ids {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			since := time.Now().Add(-25 * time.Hour)
-			if id == "meta" {
-				since = time.Time{}
+			fs := filesOf(dir, id, ".jsonl")
+			var at point
+			var torn []byte
+			var missed []journalFile
+			var e error
+			if id == "meta" { // small, and all of it counts for good
+				at, torn, e = follow(fs, meta)
+			} else {
+				at, torn, missed, e = load(dir, id, time.Now().Add(-25*time.Hour))
 			}
-			fs := filesOf(dir, id)
-			at, torn, e := follow(fs, since, use)
 			c := &chain{id: id, dir: dir, in: make(chan *entry, 8192), seq: at.seq, prev: at.head}
+			if id != "meta" {
+				c.finished = make(chan journalFile, 1024)
+			}
 			c.at.Store(at)
 			if e == nil && len(fs) > 0 {
 				p := fs[len(fs)-1].path
 				if c.f, e = os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0o600); e == nil {
 					st, _ := c.f.Stat()
-					c.size = st.Size()
+					c.size, c.first = st.Size(), fs[len(fs)-1].first
 				}
 			} else if e == nil {
 				e = c.open(0)
@@ -416,7 +450,7 @@ func openJournal(dir string, n int, use func(*val)) (*journal, error) {
 			if e != nil {
 				errs = append(errs, e)
 			}
-			made[id] = c
+			made[id], todo[id] = c, missed
 		}()
 	}
 	wg.Wait()
@@ -427,6 +461,7 @@ func openJournal(dir string, n int, use func(*val)) (*journal, error) {
 		c := made[fmt.Sprintf("c%03d", i)]
 		j.calls = append(j.calls, c)
 		go c.run()
+		go c.keepSummaries(todo[c.id])
 	}
 	j.meta = made["meta"]
 	go j.meta.run()
@@ -435,7 +470,7 @@ func openJournal(dir string, n int, use func(*val)) (*journal, error) {
 
 // checkpoint is one line that commits to where every chain stands. It has the form
 // telemetry.journal signs, with the heads digested into one.
-func (j *journal) checkpoint() []byte {
+func (j *journal) checkpoint() ([]byte, error) {
 	list, total := &val{kind: 'a'}, int64(0)
 	for _, c := range append([]*chain{j.meta}, j.calls...) {
 		p := c.at.Load().(point)
@@ -445,11 +480,14 @@ func (j *journal) checkpoint() []byte {
 	c := obj("at", num(time.Now().UnixMilli()), "gateway", text(conf.Gateway),
 		"head", text(digest(write(nil, list, true))), "seq", num(total))
 	if conf.nodeKey != nil {
-		s := signText(conf.nodeKey, "XCP-Journal-v1:"+digest(write(nil, c, true)))
+		s, e := signText(conf.nodeKey, "XCP-Journal-v1:"+digest(write(nil, c, true)))
+		if e != nil {
+			return nil, e
+		}
 		c.o = append(c.o, member{"signature", text(s)})
 	}
 	c.o = append(c.o, member{"chains", list})
-	return write(nil, c, false)
+	return write(nil, c, false), nil
 }
 
 // verifyDir is `xcp-fast verify DIR`.
@@ -462,7 +500,7 @@ func verifyDir(dir string) int {
 	}
 	for _, id := range ids {
 		n := 0
-		at, torn, e := follow(filesOf(dir, id), time.Time{}, func(*val) { n++ })
+		at, torn, e := follow(filesOf(dir, id, ".jsonl"), func(*val) { n++ })
 		switch {
 		case e != nil:
 			fmt.Println(id, "BROKEN:", e)

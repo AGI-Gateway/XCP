@@ -335,7 +335,7 @@ if CREDENTIAL_SOURCE == "sealed":
         # possible failure mode for a hosted wrapper.
         raise RuntimeError(
             "sealed mode needs a persistent key: set XCP_SEAL_PRIVATE to a "
-            "stored X25519 private key, or XCP_SEAL_EPHEMERAL=1 to accept that "
+            "stored private key, or XCP_SEAL_EPHEMERAL=1 to accept that "
             "restarting invalidates every credential already sealed to this "
             "wrapper. Generate one with: python -c "
             "\'from vault.sealed import generate_recipient_key as g; print(g()[0])\'")

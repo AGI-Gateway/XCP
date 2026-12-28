@@ -57,10 +57,16 @@ They share one allowance and one list of revoked agents with the Python gateways
 obey what your judges decide there. Sessions stay separate, and a kill made by a Node
 gateway isn't seen by the Python ones. Without it, kills and revocations last until restart.
 
+It refuses to start with `XCP_REQUIRE_RETRY_KEY` or `XCP_SEALED_CREDENTIALS_ONLY`, which it
+does not have.
+
 There's no policy, budget, approval or journal here. Use the Python gateway to protect
 something that matters.
 
 ## Its one dependency
+
+[Post-quantum](../../docs/post-quantum.md) signatures (ML-DSA-65) are checked by Node itself,
+from 24.7. An older Node does not start if a signer on its lists has a hybrid key.
 
 Signatures are checked with [`@noble/curves`](https://github.com/paulmillr/noble-curves)
 **2.3.0**. Its authors say Trail of Bits audited that release in August 2026, all of it.

@@ -41,6 +41,7 @@ test: ## run every test suite
 	@echo "── tracing ──"            && $(PY) tests/test_trace.py
 	@echo "── paved lane ──"         && $(PY) tests/test_lane.py
 	@echo "── standard MCP ──"      && $(PY) tests/test_mcp.py
+	@echo "── post-quantum ──"       && $(PY) tests/test_pq.py
 	@echo "── compiled gateway ──"   && $(PY) tests/test_fastpath.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py
@@ -60,6 +61,7 @@ test: ## run every test suite
 	@echo "── vault + connectors ──" && $(PY) tests/test_vault.py
 	@echo "── receipts ──"           && $(PY) tests/test_receipts.py
 	@echo "── trust firewall ──"     && $(PY) tests/test_trustfirewall.py
+	@echo "── external review ──"    && $(PY) tests/test_external_review.py
 	@echo "── security library ──"   && $(PY) security/tests/test_xcpsec.py
 	@echo "── sandbox ──"            && $(PY) security/tests/test_sandbox.py
 

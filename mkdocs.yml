@@ -74,6 +74,7 @@ nav:
       - The paved lane: production.md
       - Security review pack: review-pack.md
       - Asking for a review: review-request.md
+      - The external review: external-review.md
   - Build:
       - Technical diagrams: diagrams.md
       - Configuration reference: configuration.md
@@ -87,6 +88,7 @@ nav:
       - Vault & authentication: vault.md
   - Operate:
       - Security model: security.md
+      - Post-quantum cryptography: post-quantum.md
       - Conformance: conformance.md
       - Contract review: contract-review.md
       - Privacy & retention: privacy.md

@@ -59,7 +59,8 @@ from typing import Any, Optional
 from protocol.hashing import digest as _canonical_digest
 
 try:
-    from eth_account import Account
+    from protocol.signing import (generate as _new_key, sign as _sign, signer as _signer,
+                                  who_has as _who)
     from eth_account.messages import encode_typed_data
     from eth_utils import keccak as _keccak
     _ETH = True
@@ -118,15 +119,15 @@ class NodeIdentity:
     def generate() -> "NodeIdentity":
         if not _ETH:
             raise IdentityError("eth-account required to generate a node identity")
-        acct = Account.create()
-        return NodeIdentity(address=acct.address, private_key=acct.key.hex())
+        key = _new_key()
+        return NodeIdentity(address=_who(key), private_key=key)
 
     @staticmethod
     def from_key(private_key: str) -> "NodeIdentity":
         if not _ETH:
             raise IdentityError("eth-account required")
-        acct = Account.from_key(private_key)
-        return NodeIdentity(address=acct.address, private_key=private_key)
+        signed_by = _who(private_key)
+        return NodeIdentity(address=signed_by, private_key=private_key)
 
 
 # ── the rotating half ──────────────────────────────────────────────────────
@@ -197,10 +198,9 @@ def sign_binding(identity: NodeIdentity, cert_footprint: str, *, domain: str,
     b = CertBinding(node_id=identity.node_id, cert_footprint=cert_footprint,
                     sequence=sequence, not_before=n, not_after=n + ttl,
                     domain=domain, signer=identity.address)
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_typed(b.payload(), chain_id)),
-        private_key=identity.private_key).signature.hex()
-    b.signature = sig if sig.startswith("0x") else "0x" + sig
+    sig = _sign(
+        encode_typed_data(full_message=_typed(b.payload(), chain_id)), identity.private_key)
+    b.signature = sig
     return b
 
 
@@ -230,11 +230,12 @@ def verify_binding(b: CertBinding, *, expected_node_id: str = "",
             "refusing a replayed binding for a rotated-away certificate")
     if not b.signature:
         problems.append("binding is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
-            rec = Account.recover_message(
-                encode_typed_data(full_message=_typed(b.payload(), chain_id)),
-                signature=b.signature)
+            rec = _signer(
+                encode_typed_data(full_message=_typed(b.payload(), chain_id)), b.signature)
             if b.signer and rec.lower() != b.signer.lower():
                 problems.append("signature does not match the declared signer")
             if node_id_from_address(rec) != b.node_id:
@@ -352,10 +353,9 @@ def sign_revocation(identity: NodeIdentity, subject_node_id: str,
         raise IdentityError("signing needs the node's private key")
     payload = {"subject": subject_node_id, "issuer": identity.node_id,
                "issuedAt": now or int(time.time()), "reason": reason[:200]}
-    sig = Account.sign_message(
-        encode_typed_data(full_message=_revocation_typed(payload, chain_id)),
-        private_key=identity.private_key).signature.hex()
-    return {**payload, "signature": sig if sig.startswith("0x") else "0x" + sig}
+    sig = _sign(
+        encode_typed_data(full_message=_revocation_typed(payload, chain_id)), identity.private_key)
+    return {**payload, "signature": sig}
 
 
 def verify_revocation(doc: dict[str, Any], expected_issuer_node_id: str,
@@ -378,12 +378,13 @@ def verify_revocation(doc: dict[str, Any], expected_issuer_node_id: str,
     sig = doc.get("signature", "")
     if not sig:
         problems.append("revocation is unsigned — a claim is not evidence")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
-            rec = Account.recover_message(
+            rec = _signer(
                 encode_typed_data(
-                    full_message=_revocation_typed(payload, chain_id)),
-                signature=sig)
+                    full_message=_revocation_typed(payload, chain_id)), sig)
             if node_id_from_address(rec) != payload["issuer"]:
                 problems.append("signature does not match the declared issuer")
         except Exception as e:

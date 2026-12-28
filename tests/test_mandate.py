@@ -8,6 +8,7 @@ signature without comparing it to anyone. These tests are the attacks.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -239,9 +240,10 @@ def test_a_relayed_call_meets_policy_and_the_argument_firewall(gw, monkeypatch):
     import policy
     from types import SimpleNamespace as NS
     g = gw.mod
-    ticket = NS(origin_domain="o", origin_node="0x1", cluster_id="", agent_id=7,
-                chain_id=1, footprint=A, expires_at=int(time.time()) + 60)
-    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(lambda d: ticket))
+    fresh = lambda d: D.DelegationTicket(               # noqa: E731
+        origin_domain="o", origin_node="0x1", agent_id=7, chain_id=1, footprint=A,
+        expires_at=int(time.time()) + 60, nonce=os.urandom(8).hex(), scope=d["scope"])
+    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(fresh))
     monkeypatch.setattr(D, "admit", lambda *a, **k: NS(
         admitted=True, problems=[], effective_tier="A1xH1"))
     for k, x in {"TOOL_RELAY": True, "_FED": NS(peers={}), "_CLUSTER": None,
@@ -250,7 +252,7 @@ def test_a_relayed_call_meets_policy_and_the_argument_firewall(gw, monkeypatch):
                  "_POLICY": policy.parse_text("* MAY mcp:tools/ok [reversible]")}.items():
         monkeypatch.setattr(g, k, x, raising=False)
     relay = lambda tool: gw.post("/v1/tool/relay", json={
-        "ticket": {}, "task": {"server": "s", "tool": tool, "arguments": {"q": "1"}}})
+        "ticket": {"scope": f"mcp:tools/{tool}"}, "task": {"server": "s", "tool": tool, "arguments": {"q": "1"}}})
     assert relay("ok").status_code == 200
     assert relay("forbidden").status_code == 403
     monkeypatch.setattr(g, "_argument_check",

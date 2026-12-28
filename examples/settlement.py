@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from protocol.signing import who_has
 from receipts import (TaskSpec, CallChain, build_receipt, sign_receipt,
                       accept_receipt, verify_receipt, verify_bundle, open_escrow,
                       State, digest)
@@ -60,7 +61,8 @@ def main() -> int:
         acceptance=["covers all 20 filings", "under 2 pages"],
         amount_minor=25_000, currency="USDC", rail="x402",
         deadline=int(time.time()) + 3600)
-    esc = open_escrow(task, arbiter_agent=ARBITER)
+    esc = open_escrow(task, arbiter_agent=ARBITER,
+                       payee_address=who_has(PAYEE_KEY), payer_address=who_has(PAYER_KEY))
     line("task digest", task.task_digest[:26] + "…")
     line("amount", f"{task.amount_minor} {task.currency} via {task.rail}")
     line("escrow state", esc.state.value)
@@ -99,7 +101,9 @@ def main() -> int:
     # ── third-party check ──
     rule("5 · independent check — an auditor re-verifies offline")
     bundle = esc.bundle(output_ref="https://acme.example/briefing.pdf")
-    line("bundle verifies", "yes" if not verify_bundle(bundle) else "NO")
+    line("bundle verifies", "yes" if not verify_bundle(
+        bundle, expected_payee_address=who_has(PAYEE_KEY),
+        expected_payer_address=who_has(PAYER_KEY)) else "NO")
     line("bundle contains", "task · call chain · signed receipt · output ref")
 
     # ── tampering ──
@@ -123,7 +127,8 @@ def main() -> int:
                      description="Second briefing", acceptance=["covers all 20"],
                      amount_minor=25_000, rail="x402",
                      deadline=int(time.time()) + 3600)
-    esc2 = open_escrow(task2, arbiter_agent=ARBITER)
+    esc2 = open_escrow(task2, arbiter_agent=ARBITER,
+                       payee_address=who_has(PAYEE_KEY), payer_address=who_has(PAYER_KEY))
     c2 = CallChain()
     c2.record(PAYEE, "mcp:tools/research.fetch", "fetch", {"filing": "1"}, {"pages": 12})
     r2 = sign_receipt(PAYEE_KEY, build_receipt(task2, c2, {"covered": 6}))

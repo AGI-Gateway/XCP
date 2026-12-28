@@ -161,18 +161,18 @@ def _message(rec: dict[str, Any]):
 
 
 def sign(rec: dict[str, Any], private_key: str) -> dict[str, Any]:
-    from eth_account import Account
+    from protocol.signing import sign as _sign
     bad = problems(rec)
     if bad:
         raise PurposeError("; ".join(bad))
-    sig = Account.sign_message(_message(rec), private_key=private_key).signature.hex()
-    return {**rec, "signature": sig if sig.startswith("0x") else "0x" + sig}
+    sig = _sign(_message(rec), private_key)
+    return {**rec, "signature": sig}
 
 
 def signer_of(rec: dict[str, Any]) -> Optional[str]:
-    from eth_account import Account
+    from protocol.signing import signer as _signer
     try:
-        return Account.recover_message(_message(rec), signature=rec["signature"]).lower()
+        return _signer(_message(rec), rec["signature"])
     except Exception:
         return None
 
@@ -194,7 +194,11 @@ class Register:
     @staticmethod
     def load(records: Any, signers: Iterable[str],
              now: Optional[int] = None) -> "Register":
-        trusted = {s.strip().lower() for s in signers if s.strip()}
+        from protocol.signing import SigningError, names
+        try:
+            trusted = names(signers, "XCP_PURPOSE_SIGNERS")
+        except SigningError as e:
+            raise PurposeError(str(e))
         if not trusted:
             raise PurposeError("no trusted signer: set XCP_PURPOSE_SIGNERS to the "
                                "addresses of the people who may set a purpose")

@@ -34,6 +34,11 @@ gateway:
     requests: {cpu: 100m, memory: 128Mi}
     limits:   {cpu: "1",  memory: 512Mi}
 
+# prefer | require. require refuses every connection, in or out, whose keys are agreed
+# with an elliptic curve alone, and every signature without an ML-DSA half. Check first
+# that agents, tool servers and Redis can: docs/post-quantum.md.
+postQuantum: prefer
+
 # Lets several gateways count as one: retries, budgets, approvals, limits, sessions,
 # revocations and tiers. Without it, each replica allows the full amount.
 sharedState:
