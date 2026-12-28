@@ -21,12 +21,8 @@ def NOW() -> int:
     """
     Read the clock when a test runs, not when this module is imported.
 
-    It used to be a module-level constant, and a grant minted at NOW + 60 was
-    therefore already expired by the time the test ran: pytest imports every
-    module during collection, and once the whole suite took longer than a
-    minute this test failed for reasons that had nothing to do with the OAuth
-    bridge. It passed in isolation and failed in the suite, which is the
-    shape of bug that trains people to re-run rather than look.
+    pytest imports every module during collection, so a grant minted at import time
+    plus 60 seconds has expired before a long suite reaches this file.
     """
     return int(time.time())
 

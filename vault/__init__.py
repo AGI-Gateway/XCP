@@ -2,7 +2,7 @@
 vault — secret references and identity providers.
 
 This package stores POINTERS to credentials, never credentials. See
-vault/README.md for the rule and how it is enforced.
+docs/vault.md for the rule and how it is enforced.
 """
 from .refs import (SecretRef, Secret, Vault, VaultConfig, Backend,
                    VaultError, SecretNotFound, scan_for_secrets,

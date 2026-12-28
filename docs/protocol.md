@@ -2,7 +2,7 @@
 
 This document specifies the wire-level contract of the reference implementation:
 the headers, the session and mandate flow, and the scope grammar. It follows
-`draft-xcp-core-00`; where the draft and this code differ, the code is
+`draft-xcp-trust-envelope`; where the draft and this code differ, the code is
 the source of truth for this repository.
 
 > XCP and the ERC-8004x Session Registry are draft proposals. Field names and
@@ -62,7 +62,7 @@ A JSON object (compact) proving authorization for the specific action:
   as unpadded base64url, those 65 bytes, the ML-DSA-65 public key (1952) and an ML-DSA-65
   signature (3309, context `XCP`) of the same bytes the classical one hashes. Both must
   hold. The `delegator` is then `0x<address>+mldsa65:0x<Keccak-256 of the public key>`.
-  See [post-quantum cryptography](post-quantum.md)
+  See [post-quantum cryptography](https://github.com/AGI-Gateway/XCP/blob/main/post-quantum.md)
 
 A mandate counts only if its delegator is trusted: listed in
 `XCP_MANDATE_SIGNERS`, or committed to in the session's on-chain mandate root.

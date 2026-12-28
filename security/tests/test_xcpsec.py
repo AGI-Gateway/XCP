@@ -10,7 +10,6 @@ Proves each defense actually blocks what it claims to and allows what it should.
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -35,7 +35,7 @@ const (
 var (
 	legacyVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
 	named          = map[string]string{"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
-	info           = obj("name", text("xcp-gateway"), "version", text("0.1.0"))
+	info           = obj("name", text("xcp-gateway"), "version", text("0.2.0"))
 	plainValue     = regexp.MustCompile(`^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$`)
 	codedValue     = regexp.MustCompile(`(?s)^=\?base64\?(.*)\?=$`)
 	fieldName      = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")

@@ -233,9 +233,6 @@ curl -H "Authorization: Bearer $XCP_ADMIN_TOKEN" https://your-node/admin/revoke 
 
 !!! danger "Unset means disabled, not open"
     With no `XCP_ADMIN_TOKEN` the administrative endpoints refuse everything.
-    This was a real finding: the kill switch previously accepted a footprint
-    from anyone who could reach the port, so one unauthenticated request could
-    revoke any agent on the node.
 
 `XCP_ALLOW_INSECURE_PEERS=1` disables the SSRF guard on peer-record fetches,
 permitting plain HTTP and **any** private or loopback address. **Local
@@ -262,10 +259,8 @@ XCP_PEER_CA_BUNDLE=/etc/xcp/internal-roots.pem
 ```
 
 !!! warning "Do not reach for XCP_ALLOW_INSECURE_PEERS here"
-    It used to be the only way to reach a private peer, and it is the wrong
-    one. It also accepts plain-HTTP peering, and the production profile refuses
-    to start with it set — so a private federation could not run the profile at
-    all. `XCP_PRIVATE_PEER_CIDRS` is the half of it that is safe in production.
+    It also accepts plain-HTTP peering, and the production profile refuses to
+    start with it set. `XCP_PRIVATE_PEER_CIDRS` is what is safe in production.
 
 ### What declaring a range does and does not buy
 
@@ -666,12 +661,11 @@ can run privately now and anchor the same charter later without recomputing
 anything, or run both at once off one root. Nothing above requires a chain, and
 the test suite asserts the two implementations agree rather than assuming it.
 
-### What a private federation now covers
+### What a private federation covers
 
 Reachability, trust anchoring, cluster membership, gated discovery,
 cross-boundary delegation, site locality with data residency, and one egress
-gateway for the estate. That is the list this section used to end by saying was
-outstanding.
+gateway for the estate.
 
 What it still is not: audited by anyone paid to put their name on the result,
 and deployed anywhere in anger. `ROADMAP.md` has what comes next; nothing on it
@@ -787,8 +781,7 @@ running without a control you asked for.
 | `sealed mode needs a persistent key` | `XCP_SEAL_PRIVATE` unset on a sealed wrapper | set it, or `XCP_SEAL_EPHEMERAL=1` if you accept that restarting invalidates every sealed credential |
 
 The temptation is to disable the control to get the process up. That converts a
-loud failure into a silent one, which is how the packaged gateway once shipped
-with abuse controls absent and nobody noticed.
+loud failure into a silent one.
 
 ---
 
@@ -895,7 +888,7 @@ attack the gateway successfully repelled.
 | `xcp.verify.duration` | p95 above ~2 ms — the crypto fast path was lost |
 | `xcp.peers` | drops — a peer revoked or became unreachable |
 
-`xcp.verify.duration` is the canary for the 35× pure-Python ECDSA regression: it
+`xcp.verify.duration` is the canary for falling back to pure-Python ECDSA, which is 35× slower: it
 sits near 0.19 ms healthy and ~6.5 ms broken.
 
 !!! danger "Telemetry is a data-export path"

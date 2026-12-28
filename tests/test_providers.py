@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from providers import (MCPConnection, ModelProvider, ToolCallStyle, Transport,
-                       register_connection, register_model, connections, models,
+                       register_connection, register_model, models,
                        get_connection, get_model, scope_for_model_call,
                        apply_to_firewall, load_builtin, export, reset,
                        RegistryError)

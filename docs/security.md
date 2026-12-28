@@ -36,7 +36,7 @@ OWASP's prescription for MCP01. That holds where the gateway ends TLS itself. Th
 agent's own retries are told apart by `Idempotency-Key`, and only if it sends one
 (`XCP_REQUIRE_RETRY_KEY`).
 
-Signatures and connections can be [post-quantum](post-quantum.md).
+Signatures and connections can be [post-quantum](https://github.com/AGI-Gateway/XCP/blob/main/post-quantum.md).
 
 ### Accounting — what happened, provably
 *Addresses OWASP MCP08 (Lack of Audit/Telemetry).*
@@ -138,12 +138,47 @@ downgrade, anonymous callers, cross-connection token replay).
 - **On-chain confidentiality.** Only mandate *roots* and binding metadata are
   public. Mandate contents and business data stay off-chain (leaves are hashed
   into the root). Don't put secrets in fields that reach the chain.
-- **A signature shows who said something, not that it is true.** What each proof
-  shows, and how fast a revocation reaches each gateway, is in
-  [the external review](external-review.md#what-each-proof-shows).
-- **This is draft, unaudited code.** It demonstrates the protocol and passes its
-  own tests. It has not had an independent security audit. Pin to a released spec
-  and get a review before production.
+- **This is draft, unaudited code.** Its authors have attacked it, two AI models have read
+  the source, and every gap found has a test. No person or firm outside the project has
+  audited it, and nobody outside has tried to break into a running deployment. Get a review
+  before production: the [review pack](https://github.com/AGI-Gateway/XCP/blob/main/review-pack.md) is where to start.
+
+## What each proof shows
+
+A signature shows who said something. It does not make it true, and none of these follows
+from another.
+
+| Question | What answers it | Who says so |
+|---|---|---|
+| Was it allowed? | The gateway's journal | The gateway |
+| Did the other node take it on, or do it? | A signed [delegation statement](protocol.md) | The other node |
+| Did the tool server do it? | Nothing. MCP answers are unsigned | — |
+| What was handed over? | A [receipt](receipts.md) | The payee |
+| Did the payer accept it? | The payer's signature on that receipt | The payer |
+| Did money move? | The payment rail, never XCP | The rail |
+| Is the result any good? | A person, or a test of yours | Whoever checks |
+
+## How fast a revocation works
+
+| Where the agent calls | A kill or revocation is obeyed |
+|---|---|
+| The gateway it was made at | By the next call |
+| Other Python gateways on the same `XCP_SHARED_STATE` | By the next call. If Redis cannot be reached, calls are refused |
+| Other gateways without shared state | Never. Tell each one |
+| The registry contract, with a verifier (`XCP_VERIFY_URL`) | Within `XCP_CACHE_TTL`, 30 seconds unless changed, after the block |
+| A group of compiled gateways | The one that hears it tells the agent's home, which decides every call |
+| Node gateways | They obey the shared list. A kill made at a Node gateway is not seen by the others |
+| Peers in other organisations | They are not told about agents. A ticket already sent is good for up to two minutes, once |
+| A mandate or OAuth token that runs out | By the next call |
+
+A call that has already left cannot be called back.
+
+## Credentials for upstream servers
+
+The gateway never reads an `XCP-Upstream-Credential`: what it does not read it cannot leak.
+So it cannot tell whom an ordinary key was issued for. It checks the destination the agent
+names. Only a [sealed](https://github.com/AGI-Gateway/XCP/blob/main/vault.md) credential is tied to one server by cryptography, and
+`XCP_SEALED_CREDENTIALS_ONLY=1` refuses every other kind.
 
 ## Reporting
 

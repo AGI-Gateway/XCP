@@ -4,8 +4,7 @@ federation.statement — what became of a delegation, in the words of whoever di
 A sender can prove that it was allowed to delegate. That the destination took the work, or
 did it, only the destination can say, and an unsigned answer is the sender's word again
 once it has been passed on. So the destination signs each step for one ticket, and the
-sender's gateway reports a step only if that signature holds. Found by external review
-(XCP-EA-05).
+sender's gateway reports a step only if that signature holds.
 
     authorized   this gateway permitted it                      its own journal
     delivered    the destination answered, and proved nothing   nothing more

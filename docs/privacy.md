@@ -131,9 +131,8 @@ xcp privacy reconcile --no-ai-act  # assumes you do not
 
 !!! danger "Six months is not 180 days"
     Six **calendar** months runs to 184 days. A 180-day retention default sits
-    under the Art. 26(6) floor while looking entirely reasonable. This codebase
-    shipped exactly that defect until it was caught on review; `security_audit`
-    is now 190 days.
+    under the Art. 26(6) floor while looking entirely reasonable. `security_audit`
+    is 190 days.
 
 **The floor is opt-in, deliberately.** Most deployments do not front a high-risk
 AI system, and raising everyone's retention to a floor they do not owe trades an

@@ -1,8 +1,8 @@
 # Asking for a review
 
 XCP decides whether an AI agent may make a call, and records what it did. It has had a lot
-of testing by the people and tools that wrote it, and no review by anyone else. We'd like
-one, and this page says what would help most.
+of testing by the people and tools that wrote it, and two AI models have read the source. No
+person outside the project has reviewed it. We'd like that, and this page says what would help most.
 
 ## Where a mistake would matter most
 
@@ -25,7 +25,7 @@ We'd especially like a second opinion on two choices:
 
 ## What you'd be working with
 
-Over 1,200 tests, every claim listed with its evidence in the [review pack](review-pack.md),
+About 1,400 tests, every claim listed with its evidence in the [review pack](review-pack.md),
 and our known gaps written down there. `make test` runs offline once dependencies are
 installed. Please name the commit you reviewed.
 

@@ -24,7 +24,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 pytest.importorskip("cryptography.hazmat.primitives.asymmetric.mldsa")
 from eth_account.messages import encode_defunct     # noqa: E402
 
-from protocol import mandate as M, pq, signing as S  # noqa: E402
+from protocol import mandate as M, signing as S  # noqa: E402
 
 A = "0x" + "11" * 32
 KEY = A + S.MARK + "0x" + "22" * 32

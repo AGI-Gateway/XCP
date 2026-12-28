@@ -60,16 +60,14 @@ Status: XCP and ERC-8004x are draft proposals.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from dataclasses import dataclass, field, asdict
 from enum import IntEnum
-from typing import Any, Iterable, Optional
-from protocol.hashing import digest as _canonical_digest
+from typing import Any, Optional
+from protocol.hashing import digest
 
 try:
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -81,16 +79,6 @@ NODE_SPEC_VERSION = "0.1-draft"
 # far it may travel at all. Both are deliberately conservative.
 DECAY_PER_HOP = 0.5
 MAX_HOPS = 3
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:
@@ -173,9 +161,7 @@ class NodeRecord:
 
     def __post_init__(self) -> None:
         # Advertise what we speak on EVERY construction path, not just the
-        # helper. A record built directly by a gateway used to carry no
-        # versions at all, which silently disabled negotiation for real nodes
-        # while the library tests kept passing.
+        # helper: a record without versions silently disables negotiation.
         if not self.protocol_versions:
             try:
                 from protocol import SUPPORTED

@@ -1,13 +1,10 @@
 """
 test_docs.py — documentation that disagrees with the code is a defect.
 
-Two kinds of drift, both of which have actually happened here:
+Two kinds of drift:
 
-  1. **Figures quoted in prose going stale.** The README's catalogue counts
-     disagreed with `connectors/snapshot/servers.json` across three separate
-     sessions: nine of the twenty category figures were wrong, and the total
-     was 9,576 against a real 9,555. Nobody notices, because a number in a
-     README is not executed. These tests execute it.
+  1. **Figures quoted in prose going stale.** A number in a README is not
+     executed, so nobody notices when it is wrong. These tests execute it.
 
   2. **Generated assets drifting from their source.** `docs/diagrams.md` and
      `docs/diagrams/*.svg` are produced from `docs/diagrams.html`. A figure
@@ -115,12 +112,11 @@ def test_the_diagrams_are_linked_above_the_fold():
 
 def test_the_site_serves_both_the_index_and_the_narrative():
     """
-    These collided twice while being wired up. With mkdocs directory URLs on,
+    With mkdocs directory URLs on,
     docs/diagrams.md is served at /diagrams/ and its relative image paths gain
     a level, so every figure 404s on the site while rendering correctly on
-    GitHub -- the worse way round for a defect to be found. With them off,
-    diagrams.md renders to diagrams.html and collided with the narrative file
-    of the same name, which mkdocs silently excluded.
+    GitHub. With them off, diagrams.md renders to diagrams.html, so the narrative
+    needs another name or mkdocs silently leaves it out.
     """
     nav = (ROOT / "mkdocs.yml").read_text()
     assert "use_directory_urls: false" in nav, (
@@ -222,12 +218,11 @@ def test_the_project_has_one_full_name():
     old = re.compile(r"(Multi-Model\s+(Secure\s+)?|e?xtended\s+)Context\s+Protocol", re.I)
     files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
                            check=True).stdout.splitlines()
-    # The changelog says what the names used to be.
-    stale = [f for f in files if f not in ("CHANGELOG.md", "tests/test_docs.py")
+    stale = [f for f in files if f != "tests/test_docs.py"
              and (ROOT / f).is_file() and old.search((ROOT / f).read_text(errors="ignore"))]
     assert not stale, f"an old full name is still in {stale}"
     for f in ("README.md", "docs/index.md", "docs/architecture.md",
-              "rfc/draft-xcp-trust-envelope-00.txt"):
+              "rfc/draft-xcp-trust-envelope-01.txt"):
         assert "eXtended Control Protocol" in (ROOT / f).read_text(), f
 
 

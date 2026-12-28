@@ -30,10 +30,8 @@ from __future__ import annotations
 import json
 import os
 import random
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -41,8 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from federation.routing import (CROSS_SITE_COST, DEFAULT_TOLERANCE,  # noqa: E402
-                                Effect, PeerMetrics, Policy, RoutingError,
+from federation.routing import (CROSS_SITE_COST, Effect, PeerMetrics, Policy, RoutingError,
                                 admissible, concentration, score, select)
 
 
@@ -302,7 +299,7 @@ def test_the_reduced_record_withholds_the_egress_map():
 
 
 def test_the_federation_finds_peers_that_serve_a_server():
-    from federation import Federation, PeerTrust
+    from federation import Federation
     fed = Federation(self_domain="dc0.internal", self_node_id="0x" + "00" * 32)
     fed.add_verified_peer("dc1.internal", "0x" + "11" * 32,
                           "https://dc1.internal", site="dc1",

@@ -2,13 +2,11 @@
 
 ## Container image
 
-One image, three roles. Three separate images drifted once — the gateway build
-shipped without the modules the gateway had grown to import, so abuse controls
-and the argument firewall were silently absent in the only artifact anyone would
-actually deploy. One image with a role selector cannot drift that way.
+One image for every role, so that no role can miss a module another one has.
 
 ```bash
 docker run -e ROLE=gateway  -p 8080:8080 ghcr.io/agi-gateway/xcp
+docker run -e ROLE=fast     -p 8080:8080 ghcr.io/agi-gateway/xcp
 docker run -e ROLE=server   -p 9001:9001 ghcr.io/agi-gateway/xcp
 docker run -e ROLE=verifier -p 8500:8500 ghcr.io/agi-gateway/xcp
 ```

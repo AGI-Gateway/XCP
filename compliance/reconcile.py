@@ -20,8 +20,8 @@ the reasoning where an auditor will look for it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any
 
 from privacy.retention import CLASSES, DAY, AI_ACT_LOG_FLOOR
 

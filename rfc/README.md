@@ -1,57 +1,38 @@
-# Internet-Draft
+# Internet-Drafts
 
-`draft-xcp-trust-envelope-00.txt` — XCP specified as a trust encapsulation
-layer over TLS.
+Two drafts, kept with the code they describe. **Neither has been submitted.** They have no
+standing in the IETF and no review there.
 
-## The architectural claim, and its limit
+| Draft | What it describes | Implemented |
+|---|---|---|
+| [`draft-xcp-trust-envelope-01`](draft-xcp-trust-envelope-01.txt) | XCP as this repository carries it: signed header fields over HTTP and TLS 1.3 | By the gateways, except the parts its Appendix A names |
+| [`draft-agigateway-agentproto-xcp-00`](draft-agigateway-agentproto-xcp-00.txt) | The next step: TCP's method for connections between agents. Numbered actions, a seal over a stack of signed layers, and nesting | Only by the codec here, `xcp_segment.py` |
 
-OSI layers are defined by **encapsulation**: each wraps the PDU above. A
-protocol that annotates rather than wraps is not a layer, however useful it is.
+The second is written as input for the IETF's
+[Agent Communication Protocols](https://datatracker.ietf.org/wg/agentproto/about/) group.
 
-XCP earns the layering claim because `XCP-Request-Credential` commits to the
-payload it carries through a binding digest over method, target and body. The
-authorization cannot be detached from the request it authorizes. That is a real
-encapsulation relationship, and it is the **only** basis on which the draft
-makes the claim.
+## The claim, and its limit
 
-Position is directly analogous to TLS:
+A protocol is a layer if it **encapsulates**: it wraps what is above it, and does not only
+annotate it. XCP's credential commits to the method, the target and the body of the request it
+carries, so the permission cannot be lifted off and put on another request. TLS secures the
+**channel**; XCP states the authority for the **action** taken over it. It builds on OAuth 2.0
+and does not replace it.
 
-| | secures |
-|---|---|
-| TLS | the authenticity of the **channel** |
-| XCP | the authority of the **action** taken over it |
+## Change a draft
 
-## On "Layer 8"
+The `.xml` is the source. The `.txt` is made from it:
 
-The draft does **not** propose adding one. Layer 8 — the human — already exists
-and is where authority originates. What was missing is any means of *addressing*
-it: no protocol field has ever named the person on whose behalf a packet was
-sent.
+```bash
+pip install xml2rfc
+xml2rfc --text rfc/draft-agigateway-agentproto-xcp-00.xml
+python rfc/xcp_segment.py selftest
+python tests/test_drafts.py            # the drafts say what the code does
+```
 
-XCP's contribution is narrower and more defensible than "a new layer": it makes
-the existing Layer 8 machine-legible. The Principal becomes a named, bounded,
-revocable participant rather than an assumption behind the stack.
+## Before submitting
 
-A reviewer would reject the stronger claim, and correctly.
-
-## Status
-
-Not submitted. No IETF consensus, no working group, no review. The draft is
-written to IETF conventions so it can be read by people who expect them, not to
-imply standing it does not have.
-
-Appendix A states the one piece of real evidence: a second implementation, in
-Node, written against this document rather than ported, passes the conformance
-suite. That is the only available test of whether the specification is
-implementable from the text.
-
-## Appendix B — resolutions
-
-| | disposition |
-|---|---|
-| **Credential lifetime** | resolved against [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) (DPoP), which solves a closely related problem and declines to fix a figure. Deployed DPoP has converged on a 60s window with ~30s skew; the draft adopts that rather than asserting its own. 300s becomes a ceiling, not the default. |
-| **Classification mechanism** | resolved by deferral, with [RFC 9334](https://www.rfc-editor.org/rfc/rfc9334) (RATS) as precedent — architecture and appraisal policy belong in separate documents. The draft adopts RATS vocabulary so a future document can be written against established terms. |
-| **Independent security analysis** | **not resolved, and not resolvable by citation.** Kept rather than deleted, with the four most likely locations of an error named so review is tractable. |
-
-The third is the one that matters. No amount of referencing other people's work
-substitutes for someone competent attacking this one.
+- The IETF wants a person as author. Put the name and address in the `<author>` element, and
+  that name in the draft's own name (`draft-<surname>-agentproto-xcp-00`).
+- Submission grants the IETF Trust rights under BCP 78, and requires disclosure of patents you
+  know of (BCP 79).

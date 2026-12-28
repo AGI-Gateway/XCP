@@ -19,7 +19,7 @@
 //   protoc --java_out=. --grpc-java_out=. xcp_streams.proto   (protoc-gen-grpc-java)
 //
 // Status: XCP and the ERC-8004x Session Registry are draft proposals. This
-// contract matches draft-xcp-core-00 and is subject to change.
+// contract matches draft-xcp-trust-envelope and is subject to change.
 
 syntax = "proto3";
 

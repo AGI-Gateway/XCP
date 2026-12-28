@@ -23,8 +23,8 @@ sys.path.insert(0, str(ROOT))
 
 from eth_account import Account
 
-from trustfirewall import (TrustFirewall, ServerClass, Effect, mint, verify,
-                           scope_for, corpus_matrix, new_flow,
+from trustfirewall import (TrustFirewall, ServerClass, mint, verify,
+                           scope_for, new_flow,
                            H_MCP_METHOD, H_MCP_NAME, H_XCP_CREDENTIAL,
                            MCP_SPEC_TARGET)
 
@@ -146,7 +146,7 @@ def main() -> int:
     line("A0 read from same server", d0r.effect.name.lower())
 
     # ── 7. MRTR ──
-    rule(f"7 · MRTR — one logical call, several round trips")
+    rule("7 · MRTR — one logical call, several round trips")
     flow = new_flow()
     line("flow id", flow)
     line("round trip 1", "input_required → server asks 'delete this row?'")

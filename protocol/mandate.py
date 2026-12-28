@@ -1,10 +1,8 @@
 """
 protocol.mandate — one definition of a signed mandate, for everyone who reads one.
 
-The client signed mandates, the verifier recovered the signature and compared it
-with nothing, and the gateway never looked. An agent could write its own
-permissions and all three agreed they were in order. This module is now the only
-place a mandate is built or judged, so they cannot disagree again.
+The client, the verifier and the gateways all use this module, so they cannot disagree
+about what a good mandate is.
 
 WHAT MAKES A MANDATE GOOD
 -------------------------

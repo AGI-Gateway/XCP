@@ -87,11 +87,11 @@ class Journal:
         with self._lock:
             fcntl.flock(self._f, fcntl.LOCK_EX)
             try:
-                self._catch_up(starting=True)
+                self._catch_up()
             finally:
                 fcntl.flock(self._f, fcntl.LOCK_UN)
 
-    def _catch_up(self, starting: bool = False) -> None:
+    def _catch_up(self) -> None:
         """Find the last line, which another worker may have written."""
         size = os.fstat(self._f.fileno()).st_size
         if size == self._end:

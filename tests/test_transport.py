@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from federation.transport import (TransportReceipt, EpochCommitment, RoutingLedger,
+from federation.transport import (TransportReceipt, RoutingLedger,
                                   RouteClass, sign_receipt, verify_receipt,
                                   merkle_root, merkle_proof, verify_proof,
                                   bucket_count, prove_bad_signature,

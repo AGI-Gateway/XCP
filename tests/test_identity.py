@@ -1,9 +1,8 @@
 """
 test_identity.py — a node identity that survives certificate rotation.
 
-Identity used to be the certificate footprint, which made it an ephemeral
-credential: every Let's Encrypt renewal produced a stranger, orphaned peers, and
-invalidated attestations others had issued. These tests pin the fix.
+If identity were the certificate footprint, every renewal would produce a stranger,
+orphan peers, and invalidate attestations others had issued.
 
     python tests/test_identity.py
 """

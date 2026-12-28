@@ -30,11 +30,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional
 
-from .refs import SecretRef, Backend, VaultError
+from .refs import SecretRef, Backend
 
 
 class AuthMethod(str, Enum):
-    """How a party proves identity. See vault/README.md for the full matrix."""
+    """How a party proves identity. See docs/vault.md for the full matrix."""
     OIDC = "oidc"                       # OpenID Connect (OAuth 2.0 + identity)
     OAUTH2_AUTH_CODE = "oauth2_auth_code"       # + PKCE, for user-present flows
     OAUTH2_CLIENT_CREDS = "oauth2_client_creds" # service-to-service

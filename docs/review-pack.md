@@ -2,7 +2,7 @@
 
 This is the starting point for an independent review of XCP. It states what XCP
 promises, where in the code each promise is kept, what it deliberately does not
-defend against, and what a first pass of adversarial testing found. XCP has **not**
+defend against, and what our own adversarial testing covers. XCP has **not**
 had an independent audit; this pack is written to make one cheaper, not to stand in
 for it.
 
@@ -10,8 +10,7 @@ Everything here is reproducible offline. `make test` runs the whole suite; the t
 files named below are the evidence for each claim.
 
 If you are thinking of reviewing it, start with [what we'd like you to look
-at](review-request.md). An AI model's reading of the source, and what we did about each
-finding, is in [the external review](external-review.md).
+at](review-request.md).
 
 ## What XCP promises
 
@@ -58,23 +57,19 @@ Run on the current tree. Reproduce with the commands shown.
   findings. The medium findings are `urllib` fetch sites in the CLI, triage and
   connector-loading code, none on the request path. The two that fetch third-party
   specifications (`connectors/sources.py`, `xcp wrap`) check every redirect hop; the
-  rest call node addresses the operator supplies and are not guarded. The guard
-  resolves a name before the fetch resolves it again, so DNS rebinding between the two
-  is not prevented on these two paths.
+  rest call node addresses the operator supplies and are not guarded. DNS rebinding is
+  prevented for peers, which are reached at the address that was checked, and not on
+  these two paths.
 - **Secrets** — `detect-secrets` and a history scan: no live credentials. The matches
   are template placeholders (`connectors/catalog/*.yaml`), test fixtures, and the
   documented dev-only keys called out in `SECURITY.md`.
 - **Supply chain** — the published image is pinnable by digest and the release
   workflow signs it; see `.github/workflows/release.yml` and `tests/test_packaging.py`.
 
-The one credential a reviewer should note is operational, not in the code: a GitHub
-token was exposed in plaintext earlier in this project's life and carries admin and
-delete scopes. It must be rotated; it is not used by any code here.
-
 ## Adversarial, red-team and penetration testing
 
-A first pass took the view of each foothold a reviewer cares about. The scenarios are
-encoded as regression tests in `tests/test_adversarial.py` — each asserts the attack
+These take the view of each foothold a reviewer cares about. The scenarios are
+encoded as tests in `tests/test_adversarial.py` — each asserts the attack
 is **refused** — and the live-gateway equivalents are in `tests/test_lane.py`,
 `tests/test_oauth.py` and `tests/test_private_federation.py`. A sample of the defences
 was mutation-checked (removed, to confirm a test fails); not every row below was.
@@ -89,34 +84,26 @@ was mutation-checked (removed, to confirm a test fails); not every row below was
 | Hostile position on the network | Aim the gateway at cloud metadata or loopback, even inside a declared private range; smuggle credentials in a URL; use plain HTTP | Refused by the egress guard |
 | Anyone on the port | Call an admin endpoint without the token | Refused; the token compare is constant-time |
 
-Nothing in this pass produced an escalation. That is a statement about this code and
+None of these produces an escalation. That is a statement about this code and
 these tests, not a clean bill of health: the review is what establishes that.
 
-### Second pass: driving the running apps
+### Hostile requests to the running apps
 
-Sending hostile requests to the gateway and verifier found gaps the first pass missed.
-Each is fixed, with a test in `tests/test_hardening.py`.
+| Attack | What stops it | Test |
+|---|---|---|
+| A body of any size, or one that trickles in for ever | Size caps before reading; time limits for headers and body | `test_hardening.py` |
+| Slow calls or connections that pile up | Limits in flight for each agent, and on connections | `test_hardening.py`, `test_limits.py` |
+| A revoked agent that spells its footprint differently | One canonical form for the kill switch and the chain read | `test_hardening.py` |
+| Malformed or wrongly typed input, to any gateway | A 400, never a crash | `test_hardening.py` |
+| A specification that puts code or paths into a generated wrapper | Specification text is data; path values are escaped | `test_hardening.py` |
+| Replicas that each allow the full budget | Shared counts and kills | `test_shared.py` |
 
-| Gap | Effect before the fix |
-|---|---|
-| No size cap before reading a body | Anyone on the port could make a node buffer any amount; a 40 MB footprint opened a session |
-| Concurrency limits defined but never applied | Slow calls could pile up without limit |
-| Revocation compared raw strings, the chain read truncated to 32 bytes | With an on-chain verifier, a revoked agent could respell its footprint and pass |
-| Malformed or wrongly typed input | 500 errors |
-| Redirects not re-checked on specification fetches | A public host could send the fetch to an internal address |
-| Node gateways did not handle `null` or a malformed URL | One unauthenticated request ended the process |
-| Node gateways and generated wrappers had no concurrency limit, and incomplete size limits | As for the Python gateway |
-| Specification text pasted into generated wrappers | A hostile API specification could run code on the machine that ran its wrapper |
-| Path values pasted unescaped by generated wrappers | A call allowed to one endpoint could reach another with the same credential |
+### Whose word is taken for what
 
-A third pass closed what the second left open:
-
-| Gap | Effect before the fix |
-|---|---|
-| Hearth did not ask whether a trusted person signed the mandate | With no signers set, or in observe posture, an agent that wrote its own could stand in Hearth |
-| Node gateways did not check signatures or certificates | An agent could write its own permissions, or use another's |
-| Replicas each kept their own counts and kills | Twice the budget, and a killed agent could use the other replica |
-| A request could trickle in for ever | Slow callers could hold connections open |
+`tests/test_trust_boundary.py`: a credential that claims a higher tier or somebody else's
+certificate, the same credential or ticket twice, a ticket for one tool used for another, a
+peer whose name changes its address after the check, a relayed answer that was altered on
+the way, an escrow released by a stranger, and errors that would name internal hosts.
 
 ## What XCP does not defend against
 
@@ -140,8 +127,8 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
   load balancer or network rules for that.
 - **Sharing stops at some edges.** A kill made by a Node gateway is not seen by the Python
   ones, and connections are counted per process.
-- **Wrappers generated before this change do not have its fixes.** Generate them again.
-- **The Node gateways are study pieces.** They now verify mandate signatures and
+- **Generated wrappers do not update themselves.** Generate them again after an upgrade.
+- **The Node gateways are study pieces.** They verify mandate signatures and
   certificates, keep Hell and Hearth apart, and refuse anything in Heaven, but have no
   policy, brakes, journal or OAuth. Signatures are checked with `@noble/curves` 2.3.0, a
   release its authors say Trail of Bits audited. The layout of what is signed was written
@@ -155,7 +142,8 @@ Stated plainly so a reviewer spends time where it matters, and expanded in
 pip install -r requirements.txt
 make test                                   # the whole suite
 python tests/test_adversarial.py            # the scenarios above
-python tests/test_hardening.py              # the second pass
+python tests/test_hardening.py              # hostile requests
+python tests/test_trust_boundary.py         # whose word is taken for what
 pip install pip-audit bandit detect-secrets
 pip-audit -r requirements.txt
 bandit -r core trust telemetry protocol policy trustfirewall federation security/xcpsec

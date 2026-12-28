@@ -240,7 +240,7 @@ def cmd_tier(args: argparse.Namespace) -> int:
     ok(f"session ttl      {tpl.ttl_seconds // 3600}h")
     ok(f"posture          {tpl.posture}")
     ok(f"settlement       {tpl.settlement}"
-       + (f" (receipt required)" if tpl.requires_receipt else ""))
+       + (" (receipt required)" if tpl.requires_receipt else ""))
     ok(f"rails            {', '.join(tpl.rails_list()) or 'none'}")
     ok(f"spend cap        {'no protocol cap' if tpl.spend_cap_minor == 0 else tpl.spend_cap_minor}")
     ok(f"scopes           {', '.join(tpl.scopes)}")

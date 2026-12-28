@@ -76,13 +76,6 @@ from `unknown` to `probed` in the [Trust Firewall](trust-firewall.md).
 The report serialises to JSON for exactly that: it is an input to somebody else's
 trust decision, not a certificate to display.
 
-## It has already found bugs
-
-Running it against this repository's own gateway immediately surfaced that
-unauthenticated calls were rejected **before** the rate limiter ran — so an
-attacker could flood the `401` path indefinitely, and every rejection still cost
-a registry lookup. That is fixed; the clause that caught it is `XCP-SEC-001`.
-
 ## Status
 
 Draft, and clause numbering will change. Adding a check is a pull request against

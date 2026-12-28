@@ -32,7 +32,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 # This library is also used by itself, with the repository not on the path.
 sys.path.append(str(Path(__file__).resolve().parents[2]))

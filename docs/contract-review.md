@@ -1,29 +1,21 @@
 # Contract review
 
-**This is not an independent audit.** It is a record of compiling and executing
-the contracts for the first time, and what that surfaced. An external audit is
-still required before these hold anything of value — see
+**No independent audit has been made of these contracts.** This page says what they
+guarantee, what was checked, and which decisions a reviewer should challenge. An audit is
+required before they hold anything of value: see
 [Status](#status-and-what-is-still-missing).
 
-## Findings
+## What they guarantee
 
-| id | severity | finding | status |
-|---|---|---|---|
-| NR-1 | low | The hand-maintained `SessionRegistry.abi.json` was incomplete: four public-variable getters (`MAX_TTL`, `agentController`, `controllerOf`, `isGuardian`) were absent, so a client could not read state the contract exposes. | fixed — ABIs are generated, never hand-edited |
-| NR-2 | **high** | `challengeDoubleClaim` recorded a route id on a bare call. A stranger could poison an arbitrary id, then slash the honest node that later billed it legitimately. | fixed — Merkle membership is verified *before* the id is recorded |
-| NR-3 | medium | 80% of every slashed bond was permanently unreachable and undocumented — it looked like stuck funds rather than a decision. | fixed — tracked in `totalForfeited`, and burning it is now the stated design |
-| NR-4 | **high** | No unbond path. Stake was unrecoverable even for an honest operator, so nobody rational would bond, which removes the Sybil resistance the bond exists to provide. | fixed — `requestUnbond` / `withdrawBond` with a cooldown longer than the challenge window |
+Each has a test in `tests/test_contracts.py`, which compiles and runs the contracts.
 
-NR-2 and NR-4 were found by *executing* the contract, not by reading it. That is
-the argument for the test suite existing at all.
-
-### A correction
-
-A first pass reported that the ABI declared a function the contract did not
-have. That was wrong: the diff had compared against `ISessionRegistry`, the
-interface, rather than the contract. The real problem was the opposite — missing
-entries, not phantom ones. Recorded because a security note that overstates a
-finding is its own kind of defect.
+- **A challenge needs proof.** `challengeDoubleClaim` verifies Merkle membership before it
+  records a route id, so a stranger cannot poison an id and slash the honest node that
+  bills it later.
+- **A bond can be withdrawn.** `requestUnbond` and `withdrawBond`, after a cooldown longer
+  than the challenge window.
+- **Forfeited stake is accounted for** in `totalForfeited`.
+- **The ABIs match the source.** They are generated, and CI fails if they drift.
 
 ## Design decisions a reviewer should challenge
 

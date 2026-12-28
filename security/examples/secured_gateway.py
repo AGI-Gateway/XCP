@@ -25,7 +25,6 @@ mTLS contexts come from xcpsec.mtls.
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -33,7 +32,7 @@ sys.path.insert(0, str(ROOT / "security"))
 
 from xcpsec import Guard, Trust
 from xcpsec.argfirewall import ArgSpec
-from xcpsec.supplychain import ToolManifest, manifest_digest, sign_manifest
+from xcpsec.supplychain import ToolManifest, sign_manifest
 from xcpsec.contentfirewall import guard_action_source, CapabilityViolation
 
 

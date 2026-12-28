@@ -52,7 +52,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
 
 # Per-request cost in units. Charging every call the same would let the most
@@ -137,15 +137,8 @@ class _Bucket:
         self.tokens = float(burst)
         # NOT time.monotonic(). A bucket must take its reference point from the
         # clock that drives it, and `take()` is handed `now` by its caller. A
-        # caller on its own clock -- a test, a replay, a simulation -- got an
-        # elapsed time measured against this PROCESS'S UPTIME, so the bucket
-        # drained by refill_per_sec for every second the process had been
-        # running. At the global ceiling's refill rate that is billions of
-        # tokens, and the node reported "at capacity" on its first request.
-        #
-        # It presented as a flaky test: it passed on a machine up for less than
-        # the timestamp the caller happened to pass, and failed on one up for
-        # longer. Set on first use instead.
+        # caller on its own clock -- a test, a replay, a simulation -- would get an
+        # elapsed time measured against this process's uptime. Set on first use.
         self.updated: Optional[float] = None
         self.inflight = 0
 

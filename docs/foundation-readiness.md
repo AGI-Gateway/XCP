@@ -75,30 +75,28 @@ Stated plainly, because the blockers above are not the whole picture.
   XCP is aimed precisely there.
 - **It is complementary rather than competitive.** agentgateway (1.8.1, tested in
   December 2026) blocks forged, expired and stolen credentials and tools that were
-  not granted, and its built-in guardrails can refuse a call by its arguments. An
-  earlier version of this page said that needed an external processor; it no longer
-  does. What it has no feature for is what lasts longer than one call: a spending
+  not granted, and its built-in guardrails can refuse a call by its arguments. What it has no feature for is what lasts longer than one call: a spending
   total for a day, a retry that is not a second payment, a mandate a person signed,
   a journal that shows tampering. In a test it ran three 50s against a limit of 100
   a day, and one call twice under one retry key. It is also about 7 times faster
   than XCP's gateway. A proposal that
   positions XCP as a layer *for* an existing AAIF project is far stronger than
   one that positions it against.
-- **Engineering practice is foundation-grade.** 847 tests, a conformance suite
+- **Engineering practice is foundation-grade.** About 1,400 tests, a conformance suite
   with levelled MUST/SHOULD checks, an independent second implementation that
   must pass it, differential testing between the two, a generated protocol
-  contract with 139 cross-language vectors, signed and attested releases,
+  contract with 260 cross-language vectors, signed and attested releases,
   generated configuration and deployment profiles, and a compliance map that
   records its own gaps rather than claiming coverage it lacks.
-- **The chain is no longer a precondition.** `XCP_REGISTRAR` lets a production
-  node run on an ordinary CA or identity provider. This mattered for
-  foundation suitability specifically: a project whose lowest useful tier
+- **No chain is needed.** `XCP_REGISTRAR` lets a production
+  node run on an ordinary CA or identity provider. This matters for
+  foundation suitability: a project whose lowest useful tier
   required a blockchain would read as a crypto project with a trust layer
   attached, which is not what the technical committee is looking for.
 
 ## What is in progress
 
-- **DCO sign-off** is now required for new commits (see
+- **DCO sign-off** is required for new commits (see
   [`CONTRIBUTING.md`](https://github.com/AGI-Gateway/XCP/blob/main/CONTRIBUTING.md) and [`DCO`](https://github.com/AGI-Gateway/XCP/blob/main/DCO)). Historical
   commits are unsigned and cannot be retroactively signed by anyone but their
   author. Enforcing it in CI is deliberately not yet enabled, because it would

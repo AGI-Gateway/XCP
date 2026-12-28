@@ -2,9 +2,8 @@
 """
 compile-contracts.py — compile the Solidity and regenerate ABIs.
 
-The ABIs used to be hand-maintained. That is how `SessionRegistry.abi.json` came
-to declare an `addGuardian` function the contract never had: any client using it
-would have encoded a call into nothing. ABIs are now generated, never edited.
+ABIs are generated, never edited: a client using an ABI that declares a function the
+contract lacks encodes a call into nothing.
 
     python scripts/compile-contracts.py            # uses solc on PATH
     SOLC=/path/to/solc python scripts/compile-contracts.py

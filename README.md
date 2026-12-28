@@ -211,7 +211,7 @@ XCP_CLUSTER_CHARTER=/etc/xcp/charter.json          # which of them may peer
 XCP_CLUSTER_AUTHORITY=0x…                          # who may say so
 ```
 
-Each one is narrower than the thing it replaced, and that is the whole design:
+Each one is narrow, and that is the whole design:
 
 - **Declaring a range** is not disabling the SSRF guard. A host resolving
   outside every declared range is still refused, and loopback, link-local,
@@ -321,11 +321,8 @@ behind it — not a single flag.
 
 ### What vouches for the agent — and what that costs you
 
-A tier is a claim about **who vouched**, which never required a blockchain. The
-implementation used to disagree: the production profile refused to start without
-an ERC-8004 verifier, so the only chain-free path was a development profile that
-self-registers anything. That is fixed. `XCP_REGISTRAR` names what vouches, and
-each option justifies exactly what it establishes:
+A tier is a claim about **who vouched**, which does not require a blockchain.
+`XCP_REGISTRAR` names what vouches, and each option justifies exactly what it establishes:
 
 | `XCP_REGISTRAR` | What it means | Highest agent tier | Production |
 |---|---|---|---|
@@ -414,23 +411,24 @@ xcp/
 ├── core/
 │   ├── client/             Python · Go · Java · browser
 │   ├── gateway/            verify session → gate mandate → route
+│   ├── fastpath/           the compiled gateway, in Go
+│   ├── gateway-ts/         a gateway in Node, to test the specification
 │   ├── server/             XCP-aware MCP server
 │   ├── verifier/           Merkle + EIP-712 + scope, in-memory or on-chain
 │   ├── contracts/          ERC-8004x SessionRegistry + NodeRegistry
 │   └── proto/              A2T / A2A / T2T gRPC contract
 ├── impl/node/              a second gateway, written from the spec alone
 ├── security/xcpsec/        optional defence-in-depth library
-├── rfc/                    the Internet-Draft
-├── paper/                  the working paper
+├── rfc/                    two Internet-Drafts, and a codec for the second
+├── paper/                  the working paper and a one-page summary
 ├── scripts/ deploy/ examples/ tests/ docs/
 ```
 
 Two things in there are load-bearing rather than decorative.
 `conformance/` imports nothing from the implementation, so it tests the
 *specification*; `impl/node/` is a second gateway written from the draft rather
-than ported from the Python, and it passes that suite 15/15. That is the first
-evidence the spec is implementable from the document — which is what a
-specification is for, and is the reason both exist.
+than ported from the Python, and it passes that suite 15/15. That is evidence that
+the specification can be implemented from the document.
 
 ---
 
@@ -505,8 +503,9 @@ at a URL that would not resolve.
   blockers first
 - [Operator runbook](docs/runbook.md) — day zero, private federation, the
   first five minutes of an incident
-- [Internet-Draft](rfc/draft-xcp-trust-envelope-00.txt) — XCP as a wire
-  protocol over TLS, and its relationship to RFC 6749, 9449, 9334 and 9518
+- [Internet-Drafts](rfc/README.md) — XCP as this repository carries it over HTTP, and a
+  layered encapsulation for connections between agents
+- [Working paper](paper/README.md) — why to pace what agents can reach
 - [Conformance](docs/conformance.md) — what an implementation must pass
 - [Compliance](docs/compliance.md) — covenants against EU AI Act, DORA, GDPR, SOC
 - [SaaS connectors](docs/connectors.md) — one MCP endpoint per service
@@ -544,15 +543,11 @@ project.** MCP, A2A, ERC-8004 and the OWASP taxonomies are independent, real wor
 by others, and we don't claim otherwise.
 
 - The code works and is tested; the enforcement path has no stubs.
-- It has **not** had a commissioned independent security audit. It has had an
-  adversarial review by a different model family, whose findings — including
-  two HIGH issues the project's own audit missed — are resolved and recorded
-  in [SECURITY-AUDIT.md](SECURITY-AUDIT.md). That is useful and it is not the
-  same thing as a paid audit by people with their name on the result.
-- `/v1/a2a/delegate` reports `authorized`, `delivered` and the destination's
-  own `admitted` as three separate facts, and will not collapse them. See
-  [ROADMAP.md](ROADMAP.md) for what a private federation still needs —
-  datacentre locality in routing, and a federated tool catalogue.
+- It has **not** had an independent security audit. Its authors have attacked it and two
+  AI models have read the source, which is not the same thing as an audit by people with
+  their name on the result. The [review pack](docs/review-pack.md) is where one can start.
+- `/v1/a2a/delegate` reports `authorized`, `delivered` and what the destination signed
+  as separate facts, and will not collapse them.
 - ARD support targets a **v0.9 draft** whose industry adoption was near zero at
   the time of writing. Publishing a catalog is a cheap option on a well-backed
   spec — not a proven traffic channel.

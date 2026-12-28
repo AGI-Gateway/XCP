@@ -48,7 +48,7 @@ import json
 import os
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 from fastapi import FastAPI, Request
@@ -60,7 +60,7 @@ from protocol.http_limits import BodyLimit
 from protocol.identity import revocation_key
 
 # Checking a signature is this service's whole job, so the libraries that do it are
-# required. It used to run without them and wave every signature through.
+# required: without them it must not start.
 import eth_account  # noqa: F401
 
 CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
@@ -80,7 +80,7 @@ if os.getenv("XCP_SHARED_STATE", ""):
     for _w in SHARED.store.check():
         print(f"[verifier] WARNING: {_w}", flush=True)
 
-app = FastAPI(title="XCP Verifier", version="0.1.0-draft")
+app = FastAPI(title="XCP Verifier", version="0.2.0")
 if SHARED is not None:
     @app.exception_handler(SharedStateDown)
     async def _shared_state_down(request: Request, exc: Exception) -> JSONResponse:

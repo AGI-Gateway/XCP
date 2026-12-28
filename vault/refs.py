@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 from urllib.parse import urlparse
@@ -254,7 +254,7 @@ class Vault:
             raise VaultError(
                 f"no resolver registered for {ref.backend.value}. "
                 f"Call vault.register_resolver(Backend.{ref.backend.name}, fn) — "
-                "see vault/README.md for the client call for each provider.")
+                "see docs/vault.md for the client call for each provider.")
         if value is None or value == "":
             if ref.required:
                 raise SecretNotFound(f"{ref.uri} is required but not set")

@@ -137,7 +137,7 @@ def permitted_address(host: str) -> str:
 
     The egress guard looked the name up, and then the client looked it up again to
     connect. A name that answers differently the second time (DNS rebinding) was checked
-    as one address and reached as another. Found by external review.
+    as one address and reached as another.
     """
     from security.xcpsec.egress import (EgressDenied, EgressPolicy, address_permitted,
                                         resolved_addresses)

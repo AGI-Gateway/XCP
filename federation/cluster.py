@@ -55,10 +55,9 @@ Status: XCP is a draft proposal.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-from protocol.hashing import digest as _canonical_digest
+from protocol.hashing import digest
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
@@ -67,7 +66,6 @@ from typing import Any, Optional
 try:
     from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_typed_data
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -83,16 +81,6 @@ DEFAULT_CHARTER_TTL = 180 * 86400
 #: this many leaves with random values, which changes nothing for either
 #: verifier -- a pad leaf is just a leaf -- and stops the root being a member id.
 MIN_LEAVES = 2
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:

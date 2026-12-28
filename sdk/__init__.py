@@ -51,7 +51,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
 CONTRACT_DIR = HERE / "contract"
@@ -186,7 +186,7 @@ def _check_scope(rep: Report) -> Report:
 
 def _check_bind_digest(rep: Report) -> Report:
     from trustfirewall.stateless import bind_digest, NonCanonicalHeader
-    from protocol.hashing import AVAILABLE, HashUnavailable
+    from protocol.hashing import AVAILABLE
     v = load_vectors("bind_digest")
     if not AVAILABLE:
         # Reported as a skip, never as a pass. The digest vectors are the ones
@@ -196,7 +196,7 @@ def _check_bind_digest(rep: Report) -> Report:
         # cannot answer this question.
         rep.skipped.append(
             f"bind_digest ({len(v['cases'])} cases): keccak256 unavailable, "
-            f"install 'xcp[client]'")
+            f"install 'agi-gateway-xcp[client]'")
         return rep
     for c in v["cases"]:
         name = f"{c['mcpMethod']!r}+{c['mcpName']!r}"

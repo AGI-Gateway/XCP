@@ -1,17 +1,6 @@
 """
 test_contracts.py — the contracts, compiled and executed.
 
-Until this existed, NodeRegistry.sol had never been through a compiler and never
-been run. Executing it for the first time found three real bugs, all fixed and
-pinned below. Compiling also showed the hand-maintained SessionRegistry ABI was
-incomplete — four public-variable getters were missing, so a client could not
-read state the contract exposes.
-
-(A first pass claimed the ABI declared a function the contract lacked. That was
-wrong: the diff had compared against `ISessionRegistry`, the interface, rather
-than the contract. Recorded here because a security note that overstates a
-finding is its own kind of defect.)
-
 Needs solc and web3. Skipped cleanly when either is absent.
 
     SOLC=/path/to/solc python tests/test_contracts.py
@@ -58,11 +47,8 @@ def _skip(reason: str) -> None:
     """
     Skip, in whichever runner is driving.
 
-    These used to raise RuntimeError("SKIP: ...") unconditionally, which the
-    standalone runner at the bottom of this file understands and pytest counts
-    as a FAILURE. On a machine without solc or web3 -- an ordinary CI container
-    -- that put eleven red tests in the suite permanently, which is worse than
-    noise: it hides whether a change broke something.
+    The standalone runner at the bottom of this file understands
+    RuntimeError("SKIP: ..."); pytest would count that as a failure.
     """
     if "pytest" in sys.modules:
         import pytest
@@ -166,7 +152,7 @@ def test_duplicate_registration_is_refused():
         pass
 
 
-# ── NR-2: the griefing vector ──────────────────────────────────────────────
+# ── the griefing vector ──────────────────────────────────────────────
 
 def test_an_unproven_route_id_cannot_be_poisoned():
     """
@@ -191,7 +177,7 @@ def test_an_unproven_route_id_cannot_be_poisoned():
     assert nr.functions.spentRoute(rid).call() is False
 
 
-# ── NR-3: forfeited stake ──────────────────────────────────────────────────
+# ── forfeited stake ──────────────────────────────────────────────────
 
 def test_slashing_rewards_the_challenger_and_accounts_for_the_rest():
     _skip_if_no_w3()
@@ -223,7 +209,7 @@ def test_forfeited_stake_has_no_withdrawal_path():
     assert "withdrawForfeited" not in src and "claimForfeited" not in src
 
 
-# ── NR-4: leaving the federation ───────────────────────────────────────────
+# ── leaving the federation ───────────────────────────────────────────
 
 def test_an_honest_node_can_recover_its_stake_after_a_cooldown():
     """A bond nobody can ever recover is a bond nobody rational posts."""

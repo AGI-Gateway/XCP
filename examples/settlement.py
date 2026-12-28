@@ -23,8 +23,8 @@ sys.path.insert(0, str(ROOT))
 
 from protocol.signing import who_has
 from receipts import (TaskSpec, CallChain, build_receipt, sign_receipt,
-                      accept_receipt, verify_receipt, verify_bundle, open_escrow,
-                      State, digest)
+                      accept_receipt, verify_bundle, open_escrow,
+                      digest)
 from trust.tiers import AgentTier, HumanTier, resolve
 
 # Well-known Anvil test keys. Never use these anywhere real.

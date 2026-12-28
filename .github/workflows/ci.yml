@@ -20,20 +20,8 @@ jobs:
       - name: Lattice + discovery tests (no deps needed)
         run: python tests/test_selfserve.py
       - name: Trust firewall + receipts
-        # Installs the full requirements, as the release job does. This step
-        # used to install only eth-account and eth-utils, and had been FAILING
-        # on every push since before the repository went public: the files it
-        # runs have grown real dependencies, and the step never caught up. It
-        # ran tests needing pyyaml before installing pyyaml, later in the same
-        # step; sealed credentials and crypto-shredding need `cryptography`;
-        # the gateway tests need fastapi, uvicorn and httpx; and the
-        # performance guard correctly reported the pure-Python ECDSA fallback,
-        # 35x slower, because coincurve was never installed.
-        #
-        # None of those were test failures. They were a workflow asserting a
-        # dependency-light claim that stopped being true, and a red badge
-        # nobody could act on. The step above still makes the claim that is
-        # actually true: the lattice, discovery and CLI layer needs nothing.
+        # The full requirements, as in the release job. The step above needs none of
+        # them, which is what an evaluator relies on.
         run: |
           pip install -r requirements.txt pytest
           npm ci --ignore-scripts --prefix core/gateway-ts
@@ -48,6 +36,7 @@ jobs:
           python tests/test_config_profiles.py
           python tests/test_engine.py
           python tests/test_docs.py
+          python tests/test_drafts.py
           python tests/test_registrar.py
           python tests/test_purpose.py
           python tests/test_authtier.py
@@ -74,7 +63,7 @@ jobs:
           XCP_REQUIRE_GO=1 XCP_FAST_RACE=1 python tests/test_fastpath.py
           python tests/test_adversarial.py
           python tests/test_hardening.py
-          python tests/test_security_audit.py
+          python tests/test_admin_and_peering.py
           python tests/test_version.py
           python tests/test_performance.py
           python tests/test_telemetry.py
@@ -85,7 +74,7 @@ jobs:
           python tests/test_covenants.py
           python tests/test_vault.py
           python tests/test_trustfirewall.py
-          python tests/test_external_review.py
+          python tests/test_trust_boundary.py
           python tests/test_receipts.py
       - name: CLI smoke
         run: |

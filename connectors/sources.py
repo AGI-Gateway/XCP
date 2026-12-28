@@ -51,7 +51,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024      # cap on any fetched document

@@ -50,7 +50,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .config import SETTINGS, Setting, get
+from .config import SETTINGS, get
 
 
 class ProfileError(Exception):

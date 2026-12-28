@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from trustfirewall.limits import (RateLimiter, Allowance, ALLOWANCES, ANONYMOUS,
+from trustfirewall.limits import (RateLimiter, ALLOWANCES, ANONYMOUS,
                                   COST)
 
 
@@ -138,15 +138,10 @@ def test_bucket_refills_over_time():
 
 def test_a_caller_on_its_own_clock_does_not_arrive_pre_drained():
     """
-    Buckets used to initialise `updated` from time.monotonic() while take() ran
-    on the caller's `now`, so the elapsed time was measured against process
-    uptime and the bucket drained by refill_per_sec for every second the
-    process had been running. The test above passed only while the machine's
-    uptime was below the timestamp it happens to pass, which looked like
-    flakiness and was a real defect: at the global ceiling's rate the node
-    reported "at capacity" on its first request.
+    A bucket's start and take() must read the same clock. Otherwise the elapsed time
+    is measured against process uptime, and a node can report "at capacity" on its
+    first request.
     """
-    lim = _lim()
     for now in (0.0, 1.0, 1000.0, 10.0 ** 9, time.monotonic() * 2):
         d = RateLimiter(global_rate_per_min=10 ** 9, global_burst=10 ** 9,
                         global_concurrency=10 ** 6).check(

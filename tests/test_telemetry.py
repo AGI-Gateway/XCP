@@ -18,8 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from telemetry import (Detail, detail_level, pseudonym, scrub_scope,
-                       call_attributes, SENSITIVE_AT_FULL, init, enabled,
-                       status, call_span, record_decision)
+                       call_attributes, SENSITIVE_AT_FULL, init, call_span, record_decision)
 from telemetry.attributes import A_AGENT, A_SCOPE, A_TIER, A_DECISION, A_REASON
 
 

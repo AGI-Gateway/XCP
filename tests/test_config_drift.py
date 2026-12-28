@@ -49,8 +49,7 @@ def _read_by_code() -> set[str]:
     Resolves names read through a module-level constant as well as literals.
     Without that, `os.getenv(CHARTER_ENV)` is invisible to this scan and the
     registry can drift exactly where a module was tidy enough to name its
-    variables — XCP_PEER_CA_BUNDLE was caught only because an unrelated literal
-    happened to exist elsewhere.
+    variables.
     """
     found: set[str] = set()
     for p in ROOT.rglob("*.py"):

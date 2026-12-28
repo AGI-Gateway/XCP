@@ -4,18 +4,13 @@ protocol.identity — the one parser for the XCP-Agent-Identity header.
 WHY THIS MODULE EXISTS
 ----------------------
 This header is the first thing every implementation reads and the last thing
-anyone thinks about. Its parse was written three times in this repository --
-inline in the Python gateway's `parse_ctx`, again in `core/gateway-ts`, and a
-third time in the Python client, which only formats it. Five SDKs would have
-made that eight.
+anyone thinks about, and every gateway, client and SDK needs its parse.
 
 That matters more here than it would for most headers, because the footprint in
 field three is compared byte-for-byte against a registered binding. Two parsers
 that disagree about which bytes are "the footprint" do not fail loudly; one
 verifies a session the other rejects, and the disagreement surfaces as an
-intermittent 401 nobody can reproduce. That exact bug has already happened in
-this project, between the Python and Node gateways, and was found by
-differential analysis rather than by either test suite.
+intermittent 401 nobody can reproduce.
 
 So the parse lives here, once, and the SDK conformance vectors are generated
 from it. An SDK that reproduces the vectors agrees with the gateway by
@@ -33,13 +28,11 @@ THE RULES, AND WHY EACH ONE
      so the two could never have converged on refusal.
 
      Stripping *exactly* OWS, rather than whatever the host language calls
-     whitespace, is the part that was wrong before this module existed. The
-     gateway used Python's `str.strip()`, which also removes LF, CR, VT, FF,
+     whitespace, is the part that is easy to get wrong. Python's `str.strip()`
+     also removes LF, CR, VT, FF,
      NEL, NBSP (U+00A0), OGHAM SPACE MARK, EN QUAD, NARROW NBSP and IDEOGRAPHIC
-     SPACE -- ten codepoint classes beyond OWS. The consequence is the original
-     trailing-space differential with new characters: "<footprint> " was
-     stripped here and matched a registered binding, while a parser that
-     implements RFC 9110 as written keeps the NBSP, finds no binding, and
+     SPACE -- ten codepoint classes beyond OWS. With it, "<footprint> " would be
+     stripped here and match a registered binding, while a parser that implements RFC 9110 as written keeps the NBSP, finds no binding, and
      answers 401. Same bytes, two verdicts, no way to reproduce it on purpose.
 
      Five SDKs make this certain rather than likely, because no two languages
@@ -49,9 +42,8 @@ THE RULES, AND WHY EACH ONE
      "trim the value" in a spec and letting each port reach for its standard
      library would produce four different parsers and call them one protocol.
 
-     So OWS is defined here as a two-character set and implemented by hand. The
-     narrowing can only turn a previously-accepted exotic-whitespace header into
-     a refusal; no legitimate client emits one, and an HTTP server will not
+     So OWS is defined here as a two-character set and implemented by hand. No
+     legitimate client emits any other whitespace, and an HTTP server will not
      deliver a raw CR or LF inside a field value in the first place.
 
   2. Exactly three semicolon-separated fields. Not "at least three": a fourth

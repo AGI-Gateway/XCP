@@ -97,13 +97,6 @@ class Capabilities:
 
     @staticmethod
     def detect() -> "Capabilities":
-        nnp = False
-        if _IS_LINUX and (libc := _libc()) is not None:
-            # PR_GET_NO_NEW_PRIVS is safe and read-only
-            try:
-                nnp = libc.prctl(39, 0, 0, 0, 0) in (0, 1)
-            except Exception:
-                nnp = False
         userns = _can_unshare(CLONE_NEWUSER) if _IS_LINUX else False
         return Capabilities(
             resource_limits=_RESOURCE,

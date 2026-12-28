@@ -11,10 +11,9 @@ xcp conform http://127.0.0.1:8080
 
 ## Why it exists
 
-The conformance suite was built to certify independent implementations and had
-never faced one. A suite that only ever runs against the implementation it was
-written alongside is not a specification instrument — it is a regression test
-with ambitions.
+The conformance suite certifies independent implementations, and this is one. A suite
+that only ever runs against the implementation it was written alongside says nothing
+about the specification.
 
 **Result: 15/15, conformant on core, stateless and security profiles.** The
 specification is implementable from the document.

@@ -22,8 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from privacy import (KeyRing, seal, unseal, commitment_survives, pseudonymise,
                      ShredError, erase, pending_expiry, data_map, CLASSES,
-                     classify, erasable, due_for_expiry, Basis, Subject,
-                     RetentionError)
+                     classify, erasable, due_for_expiry, Basis, RetentionError)
 from receipts import CallChain, CallRecord, digest as rdigest
 
 NOW = int(time.time())
@@ -240,7 +239,7 @@ def test_security_audit_meets_the_ai_act_six_month_floor():
     """
     EU AI Act Art. 19 / 26(6) require at least six CALENDAR months. Six calendar
     months can run to 184 days, so a 180-day default sits under the floor while
-    looking entirely reasonable. That was a real defect found on review.
+    looking entirely reasonable.
     """
     assert classify("security_audit").retention_days >= 184
 
@@ -257,7 +256,7 @@ def test_the_floor_is_not_applied_to_deployments_that_do_not_owe_it():
 
 
 def test_retention_conflicts_are_surfaced_not_hidden():
-    from compliance import reconcile_retention, unresolved
+    from compliance import reconcile_retention
     conflicts = reconcile_retention(ai_act_applies=True)
     assert conflicts, "the AI Act floor and GDPR ceiling both bind; say so"
     for c in conflicts:

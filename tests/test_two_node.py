@@ -271,7 +271,7 @@ def test_a_rotation_does_not_orphan_the_peer():
     b_before = [p for p in before["peers"] if p["domain"] == B_DOM][0]
 
     # B rotates: same identity key, new certificate, higher sequence
-    from federation import NodeIdentity, rotate, BindingSet
+    from federation import NodeIdentity, rotate
     ident = NodeIdentity.from_key(B_KEY)
     bs1 = rotate(ident, B_FP, domain=B_DOM)
     bs2 = rotate(ident, "0x" + "c3" * 32, domain=B_DOM, existing=bs1)

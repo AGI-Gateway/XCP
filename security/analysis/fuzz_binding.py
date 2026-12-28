@@ -1,10 +1,9 @@
 """
-Adversarial analysis of the binding digest (draft §4.2, Appendix B.3 item 1).
+Adversarial analysis of the binding digest (draft-xcp-trust-envelope, Section 4.2).
 
 WHY THIS ONE FIRST
 ------------------
-Appendix B.3 names the binding digest separator scheme as the most likely
-location of an error, because if field-boundary ambiguity is possible then the
+The separator scheme is where an error would cost most: if field-boundary ambiguity is possible then the
 encapsulation claim fails and with it the architectural argument for layering.
 
 That claim is FALSIFIABLE, which makes it the one part of the draft that does
@@ -53,10 +52,6 @@ def adversarial_pairs():
         (("t", "", b"ools/call"), ("tools/call", "", b"")),
         # unicode normalisation and case
         (("tools/call", "search", b""), ("tools/call", "Search", b"")),
-        # NOTE: an earlier version of this list contained
-        # ("se\u0061rch", "search"), which are the SAME string. The harness
-        # reported it as a collision and it was not one. Test data is as
-        # capable of being wrong as the code under test.
         (("tools/call", "\u00e9", b""), ("tools/call", "e\u0301", b"")),
         # empty-vs-absent
         (("", "", b""), ("", "", b"\x00")),
@@ -102,8 +97,6 @@ def test_property_based_search():
                      min_size=0, max_size=8)
     payload = st.binary(min_size=0, max_size=8)
 
-    seen: dict[str, tuple] = {}
-
     @given(m1=tricky, t1=tricky, p1=payload, m2=tricky, t2=tricky, p2=payload)
     @settings(max_examples=4000, deadline=None,
               suppress_health_check=[HealthCheck.function_scoped_fixture])
@@ -127,9 +120,9 @@ def test_digest_changes_with_every_field():
 
 def test_non_canonical_input_is_refused_not_normalised():
     """
-    THE FINDING. bind_digest used to .strip(), so "search" and "search "
-    produced the same digest: a gateway that strips and an upstream that does
-    not can be made to disagree about which tool was authorised.
+    If the digest stripped its input, "search" and "search " would share one, and a
+    gateway that strips and an upstream that does not could be made to disagree
+    about which tool was authorised.
     """
     for m, n in [("tools/call", "search "), ("tools/call", " search"),
                  ("tools/call ", "search"), ("tools/call", "sea\x00rch"),

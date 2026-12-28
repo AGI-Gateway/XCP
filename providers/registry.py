@@ -36,7 +36,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field, asdict
 from enum import Enum
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Optional
 
 
 class ToolCallStyle(str, Enum):

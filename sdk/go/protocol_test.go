@@ -103,9 +103,9 @@ func TestFormatterRefusesWhatParserRefuses(t *testing.T) {
 	one := big.NewInt(1)
 	neg := big.NewInt(-1)
 	for _, c := range []struct {
-		name            string
-		agent, chain    *big.Int
-		footprint       string
+		name         string
+		agent, chain *big.Int
+		footprint    string
 	}{
 		{"negative agent", neg, one, "0xab"},
 		{"negative chain", one, neg, "0xab"},

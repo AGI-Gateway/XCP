@@ -8,14 +8,11 @@ handshake and the `Mcp-Session-Id` header are gone; every request is
 self-describing, so any request can land on any server instance behind a plain
 load balancer, including serverless and edge deployments.
 
-That is a direct challenge to how XCP originally worked. XCP bound identity to a
-*session* — `keccak256(DER(cert))` resolved once when a connection opened, then
-reused for the life of that connection. In a world with no sessions, no sticky
-routing and TLS often terminated at an edge, "verify once, reuse" has nowhere to
-live.
+Binding identity to a *session* — `keccak256(DER(cert))` resolved once when a
+connection opens, then reused — has nowhere to live in a world with no sessions, no
+sticky routing and TLS often terminated at an edge.
 
-The resolution is not to fight statelessness but to adopt it: replace session
-state with a **credential that is itself the state**, minted per request and
+So session state is replaced with a **credential that is itself the state**, minted per request and
 cryptographically bound to the specific call being made.
 
     session id  →  a pointer to server-side state   (needs stickiness)
@@ -32,7 +29,7 @@ WHAT A CREDENTIAL DOES NOT PROVE
 The agent signs it, so everything in it is the agent's own word: its id, its tier, its
 spending cap, the certificate it claims. A good signature proves that the holder of a
 key said so. Whose key that is, and what it may have, has to come from somewhere else:
-`TrustFirewall.trust_agent` or a registrar. Found by external review (XCP-EA-01).
+`TrustFirewall.trust_agent` or a registrar.
 
 WHAT THE SPEC GAVE US
 ---------------------
@@ -55,18 +52,16 @@ specification by Anthropic and the MCP working group; this module targets the
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import secrets
 import time
 from dataclasses import dataclass, field, fields, asdict
 from typing import Any, Mapping, Optional
-from protocol.hashing import digest as _canonical_digest
+from protocol.hashing import digest
 
 try:
     from protocol.signing import sign as _sign, signer as _signer, who_has as _who
     from eth_account.messages import encode_defunct
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -88,16 +83,6 @@ DEPRECATED_METHODS = {
     "roots/list", "sampling/createMessage", "logging/setLevel",
     "notifications/message",
 }
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:
@@ -148,17 +133,10 @@ def _canonical_field(value: str, field: str) -> str:
     Reject a routing field that is not already canonical, rather than
     normalising it.
 
-    FOUND BY ADVERSARIAL ANALYSIS (draft Appendix B.3, item 1). This function
-    previously called .strip(), which made "search" and "search " produce the
-    SAME binding digest. That is a parser differential in its most dangerous
-    shape: the gateway strips, an upstream may not, so a credential verified
-    for one tool name can be forwarded carrying a different one. The gateway
-    would see a valid binding for the call it checked while the origin executed
-    the call it was sent.
-
-    Normalising here would close this instance and leave the class open, since
-    it assumes every downstream parser normalises identically. Refusing
-    non-canonical input keeps the two parsers from being able to disagree.
+    If this gateway stripped whitespace and an upstream did not, a credential
+    verified for one tool name could be forwarded carrying a different one.
+    Normalising assumes that every downstream parser normalises identically;
+    refusing non-canonical input keeps two parsers from being able to disagree.
     """
     v = value or ""
     if v != v.strip():
@@ -177,7 +155,7 @@ def bind_digest(mcp_method: str, mcp_name: str, body: bytes = b"") -> str:
     digest so the same credential cannot be reused with different arguments.
 
     Binds the values as sent. It does NOT normalise them -- see
-    _canonical_field for why normalising was the bug.
+    _canonical_field for why.
     """
     return digest(canonical({
         "m": _canonical_field(mcp_method, "Mcp-Method"),

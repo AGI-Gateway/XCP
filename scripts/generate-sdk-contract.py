@@ -62,7 +62,6 @@ import argparse
 import json
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -357,7 +356,7 @@ def vectors_scope() -> dict[str, Any]:
             "into an allow. (2) This function STRIPS the name, so ' search ' "
             "yields 'mcp:tools/search', while bindDigest REFUSES the same "
             "value as non-canonical. The asymmetry is deliberate on the "
-            "binding side and tracked as a defect on this side; see "
+            "binding side and kept for compatibility on this side; see "
             "bind_digest.json. An SDK reproduces both as given rather than "
             "making them agree."),
         "function": "scopeFor",

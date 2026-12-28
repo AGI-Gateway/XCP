@@ -4,8 +4,7 @@ regulator can check.
 
 WHY A LANGUAGE AND NOT A CONFIG FILE
 ------------------------------------
-Until now this project could map controls to regulations and print policy as
-illustrative pseudo-syntax. Neither is executable, which leaves the gap that
+A map from controls to regulations is not executable, which leaves the gap that
 matters: an organisation can *state* a rule and enforce something else, and no
 outside party can tell. A regulator does not want a description of your
 controls; they want to verify that the policy you published is the policy that
@@ -47,7 +46,7 @@ import json
 import re
 from dataclasses import dataclass, field, asdict
 from enum import IntEnum
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
 
 
 class Reversibility(IntEnum):

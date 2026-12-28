@@ -1,14 +1,13 @@
 """
-test_external_review.py — the attacks of the external review, and the ones found while
-checking it. docs/external-review.md says which is which.
+test_trust_boundary.py — whose word is taken for what: credentials, tickets, statements,
+certificates and errors, each with the attack that would use it.
 
-    python tests/test_external_review.py
+    python tests/test_trust_boundary.py
 """
 from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 import threading
 import time
@@ -40,7 +39,7 @@ FP, OTHER = "0x" + "ab" * 32, "0x" + "cd" * 32
 HOST, SECRET = "bank.example", "vault-7.internal 10.9.8.7"
 
 
-# ── the firewall library: XCP-EA-01 to 04 ──
+# ── the firewall library ──
 
 def firewall(**kw):
     fw = TrustFirewall(**kw)
@@ -62,7 +61,7 @@ def ask(fw, c, peer=FP, method="tools/call", name="search", body=b"{}", **more):
 
 
 def test_an_agent_cannot_promote_itself():
-    """EA-01: a credential signed with the attacker's own key, saying anything it likes."""
+    """A credential signed with the attacker's own key, saying anything it likes."""
     good = ask(firewall(), cred(spend_cap_minor=100))
     assert good.binding and good.spend_cap_minor == 100, good.reason
     for c, why in (
@@ -91,7 +90,7 @@ def test_a_registrar_can_answer_and_its_silence_refuses():
 
 
 def test_the_certificate_is_the_one_on_the_connection():
-    """EA-04: the claim is compared with the connection, and no claim replaces it."""
+    """The claim is compared with the connection, and no claim replaces it."""
     for peer, why in ((OTHER, "another certificate"), ("", "is not known")):
         d = ask(firewall(), cred(), peer=peer)
         assert not d.allowed and why in d.reason, d.reason
@@ -125,7 +124,6 @@ def test_every_signature_check_refuses_without_its_library(monkeypatch):
 
 
 def test_the_same_call_does_not_happen_twice(monkeypatch):
-    """EA-02."""
     fw, c = firewall(), cred()
     assert ask(fw, c).binding
     assert "used before" in ask(fw, c).reason
@@ -183,7 +181,6 @@ def test_a_memory_that_cannot_answer_refuses():
 
 
 def test_no_policy_is_not_permission(monkeypatch):
-    """EA-03."""
     fw = TrustFirewall()
     fw.classify(HOST, ServerClass.CONTRACTED)
     fw.trust_agent(7, signer=addr(AGENT), tier="A1xH1")
@@ -203,7 +200,7 @@ def test_no_policy_is_not_permission(monkeypatch):
 
 
 def test_only_the_edge_can_vouch_for_a_certificate():
-    """EA-04, behind a load balancer."""
+    """Behind a load balancer."""
     fw = lambda: firewall(edges=[addr(EDGE)], audience="fw-1")     # noqa: E731
     call = {"mcp_method": "tools/call", "mcp_name": "search", "body": b"{}"}
     note = lambda key=EDGE, **k: E.attest(                         # noqa: E731
@@ -366,7 +363,6 @@ def test_a_ticket_for_one_tool_is_not_for_another(gw):
     (b'{"result":{"isError":true,"content":[]}}', "failed"),
     (httpx.ConnectError(SECRET), "failed"), (httpx.ReadTimeout(SECRET), "unknown")])
 def test_the_destination_signs_what_it_did(gw, answer, state):
-    """EA-05."""
     gw.become(DC2, "dc2", {"dc1": DC1})
     gw.answer, t = answer, ticket()
     r = gw.relay(t)
@@ -488,7 +484,7 @@ def test_a_name_that_changes_its_answer_gets_nowhere(monkeypatch):
 # ── the gateway ──
 
 def test_the_gateway_never_believed_a_credential_about_itself(gw):
-    """EA-01 is about the library. The gateway takes tier and key from elsewhere."""
+    """The gateway takes tier and key from elsewhere."""
     r = gw.call(**{"XCP-Request-Credential": cred(THIEF, tier="A2xH2").to_header(),
                    "XCP-Agent-Identity": f"7;8453;{OTHER}"})
     assert r.status_code in (401, 403) and not gw.sent
@@ -497,7 +493,6 @@ def test_the_gateway_never_believed_a_credential_about_itself(gw):
 
 
 def test_an_error_tells_the_caller_nothing_about_the_inside(gw, monkeypatch):
-    """EA-07."""
     for e in (httpx.ConnectError(SECRET), httpx.ReadTimeout(SECRET), ValueError(SECRET)):
         gw.answer = e
         r = gw.call()
@@ -513,7 +508,7 @@ def test_an_error_tells_the_caller_nothing_about_the_inside(gw, monkeypatch):
 
 
 def test_only_sealed_credentials_are_forwarded_if_asked(gw, monkeypatch):
-    """EA-06: whom a plain key was issued for cannot be seen, so it can be refused."""
+    """Whom a plain key was issued for cannot be seen, so it can be refused."""
     from vault.sealed import generate_recipient_key, seal
     _, pub = generate_recipient_key()
     h = lambda v: {"XCP-Upstream-Credential": v, "XCP-Upstream-Audience": "s"}  # noqa: E731

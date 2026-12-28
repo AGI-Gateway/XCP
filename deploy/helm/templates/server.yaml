@@ -1,13 +1,5 @@
 {{- if .Values.server.enabled }}
 # The reference MCP server role.
-#
-# This template was missing while values.yaml declared server.enabled,
-# server.requireVerified and server.service.port. Setting server.enabled: true
-# therefore did nothing at all, silently -- the same class of defect as a key a
-# template reads and values.yaml does not declare, in the other direction, and
-# the reason tests/test_packaging.py now checks both directions.
-#
-# The image supports three roles and the chart could deploy two of them.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

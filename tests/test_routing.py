@@ -16,10 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from federation.routing import (PeerMetrics, Policy, Effect, Candidate, select,
+from federation.routing import (PeerMetrics, Policy, Effect, select,
                                 admissible, score, concentration, RoutingError,
-                                EFFECT_FLOOR, OBLIGATION_COST, HOP_DECAY,
-                                MAX_HOPS, SWITCH_MARGIN)
+                                EFFECT_FLOOR, OBLIGATION_COST, MAX_HOPS, SWITCH_MARGIN)
 
 
 def _peers(n=5, **kw):

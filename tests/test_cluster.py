@@ -41,8 +41,7 @@ sys.path.insert(0, str(ROOT))
 from federation.cluster import (                                  # noqa: E402
     AUTHORITY_ENV, CHARTER_ENV, CLAIM_ENV, MIN_EPOCH_ENV, MIN_LEAVES,
     ClusterCharter, ClusterError, MemberSet, MembershipClaim, build_member_set,
-    cluster_id_from_name, digest, issue_claim, load_posture, membership_proof,
-    membership_root, sign_charter, verify_charter, verify_member,
+    cluster_id_from_name, digest, issue_claim, load_posture, membership_root, sign_charter, verify_charter, verify_member,
     verify_membership_proof)
 
 try:
@@ -473,7 +472,7 @@ class _configured:
 
 
 def test_a_node_loads_a_valid_charter_and_its_own_claim():
-    with _configured() as c:
+    with _configured():
         posture = load_posture()
     assert posture.configured and posture.closed
     assert posture.charter.cluster_id == CID
@@ -545,7 +544,7 @@ def test_the_posture_summary_never_carries_the_root():
     it belongs behind the admin token with everything else that maps the
     organisation.
     """
-    with _configured() as c:
+    with _configured():
         posture = load_posture()
     blob = json.dumps(posture.summary())
     assert posture.charter.membership_root[2:] not in blob

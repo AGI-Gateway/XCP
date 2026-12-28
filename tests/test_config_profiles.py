@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from ops.config import SETTINGS, get, secrets, unsafe          # noqa: E402
+from ops.config import secrets, unsafe          # noqa: E402
 from ops.profiles import (PROFILES, NEVER_IN_A_PROFILE, Profile,  # noqa: E402
                           ProfileError, coverage, get_profile, validate_all)
 

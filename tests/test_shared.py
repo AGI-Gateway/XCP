@@ -32,8 +32,7 @@ from eth_account import Account                     # noqa: E402
 import test_purpose as TP                           # noqa: E402
 from protocol import mandate as M                   # noqa: E402
 from trust import purpose as P, standing as S       # noqa: E402
-from trust.brakes import (Brakes, BrakeError, Call, Charge, Replay, Stop,  # noqa: E402
-                          sign_approval)
+from trust.brakes import (Brakes, BrakeError, Call, Charge, Replay, sign_approval)
 from trust.shared import (Sessions, SharedBrakes, SharedLimiter, SharedStanding,  # noqa: E402
                           SharedStateDown, Store)
 

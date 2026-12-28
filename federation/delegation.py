@@ -1,21 +1,13 @@
 """
 federation.delegation — an agent in one datacentre asking an agent in another.
 
-WHAT WAS WRONG
---------------
-`/v1/a2a/delegate` authorised a delegation and said so. Independent review
-(finding B.4.5) observed that it returned `accepted: True`, which a caller could
-reasonably read as delivery, and nothing had been delivered: the handler's own
-comment admitted "here we echo an accepted delegation". The fix at the time was
-to stop making the claim -- it now returns `delivered: false` -- and §9.3 of the
-draft was tightened to require it:
+AUTHORISED IS NOT DELIVERED
+---------------------------
+The Trust Envelope draft requires:
 
     Authorisation to delegate an action to another agent MUST NOT be reported
     as, or relied upon as, evidence that the action was delivered. The
     destination identity MUST authenticate independently before execution.
-
-That was a correction to a false claim, not a capability. Cross-boundary A2A
-did not exist. This module is the capability.
 
 THE SHAPE
 ---------
@@ -60,18 +52,16 @@ Status: XCP is a draft proposal.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
-from protocol.hashing import digest as _canonical_digest
+from protocol.hashing import digest
 
 try:
     from protocol.signing import sign as _sign, signer as _signer
     from eth_account.messages import encode_typed_data
-    from eth_utils import keccak as _keccak
     _ETH = True
 except ImportError:                                   # pragma: no cover
     _ETH = False
@@ -86,16 +76,6 @@ DEFAULT_TICKET_TTL = 120
 #: federation already applies to transitive trust, for the same reason: beyond
 #: it, nobody in the chain can reason about what they are participating in.
 DEFAULT_MAX_HOPS = 3
-
-
-def digest(data: bytes) -> str:
-    # Delegated to protocol.hashing, which refuses rather than substituting
-    # SHA3-256 when keccak256 is unavailable. This function used to fall back
-    # silently, which made the digest depend on whether eth_utils happened to
-    # be importable -- so two nodes on the same version computed different
-    # digests for identical bytes and rejected each other's credentials with
-    # nothing in either log to say why. See that module's docstring.
-    return _canonical_digest(data)
 
 
 def canonical(obj: Any) -> bytes:
@@ -126,9 +106,8 @@ def canonical_tier(cell: str) -> str:
     A lattice cell in exactly the spelling the lattice uses, "A2xH1".
 
     Case matters because the cell is a SIGNED field and is compared against
-    `trust.tiers` cell strings. Normalising with .upper() produced "A2XH2",
-    which compares unequal to the lattice's own "A2xH2" -- it first showed up
-    as a ticket reporting that it had been narrowed when nothing had been.
+    `trust.tiers` cell strings. Normalising with .upper() would give "A2XH2",
+    which compares unequal to the lattice's own "A2xH2".
     """
     a, h = parse_tier(cell)
     return format_tier(a, h)

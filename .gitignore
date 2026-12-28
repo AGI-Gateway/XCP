@@ -43,5 +43,5 @@ vault/local/
 venv/
 xcp.toml.local
 
-# Machine-specific timings; bench/RESULTS.md carries the narrative.
+# Machine-specific timings; docs/performance.md carries the narrative.
 bench/engine-results.json

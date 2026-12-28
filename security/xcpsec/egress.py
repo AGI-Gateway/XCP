@@ -1,16 +1,15 @@
 """
 security.xcpsec.egress — refuse to fetch what an attacker chose.
 
-FOUND IN AUDIT (XCP-A-03)
--------------------------
-`/v1/federation/peer` accepted a `gatewayUrl` from an unauthenticated caller and
-fetched it. That is server-side request forgery in its textbook form: the gateway
+WHY
+---
+`/v1/federation/peer` takes a `gatewayUrl` from an unauthenticated caller and
+fetches it. Unguarded, that is server-side request forgery: the gateway
 sits inside a trusted network, so an attacker who cannot reach a cloud metadata
 service, an internal admin panel, or a database can ask the gateway to reach it
-for them. The endpoint also returned the fetch error verbatim, which turns a
-blind SSRF into an oracle that leaks response detail.
+for them. Returning the fetch error verbatim would make it an oracle too.
 
-The fix is not a blocklist of strings. `http://169.254.169.254` is easy to catch
+The defence is not a blocklist of strings. `http://169.254.169.254` is easy to catch
 and useless as a defence: an attacker can use a decimal-encoded address, a
 redirect from a benign host, or a DNS name that resolves to a private range.
 Filtering has to happen on the RESOLVED ADDRESS, and it has to happen again on
@@ -27,15 +26,8 @@ WHAT THIS ENFORCES
 
 PRIVATE FEDERATION
 ------------------
-The guard above was written for the public federation, where peers are mutually
-suspicious strangers on routable addresses. It made a private federation --
-several datacentres inside one organisation -- impossible to run safely, because
-reaching a peer on 10.40.0.0/16 required XCP_ALLOW_INSECURE_PEERS=1, and that one
-flag ALSO accepted plain-HTTP peering and is refused outright by the production
-profile. An operator had to choose between a profile they could not claim and a
-guard they had to disable wholesale.
-
-The flag is now two decisions:
+Several datacentres inside one organisation have peers on private addresses.
+There are two settings, and only the second is for production:
 
     XCP_ALLOW_INSECURE_PEERS=1        blanket: any private address AND plain
                                       HTTP. Local development only; the

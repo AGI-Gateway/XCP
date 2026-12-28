@@ -35,6 +35,7 @@ test: ## run every test suite
 	@echo "── config profiles ──"    && $(PY) tests/test_config_profiles.py
 	@echo "── decision engine ──"    && $(PY) tests/test_engine.py
 	@echo "── documentation ──"      && $(PY) tests/test_docs.py
+	@echo "── drafts ──"             && $(PY) tests/test_drafts.py
 	@echo "── registrar ──"          && $(PY) tests/test_registrar.py
 	@echo "── mandates ──"           && $(PY) tests/test_mandate.py
 	@echo "── brakes ──"             && $(PY) tests/test_brakes.py
@@ -50,7 +51,7 @@ test: ## run every test suite
 	@echo "── oauth ──"              && $(PY) tests/test_oauth.py
 	@echo "── auth tiers ──"         && $(PY) tests/test_authtier.py
 	@echo "── purpose ──"            && $(PY) tests/test_purpose.py
-	@echo "── security audit ──"     && $(PY) tests/test_security_audit.py
+	@echo "── security audit ──"     && $(PY) tests/test_admin_and_peering.py
 	@echo "── conformance ──"        && $(PY) tests/test_conformance.py
 	@echo "── version negotiation ──" && $(PY) tests/test_version.py
 	@echo "── contracts ──"          && $(PY) tests/test_contracts.py
@@ -61,7 +62,7 @@ test: ## run every test suite
 	@echo "── vault + connectors ──" && $(PY) tests/test_vault.py
 	@echo "── receipts ──"           && $(PY) tests/test_receipts.py
 	@echo "── trust firewall ──"     && $(PY) tests/test_trustfirewall.py
-	@echo "── external review ──"    && $(PY) tests/test_external_review.py
+	@echo "── trust boundary ──"    && $(PY) tests/test_trust_boundary.py
 	@echo "── security library ──"   && $(PY) security/tests/test_xcpsec.py
 	@echo "── sandbox ──"            && $(PY) security/tests/test_sandbox.py
 

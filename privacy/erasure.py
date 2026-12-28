@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from .retention import CLASSES, classify, erasable, RetentionError
-from .shredding import KeyRing, ShredError
+from .shredding import KeyRing
 
 
 @dataclass
