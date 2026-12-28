@@ -486,6 +486,18 @@ def test_the_production_profile_does_not_require_a_chain():
         "the production guard no longer consults the registrar")
 
 
+def test_the_release_job_has_what_the_tests_need():
+    """0.2.1 was tagged and never published: CI installed Redis and the release job did not."""
+    flows = ROOT / ".github" / "workflows"
+    job = (flows / "release.yml").read_text().split("\n  test:\n")[1].split("\n  ports:\n")[0]
+    ci = (flows / "ci.yml").read_text()
+    assert "make test" in job
+    for need in ("redis-server", "pip install -r requirements.txt pytest",
+                 "npm ci --ignore-scripts --prefix core/gateway-ts",
+                 *re.findall(r'node-version: "24"|go-version: "1\.27"', ci)):
+        assert need in ci and need in job, f"the release job lacks {need}"
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

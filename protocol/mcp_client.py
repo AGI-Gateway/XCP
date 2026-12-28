@@ -35,7 +35,7 @@ from typing import Any, Optional
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26")
 ACCEPT = "application/json, text/event-stream"
-INFO = {"name": "xcp-gateway", "version": "0.2.1"}
+INFO = {"name": "xcp-gateway", "version": "0.2.2"}
 
 HEADER_MISMATCH, UNSUPPORTED_VERSION = -32020, -32022
 V_VERSION = "io.modelcontextprotocol/protocolVersion"
