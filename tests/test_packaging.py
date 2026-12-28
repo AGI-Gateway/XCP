@@ -225,8 +225,7 @@ def test_every_published_artifact_is_gated_on_the_sdk_vectors():
 def test_publishing_uses_oidc_rather_than_long_lived_tokens():
     """
     PyPI Trusted Publishing needs no API token, so there is none to leak or
-    rotate. npm still needs a token but gets provenance from the same OIDC
-    identity. A project that enforces signed, digest-pinned manifests on
+    rotate. npm signs in the same way. A project that enforces signed, digest-pinned manifests on
     everyone else's tools should not be publishing unattested packages.
     """
     import yaml
@@ -239,6 +238,11 @@ def test_publishing_uses_oidc_rather_than_long_lived_tokens():
 
     assert d["jobs"]["npm"]["permissions"]["id-token"] == "write"
     assert "--provenance" in wf, "npm package is published without provenance"
+    assert "NPM_TOKEN" not in wf, "npm signs in through OIDC; a kept token can leak"
+    import json
+    pkg = json.loads((ROOT / "sdk" / "typescript" / "package.json").read_text())
+    assert pkg["license"] == "MIT" and "MIT License" in (ROOT / "LICENSE").read_text()
+    assert (ROOT / "sdk" / "typescript" / "README.md").exists()
 
     # A protected environment, so a tag alone cannot publish.
     for name in ("pypi", "npm"):
