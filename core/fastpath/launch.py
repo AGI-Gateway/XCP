@@ -210,6 +210,8 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
         "LoopMost": loop[0], "LoopWindow": loop[1], "Policy": rules,
         "ToolResults": get("XCP_TOOL_RESULTS", "mark"),
         "Origins": [o.strip() for o in get("XCP_MCP_ORIGINS").split(",") if o.strip()],
+        "RequireKey": get("XCP_REQUIRE_RETRY_KEY", "0") == "1",
+        "SealedOnly": get("XCP_SEALED_CREDENTIALS_ONLY", "0") == "1",
         "MaxCredential": number("XCP_MAX_UPSTREAM_CREDENTIAL", "8192"),
         "HeaderTimeout": times[0], "BodyTimeout": times[1],
         "MaxConnections": number("XCP_MAX_CONNECTIONS", "20000", 1),

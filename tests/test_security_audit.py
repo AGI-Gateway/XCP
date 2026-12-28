@@ -211,6 +211,9 @@ def test_redirects_are_not_followed_into_a_private_range():
 
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Redirector)
     Thread(target=srv.serve_forever, daemon=True).start()
+    # Loopback is refused as a peer; this test is about what happens after connecting.
+    before = os.environ.get("XCP_ALLOW_INSECURE_PEERS")
+    os.environ["XCP_ALLOW_INSECURE_PEERS"] = "1"
     try:
         port = srv.server_address[1]
         got = asyncio.run(fetch_node_record(f"http://127.0.0.1:{port}"))
@@ -220,6 +223,9 @@ def test_redirects_are_not_followed_into_a_private_range():
             "the redirect was followed; an open redirector defeats the guard"
         assert b"meta-data" not in got.body
     finally:
+        os.environ.pop("XCP_ALLOW_INSECURE_PEERS")
+        if before is not None:
+            os.environ["XCP_ALLOW_INSECURE_PEERS"] = before
         srv.shutdown()
 
 

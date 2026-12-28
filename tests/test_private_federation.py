@@ -400,6 +400,9 @@ class _internal_tls:
     """An HTTPS server whose certificate only an internal CA can verify."""
 
     def __enter__(self) -> tuple[str, str]:
+        # Loopback is refused as a peer; these tests are about certificates.
+        self.prior = os.environ.get("XCP_ALLOW_INSECURE_PEERS")
+        os.environ["XCP_ALLOW_INSECURE_PEERS"] = "1"
         self.tmp = Path(tempfile.mkdtemp())
         bundle, cert_p, key_p = _issue_internal_ca(self.tmp)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -411,6 +414,9 @@ class _internal_tls:
 
     def __exit__(self, *exc) -> None:
         self.srv.shutdown()
+        os.environ.pop("XCP_ALLOW_INSECURE_PEERS")
+        if self.prior is not None:
+            os.environ["XCP_ALLOW_INSECURE_PEERS"] = self.prior
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 

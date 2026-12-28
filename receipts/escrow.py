@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional
 
-from .receipt import (TaskSpec, CallChain, Receipt, verify_receipt,
+from .receipt import (TaskSpec, CallChain, Receipt, acceptance_problem, verify_receipt,
                       evidence_bundle, ReceiptError)
 
 
@@ -75,9 +75,9 @@ class Escrow:
     """
     One task's settlement lifecycle. Construct with `open_escrow`.
 
-        esc = open_escrow(task)
+        esc = open_escrow(task, payee_address=…, payer_address=…)
         esc.deliver(receipt, chain)      # payee presents evidence
-        esc.accept(payer_agent)          # payer countersigns -> RELEASED
+        esc.accept(payer_agent)          # payer has countersigned -> RELEASED
         esc.ready_to_release()           # rail adapter checks this
     """
     task: TaskSpec
@@ -88,6 +88,10 @@ class Escrow:
     auto_accept_after: int = 0        # seconds; 0 = disabled (the default)
     arbiter_agent: int = 0            # 0 = disputes must be resolved out of band
     resolution: str = ""
+    #: Whose keys count, agreed when the funds are committed. A receipt names its own
+    #: signer, which is no reason to believe it.
+    payee_address: str = ""
+    payer_address: str = ""
 
     # ── transitions ──
     def _to(self, state: State, actor: int, note: str = "",
@@ -109,7 +113,10 @@ class Escrow:
         if self.task.expired(now):
             self._to(State.EXPIRED, 0, "deadline passed before delivery", now)
             return ["task deadline had already passed"]
-        problems = verify_receipt(receipt, self.task, chain, now=now)
+        problems = verify_receipt(receipt, self.task, chain, now=now,
+                                  expected_payee_address=self.payee_address)
+        if not self.payee_address:
+            problems.insert(0, "nobody said which key the payee has")
         if problems:
             self.history.append(Event(at=now, state=State.OPEN,
                                       actor=self.task.payee_agent,
@@ -121,11 +128,17 @@ class Escrow:
         return []
 
     def accept(self, payer_agent: int, now: Optional[int] = None) -> None:
-        """Payer accepts. This is the normal path to RELEASED."""
+        """
+        Payer accepts. This is the normal path to RELEASED, so it needs the payer's
+        signature on the receipt (accept_receipt), not somebody saying who they are.
+        """
         if self.state != State.DELIVERED:
             raise EscrowError(f"cannot accept from state {self.state.value}")
         if payer_agent != self.task.payer_agent:
             raise EscrowError("only the payer may accept")
+        why = acceptance_problem(self.receipt, self.payer_address)
+        if why:
+            raise EscrowError(why)
         now = now or int(time.time())
         self._to(State.ACCEPTED, payer_agent, "accepted by payer", now)
         self._to(State.RELEASED, payer_agent, "funds releasable", now)
@@ -203,7 +216,8 @@ class Escrow:
 
 
 def open_escrow(task: TaskSpec, auto_accept_after: int = 0,
-                arbiter_agent: int = 0, now: Optional[int] = None) -> Escrow:
+                arbiter_agent: int = 0, now: Optional[int] = None, *,
+                payee_address: str, payer_address: str) -> Escrow:
     """
     Commit funds against a task. The task must specify an amount and a rail —
     escrow over an unspecified obligation is exactly the ambiguity receipts
@@ -215,8 +229,13 @@ def open_escrow(task: TaskSpec, auto_accept_after: int = 0,
         raise EscrowError("escrow requires a settlement rail")
     if task.payer_agent == task.payee_agent:
         raise EscrowError("payer and payee must differ")
+    if not payee_address or not payer_address:
+        raise EscrowError("escrow needs the address of the payee and of the payer")
+    if payee_address.lower() == payer_address.lower():
+        raise EscrowError("payer and payee must have different keys")
     esc = Escrow(task=task, auto_accept_after=auto_accept_after,
-                 arbiter_agent=arbiter_agent)
+                 arbiter_agent=arbiter_agent, payee_address=payee_address,
+                 payer_address=payer_address)
     esc._to(State.OPEN, task.payer_agent, "funds committed", now)
     return esc
 

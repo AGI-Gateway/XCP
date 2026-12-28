@@ -38,6 +38,15 @@ except ImportError:                                   # pragma: no cover
     PAYEE_ADDR = PAYER_ADDR = ""
 
 
+def _open(task, **kw):
+    return open_escrow(task, payee_address=PAYEE_ADDR, payer_address=PAYER_ADDR, **kw)
+
+
+def _accept(esc):
+    accept_receipt(PAYER_KEY, esc.receipt, esc.task.payer_agent)
+    esc.accept(esc.task.payer_agent)
+
+
 def _task(**kw) -> TaskSpec:
     base = dict(task_id="t-1", payer_agent=1001, payee_agent=2002,
                 description="Summarise 20 filings into a briefing",
@@ -231,7 +240,7 @@ def test_bundle_with_stripped_call_detected():
 def test_escrow_requires_amount_and_distinct_parties():
     for bad in (_task(amount_minor=0), _task(payee_agent=1001)):
         try:
-            open_escrow(bad)
+            _open(bad)
             assert False, "should refuse to open"
         except EscrowError:
             pass
@@ -239,19 +248,19 @@ def test_escrow_requires_amount_and_distinct_parties():
 
 def test_happy_path_releases():
     task, chain, r = _delivered()
-    esc = open_escrow(task)
+    esc = _open(task)
     assert esc.state == State.OPEN and not esc.ready_to_release()
     assert esc.deliver(r, chain) == []
     assert esc.state == State.DELIVERED
     assert not esc.ready_to_release(), "delivery alone must not release funds"
-    esc.accept(task.payer_agent)
+    _accept(esc)
     assert esc.state == State.RELEASED and esc.ready_to_release()
 
 
 def test_invalid_receipt_is_not_a_delivery():
     task = _task(); chain = _chain()
     r = build_receipt(task, chain, {"x": 1})     # unsigned
-    esc = open_escrow(task)
+    esc = _open(task)
     problems = esc.deliver(r, chain)
     assert problems
     assert esc.state == State.OPEN, "a rejected claim must not advance state"
@@ -260,7 +269,7 @@ def test_invalid_receipt_is_not_a_delivery():
 
 def test_only_payer_can_accept_or_dispute():
     task, chain, r = _delivered()
-    esc = open_escrow(task); esc.deliver(r, chain)
+    esc = _open(task); esc.deliver(r, chain)
     for fn in (lambda: esc.accept(9999), lambda: esc.dispute(9999, "no")):
         try:
             fn(); assert False, "only the payer may act"
@@ -270,7 +279,7 @@ def test_only_payer_can_accept_or_dispute():
 
 def test_dispute_then_arbiter_refund():
     task, chain, r = _delivered()
-    esc = open_escrow(task, arbiter_agent=777)
+    esc = _open(task, arbiter_agent=777)
     esc.deliver(r, chain)
     esc.dispute(task.payer_agent, "briefing missed 6 filings")
     assert esc.state == State.DISPUTED
@@ -286,7 +295,7 @@ def test_dispute_then_arbiter_refund():
 
 def test_dispute_requires_a_reason():
     task, chain, r = _delivered()
-    esc = open_escrow(task); esc.deliver(r, chain)
+    esc = _open(task); esc.deliver(r, chain)
     try:
         esc.dispute(task.payer_agent, "   ")
         assert False, "a dispute must state a reason"
@@ -296,14 +305,14 @@ def test_dispute_requires_a_reason():
 
 def test_expiry_refunds_without_delivery():
     task = _task(deadline=int(time.time()) + 1)
-    esc = open_escrow(task)
+    esc = _open(task)
     esc.tick(now=int(time.time()) + 10)
     assert esc.state == State.REFUNDED
 
 
 def test_auto_accept_is_off_by_default():
     task, chain, r = _delivered()
-    esc = open_escrow(task)
+    esc = _open(task)
     esc.deliver(r, chain)
     esc.tick(now=int(time.time()) + 10_000_000)
     assert esc.state == State.DELIVERED, "auto-accept must be opt-in"
@@ -312,7 +321,7 @@ def test_auto_accept_is_off_by_default():
 
 def test_auto_accept_when_explicitly_enabled():
     task, chain, r = _delivered()
-    esc = open_escrow(task, auto_accept_after=60)
+    esc = _open(task, auto_accept_after=60)
     esc.deliver(r, chain)
     esc.tick(now=r.delivered_at + 61)
     assert esc.state == State.RELEASED
@@ -320,7 +329,7 @@ def test_auto_accept_when_explicitly_enabled():
 
 def test_terminal_states_are_sticky():
     task, chain, r = _delivered()
-    esc = open_escrow(task); esc.deliver(r, chain); esc.accept(task.payer_agent)
+    esc = _open(task); esc.deliver(r, chain); _accept(esc)
     esc.tick(now=int(time.time()) + 10_000_000)
     assert esc.state == State.RELEASED
     try:
@@ -331,7 +340,7 @@ def test_terminal_states_are_sticky():
 
 def test_escrow_bundle_and_summary():
     task, chain, r = _delivered()
-    esc = open_escrow(task); esc.deliver(r, chain); esc.accept(task.payer_agent)
+    esc = _open(task); esc.deliver(r, chain); _accept(esc)
     assert verify_bundle(esc.bundle("https://acme.example/out.pdf")) == []
     s = esc.summary()
     assert s["state"] == "released" and s["readyToRelease"] is True

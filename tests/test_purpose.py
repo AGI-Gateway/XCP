@@ -181,16 +181,18 @@ def test_delegation_and_tool_chains_have_standing_too(gw, path, good, bad):
 def test_a_relayed_call_takes_its_standing_from_this_node(gw, monkeypatch):
     import federation.delegation as D
     from types import SimpleNamespace as NS
-    ticket = NS(origin_domain="o", origin_node="0x1", cluster_id="", agent_id=7,
-                chain_id=1, footprint=FP, expires_at=int(time.time()) + 60)
-    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(lambda d: ticket))
+    fresh = lambda d: D.DelegationTicket(               # noqa: E731
+        origin_domain="o", origin_node="0x1", agent_id=7, chain_id=1, footprint=FP,
+        expires_at=int(time.time()) + 60, nonce=os.urandom(8).hex(), scope=d["scope"])
+    monkeypatch.setattr(D.DelegationTicket, "from_dict", staticmethod(fresh))
     monkeypatch.setattr(D, "admit", lambda *a, **k: NS(
         admitted=True, problems=[], effective_tier="A1xH1"))
     for k, v in {"TOOL_RELAY": True, "_FED": NS(peers={}), "_CLUSTER": None,
                  "_NODE_RECORD": NS(node_id="0x2"),
                  "_fed_limit": lambda *a: None}.items():
         monkeypatch.setattr(gw.g, k, v, raising=False)
-    body = {"ticket": {}, "task": {"server": "s", "tool": "invoice.read"}}
+    body = {"ticket": {"scope": "mcp:tools/invoice.read"},
+            "task": {"server": "s", "tool": "invoice.read"}}
     assert gw(path="/v1/tool/relay", body=body).status_code == 200
     assert told(gw)["standing"] == "hearth"
     assert gw(path="/v1/tool/relay", body=body, pid=None).status_code == 200

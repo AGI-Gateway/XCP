@@ -360,6 +360,10 @@ const HYBRID_GROUPS = "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024";
 export function trustFrom(env = process.env) {
   const signers = addresses(env, "XCP_MANDATE_SIGNERS");
   const chainId = Number(env.CHAIN_ID || 8453);
+  // Asked for and not done here is worse than not asked for.
+  for (const name of ["XCP_REQUIRE_RETRY_KEY", "XCP_SEALED_CREDENTIALS_ONLY"]) {
+    if (env[name] === "1") throw new Error(`${name} is not enforced by the Node gateway`);
+  }
   if (pqRequired(env)) {
     try { tlsModule.createSecureContext({ ecdhCurve: HYBRID_GROUPS }); } catch {
       throw new Error("XCP_PQ=require needs a Node built with OpenSSL 3.5 or later");

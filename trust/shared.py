@@ -300,6 +300,12 @@ class Store:
             s, us = r.time()
         return s + us / 1e6
 
+    def first(self, name: str, until: int) -> bool:
+        """Take a name until then, for all gateways at once. False if it was taken."""
+        left = int(until - self.now()) + 60             # clocks differ a little
+        with self.up() as r:
+            return left > 0 and bool(r.set(PREFIX + "once:" + name, 1, nx=True, ex=left))
+
     def run(self, name: str, keys: list[str], *args: Any) -> Any:
         with self.up():
             return self._scripts[name](
@@ -325,6 +331,9 @@ class SharedBrakes(Brakes):
                     self.revoke(agent)
             finally:
                 db.close()
+
+    def first(self, name: str, until: int) -> bool:
+        return self.store.first(name, until)
 
     # ── the kill switch ──
     def revoke(self, agent: str) -> None:

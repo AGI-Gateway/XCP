@@ -663,6 +663,33 @@ def test_a_disk_that_is_full_stops_calls(gw, exe, tool, tmp_path):
     assert verified(exe, tmp_path / "journal")[0]
 
 
+def test_an_error_tells_nothing_about_the_inside(gw, tool):
+    port = free()
+    g = gw(XCP_UPSTREAMS=json.dumps({"s": f"http://127.0.0.1:{port}/mcp"}))
+    r = g.call()
+    listed = g.client().post("/mcp/s", headers={**g.headers(), "mcp-method": "tools/list"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    for x in (r, listed):
+        assert x.status_code == 502 and str(port) not in x.text and "dial" not in x.text, x.text
+    out = g.stop(signal.SIGTERM)
+    assert "upstream s unreachable" in out and "tools of s not available" in out
+
+
+def test_a_plain_credential_or_a_call_without_a_key_can_be_refused(gw, tool):
+    from vault.sealed import generate_recipient_key, seal
+    _, pub = generate_recipient_key()
+    g = gw(XCP_SEALED_CREDENTIALS_ONLY="1", XCP_REQUIRE_RETRY_KEY="1")
+    r = g.call()
+    assert r.status_code == 428 and "Idempotency-Key" in r.text
+    for i, (cred, status) in enumerate({
+            "sk-plain": 400, "e30": 400, "eyJrZXkiOiJzayJ9": 400, "bnVsbA": 400,
+            seal("sk", pub): 200}.items()):
+        r = g.call(args={"q": i}, Idempotency_Key=f"k{i}", XCP_Upstream_Credential=cred,
+                   XCP_Upstream_Audience="s")
+        assert r.status_code == status, r.text
+    assert len(tool.ran) == 1
+
+
 def test_loops_failures_and_rates_are_held(gw, tool):
     g = gw(XCP_LOOP_LIMIT="3,60")
     codes = [g.call(args={"q": 1}).status_code for _ in range(4)]

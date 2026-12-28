@@ -21,11 +21,18 @@ cryptographically bound to the specific call being made.
     session id  →  a pointer to server-side state   (needs stickiness)
     credential  →  the state, signed and self-verifying (needs nothing)
 
-This is strictly stronger than the session model it replaces. A stolen session
-id was a bearer token for *everything* that session could do. A stolen request
-credential is useless: it is bound to one method, one tool, one argument digest,
-one short expiry window and one certificate footprint. Replay it against a
-different tool and the binding check fails.
+A stolen session id was a bearer token for *everything* that session could do. A
+stolen request credential is good for one method, one tool and one set of
+arguments, for a few seconds. It is NOT good for nothing: sent again unchanged it
+still verifies, because verifying needs no memory. Refusing the second one does, and
+`TrustFirewall` keeps that memory (see `trustfirewall.replay`).
+
+WHAT A CREDENTIAL DOES NOT PROVE
+--------------------------------
+The agent signs it, so everything in it is the agent's own word: its id, its tier, its
+spending cap, the certificate it claims. A good signature proves that the holder of a
+key said so. Whose key that is, and what it may have, has to come from somewhere else:
+`TrustFirewall.trust_agent` or a registrar. Found by external review (XCP-EA-01).
 
 WHAT THE SPEC GAVE US
 ---------------------
@@ -52,7 +59,7 @@ import hashlib
 import json
 import secrets
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, fields, asdict
 from typing import Any, Mapping, Optional
 from protocol.hashing import digest as _canonical_digest
 
@@ -219,7 +226,12 @@ class RequestCredential:
         try:
             pad = "=" * (-len(value) % 4)
             raw = base64.urlsafe_b64decode(value + pad)
-            return RequestCredential(**json.loads(raw))
+            cred = RequestCredential(**json.loads(raw))
+            for f in fields(cred):
+                want = int if f.type == "int" else str
+                if type(getattr(cred, f.name)) is not want:
+                    raise ValueError(f"{f.name} is not {want.__name__}")
+            return cred
         except Exception as e:
             raise CredentialError(f"malformed credential: {e}")
 
@@ -253,6 +265,10 @@ def mint(private_key: str, *, agent_id: int, chain_id: int, footprint: str,
     return cred
 
 
+#: For `verify`: check the signature and the call, and leave whose key it is to the caller.
+ANY_SIGNER = "*"
+
+
 def verify(cred: RequestCredential, *, mcp_method: str, mcp_name: str = "",
            body: bytes = b"", expected_signer: str = "",
            now: Optional[int] = None, max_ttl: int = 300) -> list[str]:
@@ -262,7 +278,11 @@ def verify(cred: RequestCredential, *, mcp_method: str, mcp_name: str = "",
     balancer, including a cold serverless invocation.
 
     Returns a list of problems; empty means the credential is valid for THIS
-    call.
+    call. It says nothing of whether it was used before.
+
+    `expected_signer` is the key this agent is known to have. Leaving it out is a
+    problem, since anyone can sign a credential that says anything. ANY_SIGNER says the
+    caller looks into that itself.
     """
     problems: list[str] = []
     now = now or int(time.time())
@@ -287,15 +307,20 @@ def verify(cred: RequestCredential, *, mcp_method: str, mcp_name: str = "",
     if not cred.footprint.startswith("0x") or len(cred.footprint) < 34:
         problems.append("missing or malformed certificate footprint")
 
+    if not expected_signer:
+        problems.append("nobody said whose key this agent has, so a signature proves nothing")
     if not cred.sig:
         problems.append("credential is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             msg = encode_defunct(text=digest(canonical(cred.payload())))
             rec = _signer(msg, cred.sig)
             if cred.signer and rec.lower() != cred.signer.lower():
                 problems.append("signature does not match the declared signer")
-            if expected_signer and rec.lower() != expected_signer.lower():
+            if expected_signer not in ("", ANY_SIGNER) and \
+                    rec.lower() != expected_signer.lower():
                 problems.append("signer is not the expected agent key")
         except Exception as e:
             problems.append(f"signature failed to recover: {e}")
@@ -356,7 +381,7 @@ def new_flow() -> str:
 
 
 __all__ = [
-    "RequestCredential", "McpRequest", "mint", "verify", "scope_for",
+    "RequestCredential", "McpRequest", "mint", "verify", "ANY_SIGNER", "scope_for",
     "bind_digest", "new_flow", "digest", "canonical", "CredentialError",
     "H_MCP_METHOD", "H_MCP_NAME", "H_XCP_CREDENTIAL",
     "MCP_SPEC_TARGET", "CREDENTIAL_VERSION", "DEPRECATED_METHODS",

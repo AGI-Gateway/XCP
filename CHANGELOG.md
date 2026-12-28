@@ -12,6 +12,23 @@ semantic versioning once it reaches 1.0. Until then, minor versions may break.
 
 First public release. Everything below is new.
 
+### After an outside reading of the code
+
+An AI model read the source and reported twelve findings. Each one, and what we did, is in
+`docs/external-review.md`. It is not an audit.
+
+- **Fix, critical: the firewall library believed a credential about itself.** An agent could sign
+  its own tier and spending cap with any key. Those now come from you or a registrar.
+- **Fix: things that should work once work once:** request credentials, and delegation tickets.
+- **Fix: no policy, or no signature library, now means no.**
+- **Fix: a peer whose name changes its address between check and connection** gets nowhere.
+- **Fix: escrow needs the keys that both sides agreed on.**
+- **Fix: errors no longer name internal hosts** to callers.
+- **The other node signs what it did** with a delegated task or a relayed call.
+- New settings: `XCP_SEALED_CREDENTIALS_ONLY`, `XCP_REQUIRE_RETRY_KEY`. Both are off.
+- **Breaking, for users of the libraries:** `verify`, `verify_chain`, `open_escrow` and
+  `TrustFirewall` need to be told whose key is whose.
+
 ### Ready for quantum computers
 
 - **Every XCP signature can be a hybrid**: secp256k1 and ML-DSA-65, and both must hold.

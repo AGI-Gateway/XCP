@@ -193,6 +193,9 @@ caller --seal(cred, wrapper_pubkey)--> gateway --opaque blob--> wrapper
                                                                  once, discards)
 ```
 
+To forward sealed credentials and refuse every other kind, set
+`XCP_SEALED_CREDENTIALS_ONLY=1` on the gateway.
+
 `sealed` is what makes multi-tenant hosting safe: the gateway still verifies the
 session, gates the mandate and routes — but the bytes it forwards are ciphertext
 it has no key for. That preserves the property the whole system rests on, that

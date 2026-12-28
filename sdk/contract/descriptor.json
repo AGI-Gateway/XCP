@@ -792,9 +792,27 @@
         "unsafe": false
       },
       {
+        "default": "0",
+        "description": "1 refuses a call without an Idempotency-Key (status 428), so that no retry can do it twice. Ordinary MCP clients do not send one.",
+        "name": "XCP_REQUIRE_RETRY_KEY",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "",
         "description": "Comma-separated sites where a relayed tool call's data may be processed, e.g. 'eu-west-1,eu-central-1'. When set, a peer outside is INADMISSIBLE rather than merely expensive \u2014 a jurisdiction is not a quantity you can be compensated for crossing. A peer that declares no site fails this: not knowing where a peer is is not the same as it being somewhere permitted. Empty means no residency constraint.",
         "name": "XCP_RESIDENCY_SITES",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "0",
+        "description": "1 forwards an XCP-Upstream-Credential only if it is sealed. The gateway cannot tell whom an ordinary key was issued for; a sealed one opens at one upstream, whoever it is sent to.",
+        "name": "XCP_SEALED_CREDENTIALS_ONLY",
         "required": false,
         "role": "gateway",
         "secret": false,

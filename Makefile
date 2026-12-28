@@ -61,6 +61,7 @@ test: ## run every test suite
 	@echo "── vault + connectors ──" && $(PY) tests/test_vault.py
 	@echo "── receipts ──"           && $(PY) tests/test_receipts.py
 	@echo "── trust firewall ──"     && $(PY) tests/test_trustfirewall.py
+	@echo "── external review ──"    && $(PY) tests/test_external_review.py
 	@echo "── security library ──"   && $(PY) security/tests/test_xcpsec.py
 	@echo "── sandbox ──"            && $(PY) security/tests/test_sandbox.py
 

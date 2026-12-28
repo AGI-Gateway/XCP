@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS calls (
   id TEXT PRIMARY KEY, agent TEXT, scope TEXT, target TEXT, approval TEXT,
   undo TEXT, state TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS revoked (agent TEXT PRIMARY KEY, at INTEGER);
+CREATE TABLE IF NOT EXISTS once (name TEXT PRIMARY KEY, until INTEGER);
 """
 
 
@@ -193,6 +194,14 @@ class Brakes:
             db.execute("DELETE FROM approvals WHERE expires <= ?", (self._now(),))
             db.execute("DELETE FROM calls WHERE at <= ?", (self._now() - 30 * DAY,))
         self._pruned = self._now()
+
+    # ── things that work once ──
+    def first(self, name: str, until: int) -> bool:
+        """Take a name until then. False if it was taken."""
+        with self._tx() as db:
+            db.execute("DELETE FROM once WHERE until < ?", (self._now() - 60,))
+            return db.execute("INSERT OR IGNORE INTO once VALUES (?,?)",
+                              (name, int(until))).rowcount == 1
 
     # ── the kill switch ──
     def revoke(self, agent: str) -> None:

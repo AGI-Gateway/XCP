@@ -296,10 +296,13 @@ def _policy_check(ctx: "Ctx", action: str, args: Any, target: str):
                     currency=rule.currency, limit=rule.max_total_minor,
                     label="this policy's daily total"))
             return None
-    except Exception as e:
-        # Fail closed: an evaluation error is not a permit.
+    except ValueError as e:                 # the caller's own arguments: two amounts, say
         return JSONResponse({"error": f"XCP policy evaluation failed: {e}"},
                             status_code=403)
+    except Exception as e:
+        # Fail closed: an evaluation error is not a permit.
+        _why("policy evaluation failed", e)
+        return JSONResponse({"error": "XCP policy evaluation failed"}, status_code=403)
     out = {"error": "XCP policy denied this action", "reason": d.reason,
            "policyDigest": _POLICY_ATTEST.get("digest", "")}
     if d.effect == "require_approval":
@@ -391,6 +394,15 @@ def _outcome(resp: Response, outcome: str) -> Response:
     """Mark a response `unsent` (never reached the tool) or `unknown` (may have)."""
     resp.outcome = outcome
     return resp
+
+
+def _why(what: str, e: Exception) -> None:
+    """
+    The detail of a failure, for this gateway's own log. An exception names hosts,
+    addresses and certificates, which a caller has no business learning (XCP-EA-07).
+    """
+    text = "".join(c if c.isprintable() else " " for c in f"{type(e).__name__}: {e}")
+    print(f"[gateway] {what}: {text[:500]}", flush=True)
 
 
 def _failed_send(resp: Response, e: Exception) -> Response:
@@ -522,9 +534,11 @@ async def _pin_check(ctx: "Ctx", server: str, tool: str, scope: str,
         why = await _PINS.check(server, tool, fetch,
                                 _cd(credential.encode()) if credential else "")
     except _ToolsUnavailable as e:
-        why, code = f"cannot confirm that {server}.{tool} is unchanged: {e}", 503
+        _why(f"tools of {server} not available", e)
+        why, code = f"cannot confirm that {server}.{tool} is unchanged", 503
     except Exception as e:                          # noqa: BLE001
-        why, code = f"{server} sent a list of tools that cannot be used: {e}", 502
+        _why(f"tools of {server} unusable", e)
+        why, code = f"{server} sent a list of tools that cannot be used", 502
     else:
         if not why:
             _TOLD.discard((server, tool))
@@ -660,9 +674,16 @@ async def _checked_result(ctx: "Ctx", scope: str, target: str,
     return out, rules
 
 
+REQUIRE_KEY = os.getenv("XCP_REQUIRE_RETRY_KEY", "0") == "1"
+
+
 async def _with_brakes(ctx: "Ctx", request: "Request", scope: str, target: str,
                        args: Any, send) -> Response:
     """Everything has permitted this call. Apply the brakes, make it, record it."""
+    if REQUIRE_KEY and not _call_of(ctx, request, scope, target, args).key:
+        return _stopped(ctx, scope, _Stop(
+            428, "this gateway needs an Idempotency-Key on every call, so that a retry "
+                 "cannot do it twice"))
     why = _ceiling(ctx, args)
     if why:
         return _stopped(ctx, scope, _Stop(403, why))
@@ -1115,6 +1136,21 @@ if PRIVATE_FEDERATION:
 MAX_UPSTREAM_CREDENTIAL = int(os.getenv("XCP_MAX_UPSTREAM_CREDENTIAL", "8192"))
 
 
+#: The gateway cannot read a credential, so it cannot tell whom an ordinary one was issued
+#: for. A sealed one opens at one upstream only, whoever it is sent to.
+SEALED_ONLY = os.getenv("XCP_SEALED_CREDENTIALS_ONLY", "0") == "1"
+
+
+def _is_sealed(raw: str) -> bool:
+    import base64
+    try:
+        d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    except ValueError:
+        return False
+    return isinstance(d, dict) and {"v", "epk", "n", "ct"} <= set(d) <= \
+        {"v", "epk", "n", "ct", "kem"} and all(isinstance(d[k], str) for k in d if k != "v")
+
+
 def _check_upstream_credential(request: "Request", server: str):
     """
     Returns a rejection or None. Enforces size and destination binding without
@@ -1135,6 +1171,11 @@ def _check_upstream_credential(request: "Request", server: str):
         return JSONResponse(
             {"error": "XCP-Upstream-Credential is bound to a different "
                       "upstream than the one addressed"}, status_code=403)
+    if SEALED_ONLY and not _is_sealed(raw):
+        return JSONResponse(
+            {"error": "this gateway forwards only sealed credentials "
+                      "(XCP_SEALED_CREDENTIALS_ONLY); encrypt it to the "
+                      "upstream's published key"}, status_code=400)
     if PRODUCTION and not intended:
         return JSONResponse(
             {"error": "XCP-Upstream-Audience is required in the production "
@@ -1417,7 +1458,8 @@ def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | 
                     return False, "agentId mismatch", None
                 return True, "", b
         except Exception as e:
-            return (POSTURE == "observe"), f"verifier error: {e}", None
+            _why("verifier error", e)
+            return (POSTURE == "observe"), "the verifier could not be asked", None
     # local
     b = registry.verify(footprint)
     if not b:
@@ -1486,7 +1528,8 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
                 d = r.json()
                 return d.get("ok") is True, str(d.get("reason", ""))
         except Exception as e:
-            return (POSTURE == "observe"), f"verifier error: {e}"
+            _why("verifier error", e)
+            return (POSTURE == "observe"), "the verifier could not be asked"
     return True, ""
 
 
@@ -2035,8 +2078,9 @@ async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
                     mcp=_MCP, who=_session_of(ctx, cred))
             except _ToolsUnavailable as e:
                 if not many:
+                    _why(f"tools of {s} not available", e)
                     return _front.failure(_front.Refused(
-                        -32603, f"{s} cannot be read: {e}", 502, msg.id))
+                        -32603, f"{s} cannot be read", 502, msg.id))
                 audit(ctx, "tools", f"{s} left out of a list: {e}")
                 continue
         for t in found:
@@ -2120,6 +2164,8 @@ async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
     # destination authenticated or executed anything. Reporting the two
     # separately was the correction; what follows is the capability.
     out: dict[str, Any] = {"authorized": True, "delivered": False,
+                           # Which step there is evidence for: federation.statement.
+                           "state": "authorized",
                            "peer": peer, "delegatedBy": ctx.agent_id,
                            "task": task}
 
@@ -2142,6 +2188,19 @@ async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
     delivered, decision = await _deliver_ticket(dest, ticket,
                                                 task)
     out["delivered"] = delivered
+    if delivered:
+        from federation import statement as _st
+        said = decision.pop("statement", None)
+        why = _st.problem(said, ticket, node_id=_FED.peers[dest].node_id,
+                          states=_st.ACCEPT_STATES)
+        # Without its signature an answer is not evidence that the destination took it on.
+        out["state"] = "delivered" if why else said["state"]
+        if why:
+            out["evidenceMissing"] = why
+        else:
+            out["statement"] = said
+    elif (decision or {}).get("outcomeUnknown"):
+        out["state"] = "unknown"
     out["destination"] = dest
     if decision is not None:
         # The destination's OWN decision, relayed rather than summarised. It
@@ -2149,7 +2208,7 @@ async def _delegate(ctx: "Ctx", peer: str, scope: str, dest: str,
         # gateway asserted, and the caller needs to see that rather than a
         # yes/no that hides it.
         out["destinationDecision"] = decision
-    audit(ctx, "a2a", f"peer={peer} dest={dest} delivered={delivered}")
+    audit(ctx, "a2a", f"peer={peer} dest={dest} delivered={delivered} state={out['state']}")
     # A ticket whose answer was lost may still have arrived.
     lost = not delivered and bool((decision or {}).get("outcomeUnknown"))
     return _outcome(JSONResponse(out),
@@ -2200,9 +2259,8 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
     except Exception:                               # noqa: BLE001
         return False, {"error": "the peer's gateway URL is not permitted"}
     try:
-        from federation.peerfetch import peer_verify
-        hc = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0),
-                               verify=peer_verify())
+        from federation.peerfetch import peer_client
+        hc = peer_client(httpx.Timeout(10.0, connect=5.0))
         try:
             r = await hc.post(
                 peer_rec.gateway_url.rstrip("/") + "/v1/a2a/accept",
@@ -2216,10 +2274,25 @@ async def _deliver_ticket(dest: str, ticket, task: Any):
                                 f"({type(e).__name__})",
                        "outcomeUnknown": not isinstance(e, _NEVER_SENT)}
     try:
-        return True, r.json()
+        answer = r.json()
+        if isinstance(answer, dict):
+            return True, answer
     except Exception:                               # noqa: BLE001
-        return True, {"error": f"the destination answered {r.status_code} with "
-                               f"no readable body"}
+        pass
+    return True, {"error": f"the destination answered {r.status_code} with "
+                           f"no readable body"}
+
+
+def _redeem(ticket, decision) -> None:
+    """
+    A ticket authorises one task ONCE. It carried a nonce that nothing looked at, so
+    whoever had seen one could have the call made again until it expired. A sender that
+    tries again signs a new ticket. Found while checking XCP-EA-02.
+    """
+    if decision.admitted and not (ticket.nonce and _BRAKES.first(
+            f"ticket|{ticket.origin_node.lower()}|{ticket.nonce}", ticket.expires_at)):
+        decision.admitted = False
+        decision.problems.append("this ticket was used before")
 
 
 @app.post("/v1/a2a/accept")
@@ -2261,9 +2334,9 @@ async def _accept(request: Request) -> Response:
     try:
         from federation.delegation import DelegationTicket, admit, DelegationError
         ticket = DelegationTicket.from_dict(body.get("ticket") or {})
-    except Exception as e:                          # noqa: BLE001
+    except Exception:                               # noqa: BLE001
         return JSONResponse({"admitted": False,
-                             "problems": [f"malformed ticket: {e}"]},
+                             "problems": ["malformed ticket"]},
                             status_code=400)
 
     origin = _FED.peers.get(ticket.origin_domain)
@@ -2288,6 +2361,7 @@ async def _accept(request: Request) -> Response:
                              if _CLUSTER is not None and _CLUSTER.configured
                              else ""))
 
+    await _off(_redeem, ticket, decision)
     _fed_audit(f"delegation from {ticket.origin_domain} agent={ticket.agent_id} "
                f"asserted={ticket.asserted_tier} -> "
                f"{decision.effective_tier or 'refused'}"
@@ -2302,6 +2376,13 @@ async def _accept(request: Request) -> Response:
                                 verified=True)
         request.state.act = (ticket.scope, f"from:{ticket.origin_domain}",
                              body.get("task"))
+    if origin_is_peer and _NODE_KEY:
+        # Signed, so that the sender need not be believed about it.
+        from federation import statement as _st
+        out["statement"] = _st.state(
+            _NODE_KEY, ticket, "accepted" if decision.admitted else "refused",
+            node_id=_NODE_RECORD.node_id,
+            tier=decision.effective_tier if decision.admitted else "")
     if not decision.admitted:
         return JSONResponse(out, status_code=403)
     # Admitted. Execution is the deployment's own concern: this node now holds
@@ -2470,9 +2551,8 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
                   max_hops=A2A_MAX_HOPS)
     t0 = time.time()
     try:
-        from federation.peerfetch import peer_verify
-        hc = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0),
-                               verify=peer_verify())
+        from federation.peerfetch import peer_client
+        hc = peer_client(httpx.Timeout(30.0, connect=5.0))
         try:
             # NOTE what is NOT sent: no upstream credential. The vendor key
             # stays at the egress gateway, which is the whole benefit --
@@ -2497,12 +2577,20 @@ async def _relay_to_peer(server: str, tool: str, args: dict, ctx: Ctx):
         return _failed_send(
             JSONResponse({"error": f"the peer serving '{server}' could not "
                                    f"be reached"}, status_code=502), e)
+    from federation import statement as _st
+    said = _st.from_header(r.headers.get(_st.HEADER, ""))
+    why = _st.problem(said, ticket, node_id=peer.node_id, states=_st.RELAY_STATES,
+                      result=r.content)
+    evidence = f"no evidence ({why})" if why else said["state"]
     audit(ctx, "a2t", f"server={server} tool={tool} RELAYED via {peer.domain} "
+                      f"state={evidence} "
                       f"site={chosen.peer.site or 'undeclared'} "
                       f"{'off-site' if chosen.off_site else 'local'} "
                       f"{int((time.time() - t0) * 1000)}ms")
+    # Passed on only if it holds: the caller can check it against the peer's node record.
     return Response(content=r.content, media_type="application/json",
-                    status_code=r.status_code)
+                    status_code=r.status_code,
+                    headers={} if why else {_st.HEADER: _st.to_header(said)})
 
 
 @app.post("/v1/tool/relay")
@@ -2541,9 +2629,9 @@ async def _relay(request: Request) -> Response:
     try:
         from federation.delegation import DelegationTicket, admit
         ticket = DelegationTicket.from_dict(body.get("ticket") or {})
-    except Exception as e:                          # noqa: BLE001
+    except Exception:                               # noqa: BLE001
         return JSONResponse({"admitted": False,
-                             "problems": [f"malformed ticket: {e}"]},
+                             "problems": ["malformed ticket"]},
                             status_code=400)
 
     origin = _FED.peers.get(ticket.origin_domain)
@@ -2566,6 +2654,10 @@ async def _relay(request: Request) -> Response:
                              else ""))
     server = str(task.get("server", ""))
     tool = str(task.get("tool", ""))
+    if decision.admitted and ticket.scope != f"mcp:tools/{tool}":
+        decision.admitted = False
+        decision.problems.append("the ticket's scope is not for this tool")
+    await _off(_redeem, ticket, decision)
     if not decision.admitted:
         _fed_audit(f"relay of {server}.{tool} from {ticket.origin_domain} "
                    f"REFUSED: {decision.problems[0]}")
@@ -2626,10 +2718,25 @@ async def _relay(request: Request) -> Response:
     denied = await _off(allowed)
     if denied is not None:
         return denied
-    return await _with_brakes(
-        relayed, request, scope, target, args, lambda: _route_mcp(
-            server, tool, args, relayed,
-            upstream_credential=UPSTREAM_RELAY_CREDENTIAL))
+    made: list[Response] = []
+
+    async def send() -> Response:
+        made.append(await _route_mcp(server, tool, args, relayed,
+                                     upstream_credential=UPSTREAM_RELAY_CREDENTIAL))
+        return made[0]
+
+    resp = await _with_brakes(relayed, request, scope, target, args, send)
+    if _NODE_KEY and made:
+        # What this node did, over the exact bytes it answers with.
+        from federation import statement as _st
+        outcome = getattr(made[0], "outcome", "")
+        did = ("unknown" if outcome == "unknown" else
+               "failed" if outcome == "unsent" or made[0].status_code >= 400
+               or _is_error(made[0].body) else "executed")
+        resp.headers[_st.HEADER] = _st.to_header(_st.state(
+            _NODE_KEY, ticket, did, node_id=_NODE_RECORD.node_id,
+            tier=decision.effective_tier, result=resp.body))
+    return resp
 
 
 def _session_of(ctx: Ctx, credential: str) -> str:
@@ -2679,11 +2786,11 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
             r = await _MCP.request(hc, url, "tools/call", {"name": tool, "arguments": args},
                                    headers=headers, who=_session_of(ctx, upstream_credential))
     except _McpNotSent as e:
-        return _outcome(
-            JSONResponse({"error": f"upstream unreachable: {e}"}, 502), "unsent")
+        _why(f"upstream {server} unreachable", e)
+        return _outcome(JSONResponse({"error": "upstream unreachable"}, 502), "unsent")
     except Exception as e:
-        return _failed_send(
-            JSONResponse({"error": f"upstream unreachable: {e}"}, 502), e)
+        _why(f"upstream {server} unreachable", e)
+        return _failed_send(JSONResponse({"error": "upstream unreachable"}, 502), e)
     finally:
         if _PROM:
             M_UP.labels(server=server).observe(time.time() - t0)

@@ -407,7 +407,8 @@ def cmd_receipt(args: argparse.Namespace) -> int:
     if bundle.get("outputRef"):
         info(f"output      {bundle['outputRef']}")
     print()
-    problems = verify_bundle(bundle)
+    problems = verify_bundle(bundle, expected_payee_address=args.payee,
+                             expected_payer_address=args.payer)
     if problems:
         for p in problems:
             bad(p)
@@ -416,15 +417,22 @@ def cmd_receipt(args: argparse.Namespace) -> int:
         return 2
     ok("task digest matches the receipt")
     ok("call chain is intact (no edits, reorders or deletions)")
-    ok("payee signature recovers")
+    if args.payee:
+        ok("signed with the payee's key")
+    else:
+        warn(f"signed by {rec.get('payee_address')}: not checked whose key that is. "
+             "Give --payee ADDRESS")
     if rec.get("acceptance_sig"):
-        ok("payer acceptance signature recovers")
+        if args.payer:
+            ok("accepted with the payer's key")
+        else:
+            warn(f"accepted by {rec.get('acceptor_address')}: not checked. Give --payer ADDRESS")
     else:
         info("not yet accepted by the payer")
     print()
     ok("bundle verifies")
-    info("this proves the work was performed and the artifact is exactly this one.")
-    info("it does NOT prove the output is good — that is still your call.")
+    info("this shows what the payee signed for, and that nothing was changed since.")
+    info("it does NOT prove the output is good, or that anyone was paid.")
     return 0
 
 
@@ -836,6 +844,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     rc = sub.add_parser("receipt", help="verify a proof-of-delivery evidence bundle")
     rc.add_argument("bundle", help="path to an evidence bundle JSON file")
+    rc.add_argument("--payee", default="", help="the address the payee signs with")
+    rc.add_argument("--payer", default="", help="the address the payer signs with")
     rc.set_defaults(fn=cmd_receipt)
 
     cat = sub.add_parser("catalog", help="inspect and search the discovery catalog")

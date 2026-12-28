@@ -346,7 +346,9 @@ def verify_receipt(receipt: Receipt, task: TaskSpec,
 
     if not receipt.signature:
         problems.append("receipt is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             typed = _typed(receipt.signing_payload(), receipt.chain_id, "Delivery")
             rec = _signer(encode_typed_data(full_message=typed), receipt.signature)
@@ -357,7 +359,7 @@ def verify_receipt(receipt: Receipt, task: TaskSpec,
         except Exception as e:
             problems.append(f"signature failed to recover: {e}")
 
-    if receipt.acceptance_sig and _ETH:
+    if receipt.acceptance_sig:
         try:
             typed = _typed(receipt.signing_payload(), receipt.chain_id, "Acceptance")
             rec = _signer(encode_typed_data(full_message=typed), receipt.acceptance_sig)
@@ -367,6 +369,19 @@ def verify_receipt(receipt: Receipt, task: TaskSpec,
             problems.append(f"acceptance signature failed to recover: {e}")
 
     return problems
+
+
+def acceptance_problem(receipt: Receipt, payer_address: str) -> str:
+    """Why this is not the payer's own acceptance, or ''."""
+    if not receipt.acceptance_sig:
+        return "the payer has not signed an acceptance"
+    try:
+        typed = _typed(receipt.signing_payload(), receipt.chain_id, "Acceptance")
+        who = _signer(encode_typed_data(full_message=typed), receipt.acceptance_sig)
+    except Exception as e:                              # noqa: BLE001
+        return f"the acceptance signature cannot be read ({type(e).__name__})"
+    return "" if payer_address and who.lower() == payer_address.lower() else \
+        "the acceptance is not signed with the payer's key"
 
 
 # ── evidence bundle: what a third party checks ─────────────────────────────
@@ -388,8 +403,15 @@ def evidence_bundle(task: TaskSpec, chain: CallChain, receipt: Receipt,
     }
 
 
-def verify_bundle(bundle: dict[str, Any], now: Optional[int] = None) -> list[str]:
-    """Re-verify an evidence bundle from scratch. Empty list = consistent."""
+def verify_bundle(bundle: dict[str, Any], now: Optional[int] = None,
+                  expected_payee_address: str = "",
+                  expected_payer_address: str = "") -> list[str]:
+    """
+    Re-verify an evidence bundle from scratch. Empty list = consistent.
+
+    A bundle names its own signers. Without the addresses you expect, from somewhere else,
+    this shows only that it was not changed since SOMEBODY signed it.
+    """
     try:
         task = TaskSpec(**bundle["task"])
         chain = CallChain.from_dict(bundle["callChain"])
@@ -398,12 +420,17 @@ def verify_bundle(bundle: dict[str, Any], now: Optional[int] = None) -> list[str
         return [str(e)]
     except Exception as e:
         return [f"malformed bundle: {e}"]
-    return verify_receipt(receipt, task, chain, now=now)
+    problems = verify_receipt(receipt, task, chain, now=now,
+                              expected_payee_address=expected_payee_address)
+    if expected_payer_address:
+        why = acceptance_problem(receipt, expected_payer_address)
+        problems += [why] if why else []
+    return problems
 
 
 __all__ = [
     "TaskSpec", "CallRecord", "CallChain", "Receipt",
-    "build_receipt", "sign_receipt", "accept_receipt", "verify_receipt",
+    "build_receipt", "sign_receipt", "accept_receipt", "verify_receipt", "acceptance_problem",
     "evidence_bundle", "verify_bundle", "digest", "canonical",
     "ReceiptError", "RECEIPT_SPEC_VERSION", "GENESIS",
 ]

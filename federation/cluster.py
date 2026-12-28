@@ -368,7 +368,9 @@ def verify_charter(charter: ClusterCharter, *, expected_cluster_id: str = "",
         problems.append(str(e))
     if not charter.signature:
         problems.append("charter is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(
@@ -598,7 +600,9 @@ def verify_access_request(charter: ClusterCharter, req: AccessRequest, *,
 
     if not req.signature:
         problems.append("access request is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(

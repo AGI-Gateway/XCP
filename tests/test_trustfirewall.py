@@ -15,12 +15,15 @@ from __future__ import annotations
 
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from trustfirewall.stateless import (mint, verify, scope_for, bind_digest,
+from eth_account import Account                         # noqa: E402
+
+from trustfirewall.stateless import (mint, verify as _verify, scope_for, bind_digest,
                                      RequestCredential, McpRequest, new_flow,
                                      CredentialError, H_MCP_METHOD, H_MCP_NAME,
                                      H_XCP_CREDENTIAL, MCP_SPEC_TARGET)
@@ -29,6 +32,8 @@ from trustfirewall.firewall import (TrustFirewall, ServerClass, Effect,
 
 KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
 FP = "0x" + "ab" * 32
+ME = Account.from_key(KEY).address
+verify = partial(_verify, expected_signer=ME)
 
 
 def _cred(method="tools/call", name="search", body=b"{}", tier="A2xH2", **kw):
@@ -206,6 +211,7 @@ def test_matrix_is_complete():
 def _fw(posture="enforce"):
     fw = TrustFirewall(posture=posture)
     fw.load_lattice()
+    fw.trust_agent(42001, signer=ME, tier="A2xH2")
     return fw
 
 
@@ -213,14 +219,16 @@ def test_firewall_allows_a_good_call():
     fw = _fw()
     fw.classify("api.acme.example", ServerClass.CONTRACTED)
     c = _cred(method="tools/call", name="search", body=b"{}")
-    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example")
+    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example",
+                  peer_footprint=FP)
     assert d.allowed and d.binding, d.reason
     assert d.scope == "mcp:tools/search"
 
 
 def test_firewall_denies_missing_method_header():
     fw = _fw()
-    d = fw.decide({H_MCP_NAME: "search"}, b"{}", server_host="x")
+    d = fw.decide({H_MCP_NAME: "search"}, b"{}", server_host="x",
+                  peer_footprint=FP)
     assert not d.allowed and "Mcp-Method" in d.reason
 
 
@@ -228,20 +236,23 @@ def test_firewall_denies_anonymous_in_enforce():
     fw = _fw()
     fw.classify("api.acme.example", ServerClass.CONTRACTED)
     d = fw.decide({H_MCP_METHOD: "tools/call", H_MCP_NAME: "search"}, b"{}",
-                  server_host="api.acme.example")
+                  server_host="api.acme.example",
+                  peer_footprint=FP)
     assert not d.allowed and "anonymous" in d.reason
 
 
 def test_firewall_observes_anonymous_in_observe_posture():
     fw = _fw(posture="observe")
-    d = fw.decide({H_MCP_METHOD: "tools/list"}, b"", server_host="unknown.example")
+    d = fw.decide({H_MCP_METHOD: "tools/list"}, b"", server_host="unknown.example",
+                  peer_footprint=FP)
     assert d.effect == Effect.OBSERVE and not d.binding
 
 
 def test_firewall_never_binds_against_unknown_server():
     fw = _fw()
     c = _cred(method="tools/list", name="", body=b"")
-    d = fw.decide(_headers(c, "tools/list", ""), b"", server_host="random.example")
+    d = fw.decide(_headers(c, "tools/list", ""), b"", server_host="random.example",
+                  peer_footprint=FP)
     assert d.effect == Effect.OBSERVE, "unknown server: reachable but not binding"
     assert d.settlement == "none"
     assert d.obligations.quarantine_output
@@ -251,8 +262,9 @@ def test_firewall_blocks_write_to_unknown_server():
     fw = _fw()
     c = _cred(method="tools/call", name="delete_all", body=b"{}")
     d = fw.decide(_headers(c, "tools/call", "delete_all"), b"{}",
-                  server_host="random.example")
-    assert not d.allowed
+                  server_host="random.example",
+                  peer_footprint=FP)
+    assert not d.allowed and "unvetted" in d.reason, d.reason
 
 
 def test_firewall_blocks_replayed_credential():
@@ -261,25 +273,28 @@ def test_firewall_blocks_replayed_credential():
     c = _cred(name="search", body=b"{}")
     # same credential, different tool
     d = fw.decide(_headers(c, "tools/call", "transfer_funds"), b"{}",
-                  server_host="api.acme.example")
-    assert not d.allowed
+                  server_host="api.acme.example",
+                  peer_footprint=FP)
+    assert not d.allowed and "scope mismatch" in d.reason, d.reason
 
 
 def test_firewall_enforces_tier_scope():
     fw = _fw()
     fw.classify("api.acme.example", ServerClass.CONTRACTED)
-    fw.set_tier_scopes("A0xH0", ["mcp:tools/*.read"])
-    c = _cred(method="tools/call", name="delete", body=b"{}", tier="A0xH0")
+    fw.set_tier_scopes("A1xH1", ["mcp:tools/read."])
+    c = _cred(method="tools/call", name="delete", body=b"{}", tier="A1xH1")
     d = fw.decide(_headers(c, "tools/call", "delete"), b"{}",
-                  server_host="api.acme.example")
-    assert not d.allowed
+                  server_host="api.acme.example",
+                  peer_footprint=FP)
+    assert not d.allowed and "not granted" in d.reason, d.reason
 
 
 def test_observe_posture_downgrades_never_upgrades():
     fw = _fw(posture="observe")
     fw.classify("api.acme.example", ServerClass.CONTRACTED)
     c = _cred(body=b"{}")
-    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example")
+    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example",
+                  peer_footprint=FP)
     assert d.effect == Effect.OBSERVE and d.settlement == "none"
 
 
@@ -287,7 +302,8 @@ def test_decision_carries_an_audit_trail():
     fw = _fw()
     fw.classify("api.acme.example", ServerClass.ATTESTED)
     c = _cred(body=b"{}")
-    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example")
+    d = fw.decide(_headers(c), b"{}", server_host="api.acme.example",
+                  peer_footprint=FP)
     assert d.checks and any("server_class" in x for x in d.checks)
     assert "effect" in d.to_dict() and "obligations" in d.to_dict()
 
@@ -303,7 +319,8 @@ def test_legacy_client_surfaces_as_warning_not_failure():
     c = _cred(body=b"{}")
     h = _headers(c)
     h["mcp-session-id"] = "stale-session"
-    d = fw.decide(h, b"{}", server_host="api.acme.example")
+    d = fw.decide(h, b"{}", server_host="api.acme.example",
+                  peer_footprint=FP)
     assert d.allowed, "a stale header should warn, not break the call"
     assert any("mcp-session-id" in w for w in d.warnings)
 

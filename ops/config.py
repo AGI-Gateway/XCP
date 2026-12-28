@@ -428,6 +428,13 @@ SETTINGS: tuple[Setting, ...] = (
             "limiting, an admin token and secure peering are all in place — a "
             "profile that is claimed and not enforced is worse than one never "
             "claimed."),
+    Setting("XCP_SEALED_CREDENTIALS_ONLY", R.GATEWAY, "0",
+            "1 forwards an XCP-Upstream-Credential only if it is sealed. The gateway "
+            "cannot tell whom an ordinary key was issued for; a sealed one opens at one "
+            "upstream, whoever it is sent to."),
+    Setting("XCP_REQUIRE_RETRY_KEY", R.GATEWAY, "0",
+            "1 refuses a call without an Idempotency-Key (status 428), so that no retry "
+            "can do it twice. Ordinary MCP clients do not send one."),
     Setting("XCP_MAX_UPSTREAM_CREDENTIAL", R.GATEWAY, "8192",
             "Maximum bytes the gateway will relay in XCP-Upstream-Credential. "
             "The value is never read, logged or stored; this bounds what the "

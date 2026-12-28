@@ -167,6 +167,22 @@ Scope required: `a2a:delegate/<peerDid>`. **Both** the caller's and the peer's
 sessions must be verified before a delegation is bridged — neither side extends
 implicit trust.
 
+With a `destination`, the gateway signs a ticket for that node and delivers it. A ticket works
+**once**. The answer's `state` is the furthest step there is evidence for:
+
+| `state` | Means | Evidence |
+|---|---|---|
+| `authorized` | This gateway allowed it. It has not been handed over | Its journal |
+| `delivered` | The destination answered, but did not sign what it decided. `evidenceMissing` says why | None |
+| `accepted`, `refused` | The destination took it on, or did not | `statement`, signed by the destination |
+| `unknown` | The answer was lost. It may have arrived | None |
+
+A tool call relayed through another node comes back with `XCP-Delegation-Statement`: *executed*,
+*failed*, *unknown* or *refused*, with a digest of the exact answer. The gateway passes it on only
+if the signature is the other node's. It is base64url JSON with `ticket`, `state`, `tier`,
+`result`, `by`, `at` and `signature`, where the signature is over
+`XCP-Delegation-Statement-v1:` and the digest of the other fields as sorted JSON.
+
 ### T2T — Tool ↔ Tool
 
 ```
@@ -221,6 +237,8 @@ A payment is allowed only if (a) the rail's bit is set in the session binding an
 | `401` | session not verified (unbound, expired, revoked, or agentId mismatch) |
 | `403` | mandate gate failed (missing proof, expired, or scope not covered) |
 | `404` | unknown upstream server (A2T) |
+| `428` | this gateway needs an `Idempotency-Key` (`XCP_REQUIRE_RETRY_KEY`) |
 | `502` | upstream MCP server unreachable |
 
-Bodies are `{ "error": "XCP: <reason>" }`.
+Bodies are `{ "error": "XCP: <reason>" }`. They do not say which host or address failed: that is
+in the gateway's own log.

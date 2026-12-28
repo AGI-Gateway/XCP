@@ -85,6 +85,7 @@ jobs:
           python tests/test_covenants.py
           python tests/test_vault.py
           python tests/test_trustfirewall.py
+          python tests/test_external_review.py
           python tests/test_receipts.py
       - name: CLI smoke
         run: |

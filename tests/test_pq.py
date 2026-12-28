@@ -179,7 +179,8 @@ def documents(k, k2):
         return C.verify_charter(c, expected_authority=S.who_has(k))
 
     def link():
-        return TD.verify_chain([TD.grant(k, delegator="a", delegate="b", scopes=["s"])])
+        return TD.verify_chain([TD.grant(k, delegator="a", delegate="b", scopes=["s"])],
+                               keys={"a": S.who_has(k)})
 
     def credential():
         c = SL.mint(k, agent_id=1, chain_id=1, footprint=FP, tier="A1xH0",

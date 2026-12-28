@@ -204,7 +204,9 @@ def verify_receipt(receipt: TransportReceipt, chain_id: int = 8453,
         problems.append("receipt is for a different node")
     if not receipt.signature:
         problems.append("unsigned — a node cannot bill for a route nobody authorised")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(

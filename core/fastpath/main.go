@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -60,6 +61,7 @@ type config struct {
 	Node                            string
 	Nodes                           map[string]*nodeConf
 	RingReset, PQ                   bool
+	RequireKey, SealedOnly          bool
 	ShellMeta, InjectHints          string
 	Signatures                      [][2]string
 
@@ -301,6 +303,10 @@ func call(c *caller, h http.Header, t trace, size int64, server, tool string, ar
 		return no(404, "unknown server '"+server+"'", "")
 	}
 
+	if conf.RequireKey && key == "" {
+		return &decision{status: 428, err: "XCP brakes stopped this call", reason: "this gateway needs an Idempotency-Key on every call, so that a retry cannot do it twice"}
+	}
+
 	// From here the call counts. Everything it needs is taken at once or not at all.
 	if key != "" && agents.keys.Load() >= conf.MaxKeys {
 		return &decision{status: 503, err: "XCP brakes stopped this call", reason: "this gateway holds as many retry keys as it can; the call was not made", retry: 60}
@@ -394,9 +400,11 @@ func call(c *caller, h http.Header, t trace, size int64, server, tool string, ar
 	var ns notSent
 	switch {
 	case errors.As(e, &ns):
-		outcome, d = "not sent", no(502, "upstream unreachable: "+ns.why, "")
+		logWhy("upstream "+server+" unreachable", e)
+		outcome, d = "not sent", no(502, "upstream unreachable", "")
 	case e != nil:
-		outcome, d = "unknown", no(502, "upstream unreachable: "+e.Error(), "the outcome is unknown; check what happened before trying again")
+		logWhy("upstream "+server+" unreachable", e)
+		outcome, d = "unknown", no(502, "upstream unreachable", "the outcome is unknown; check what happened before trying again")
 	default:
 		d = &decision{status: status, body: body, read: read}
 		switch status {
@@ -504,6 +512,30 @@ func (a *agent) earlier(k, cd id16, now int64) *decision {
 	return &decision{status: x.status, body: x.body, read: v, replay: true}
 }
 
+// logWhy keeps the detail of a failure for this gateway's own log. An error names hosts and
+// addresses, which a caller has no business learning.
+func logWhy(what string, e error) {
+	fmt.Fprintf(os.Stderr, "[fast] %s: %.500q\n", what, e.Error())
+}
+
+// sealed says whether a credential can be opened by one upstream only (vault/sealed.py).
+func sealed(cred string) bool {
+	b, e := base64.RawURLEncoding.DecodeString(strings.TrimRight(cred, "="))
+	if e != nil {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	for k, v := range m {
+		if _, isText := v.(string); !strings.Contains("|v|epk|n|ct|kem|", "|"+k+"|") || k != "v" && !isText {
+			return false
+		}
+	}
+	return m["v"] != nil && m["epk"] != nil && m["n"] != nil && m["ct"] != nil
+}
+
 func badCredential(h http.Header, cred, server string) (int, string) {
 	if cred == "" {
 		return 0, ""
@@ -512,6 +544,8 @@ func badCredential(h http.Header, cred, server string) (int, string) {
 	switch {
 	case len(cred) > conf.MaxCredential:
 		return 413, fmt.Sprintf("XCP-Upstream-Credential exceeds %d bytes", conf.MaxCredential)
+	case conf.SealedOnly && !sealed(cred):
+		return 400, "this gateway forwards only sealed credentials (XCP_SEALED_CREDENTIALS_ONLY); encrypt it to the upstream's published key"
 	case to != "" && to != server:
 		return 403, "XCP-Upstream-Credential is bound to a different upstream than the one addressed"
 	case to == "" && conf.Production:
@@ -728,7 +762,8 @@ func listTools(w http.ResponseWriter, r *http.Request, c *caller, m *message, se
 			if many {
 				continue
 			}
-			(&refused{-32603, s + " cannot be read: " + e.Error(), 502, m.id, nil}).send(w)
+			logWhy("tools of "+s+" not available", e)
+			(&refused{-32603, s + " cannot be read", 502, m.id, nil}).send(w)
 			return
 		}
 		for _, t := range ts {

@@ -29,7 +29,9 @@ def run() -> list[Sample]:
                        lambda: digest(canonical(payload)), n=5000))
 
     # ── stateless request credential: minted and verified per call ──
+    from eth_account import Account
     from trustfirewall.stateless import mint, verify, scope_for, bind_digest
+    AGENT = Account.from_key(KEY).address
     body = json.dumps(payload).encode()
     out.append(measure("scope_for (headers only, no body parse)",
                        lambda: scope_for("tools/call", "search"), n=20000,
@@ -46,7 +48,8 @@ def run() -> list[Sample]:
                        note="client-side, once per call"))
     out.append(measure("credential verify (signature recover)",
                        lambda: verify(cred, mcp_method="tools/call",
-                                      mcp_name="search", body=body), n=300,
+                                      mcp_name="search", body=body,
+                                      expected_signer=AGENT), n=300,
                        note="gateway-side, once per call — the dominant cost"))
     wire = cred.to_header()
     from trustfirewall.stateless import RequestCredential
@@ -59,12 +62,16 @@ def run() -> list[Sample]:
                        lambda: resolve(AgentTier.COMPANY, HumanTier.ENTERPRISE),
                        n=20000))
     from trustfirewall import TrustFirewall, ServerClass
-    fw = TrustFirewall(posture="enforce"); fw.load_lattice()
+    class Anew:                     # the same credential every time, for the timing
+        first = staticmethod(lambda name, until: True)
+    fw = TrustFirewall(posture="enforce", replay=Anew()); fw.load_lattice()
+    fw.trust_agent(42001, signer=AGENT, tier="A2xH2")
     fw.classify("api.example", ServerClass.CONTRACTED)
     hdrs = {"mcp-method": "tools/call", "mcp-name": "search",
             "xcp-request-credential": wire}
     out.append(measure("trust firewall decide (full)",
-                       lambda: fw.decide(hdrs, body, server_host="api.example"),
+                       lambda: fw.decide(hdrs, body, server_host="api.example",
+                                         peer_footprint=FP),
                        n=300, note="includes credential verification"))
 
     # ── abuse controls: on the hot path of every request ──

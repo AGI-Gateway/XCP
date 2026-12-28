@@ -411,7 +411,9 @@ def admit(ticket: DelegationTicket, *, audience: str, self_node_id: str,
 
     if not ticket.signature:
         problems.append("ticket is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(

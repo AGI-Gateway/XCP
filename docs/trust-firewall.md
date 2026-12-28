@@ -33,7 +33,9 @@ credential  →  the state, signed and self-verifying (needs nothing)
     A stolen session id was a bearer token for everything that session could do.
     A stolen request credential is bound to one method, one tool, one argument
     digest and a seconds-long expiry. Replay it against a different tool and the
-    binding check fails.
+    binding check fails. Exactly the same call sent twice passes that check, so the
+    firewall also remembers credentials used for calls that change something, and refuses
+    the second. That is the one thing it keeps.
 
 ## The headers do the work
 
@@ -128,17 +130,49 @@ fw.classify_many({
     "partner.acme.example": ServerClass.CONTRACTED,
     "scraped.example":      ServerClass.UNKNOWN,
 })
+fw.trust_agent(42001, signer=AGENT_ADDRESS, tier="A2xH2", spend_cap_minor=25_000)
 
 cred = mint(agent_key, agent_id=42001, chain_id=8453, footprint=fp,
             tier="A2xH2", mcp_method="tools/call", mcp_name="search",
             body=body, ttl_seconds=60, spend_cap_minor=25_000)
 
-d = fw.decide(request.headers, body, server_host="partner.acme.example")
+d = fw.decide(request.headers, body, server_host="partner.acme.example",
+              peer_footprint=fp_of_the_tls_connection)
 if not d.allowed:
     reject(d.reason)
 if d.obligations.quarantine_output:
     result = content_firewall.wrap(result, origin=d.scope)
 ```
+
+### What it needs from you
+
+| | without it |
+|---|---|
+| `trust_agent(…)` or `resolve=`: the agent's key, its highest tier and its spending cap, from a registrar or from you | every call is refused: "agent … is not known here" |
+| `peer_footprint=`: the certificate on the live connection | every call is refused |
+| `load_lattice()` or `set_tier_scopes` | every call is refused. If the lattice cannot be loaded, `load_lattice` raises `PolicyError` |
+| `replay=Shared(store)`, if more than one firewall serves the same agents | each firewall lets the same credential through once |
+
+A credential is signed by the agent itself, so what it says of its tier, cap and certificate
+is a claim. The firewall never uses a claim that is higher than what it was told.
+
+**Behind a load balancer** the firewall cannot see the certificate, and a header that says so
+is worth as much as whoever wrote it. The edge has to sign what it saw:
+
+```python
+from trustfirewall import edge
+
+# where TLS ends
+headers = edge.strip(request.headers)          # the client's own copy, if it sent one
+headers[edge.H_EDGE] = edge.attest(EDGE_KEY, footprint=fp_seen, audience="fw-1",
+                                   mcp_method=method, mcp_name=name, body=body)
+# at the firewall
+fw = TrustFirewall(edges=[EDGE_ADDRESS], audience="fw-1")
+```
+
+It holds for 30 seconds, for one request and for one firewall. `posture="observe"` refuses
+nothing it should, and says so when it starts. `fw.status()` gives the posture and a digest of
+the policy in force, for a health page.
 
 Run the demo:
 

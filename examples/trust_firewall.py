@@ -21,6 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from eth_account import Account
+
 from trustfirewall import (TrustFirewall, ServerClass, Effect, mint, verify,
                            scope_for, corpus_matrix, new_flow,
                            H_MCP_METHOD, H_MCP_NAME, H_XCP_CREDENTIAL,
@@ -28,6 +30,7 @@ from trustfirewall import (TrustFirewall, ServerClass, Effect, mint, verify,
 
 KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
 FP = "0x" + "ab" * 32
+AGENT = Account.from_key(KEY).address      # known from a registrar, not from the agent
 
 
 def rule(t: str) -> None:
@@ -65,23 +68,29 @@ def main() -> int:
     line("bound to", f"{cred.scope} · args digest · footprint")
     line("lifetime", f"{cred.exp - int(time.time())}s (seconds, not days)")
     line("verifies statelessly", str(verify(cred, mcp_method="tools/call",
-                                            mcp_name="search", body=body) == []))
+                                            mcp_name="search", body=body,
+                                            expected_signer=AGENT) == []))
     line("wire size", f"{len(cred.to_header())} bytes in one header")
 
-    rule("3 · replay is structurally impossible")
+    rule("3 · it is good for one exact call")
     for label, m, n, b in [
         ("same credential, other tool", "tools/call", "transfer_funds", body),
         ("same credential, other args", "tools/call", "search", b'{"q":"x"}'),
         ("after expiry", "tools/call", "search", body),
     ]:
         now = int(time.time()) + 3600 if label == "after expiry" else None
-        problems = verify(cred, mcp_method=m, mcp_name=n, body=b, now=now)
+        problems = verify(cred, mcp_method=m, mcp_name=n, body=b, now=now,
+                          expected_signer=AGENT)
         line(label, f"REFUSED — {problems[0][:42]}" if problems else "ALLOWED (!)")
+
+    line("the same call again", "remembered and refused by the firewall: see 4")
 
     # ── 4. graded reachability across the corpus ──
     rule("4 · the whole corpus is reachable; the terms vary")
     fw = TrustFirewall(posture="enforce")
     fw.load_lattice()
+    fw.trust_agent(42001, signer=AGENT, tier="A2xH2")
+    fw.trust_agent(9, signer=AGENT, tier="A0xH0")
     fw.classify_many({
         "scraped-from-censys.example": ServerClass.UNKNOWN,
         "probed.example": ServerClass.PROBED,
@@ -98,11 +107,15 @@ def main() -> int:
         for method, name, b in [("tools/list", "", b""), ("tools/call", "write_row", b"{}")]:
             c = mint(KEY, agent_id=42001, chain_id=8453, footprint=FP, tier="A2xH2",
                      mcp_method=method, mcp_name=name, body=b, ttl_seconds=60)
-            d = fw.decide(headers(c, method, name), b, server_host=host)
+            d = fw.decide(headers(c, method, name), b, server_host=host,
+                          peer_footprint=FP)
             tag = d.effect.name.lower()
             extra = f" · {d.settlement}" if d.settlement != "none" else ""
             cells.append(f"{tag}{extra}")
         line(f"{klass:<14}{cells[0]:<26}", cells[1])
+        if klass == "contracted":
+            again = fw.decide(headers(c, method, name), b, server_host=host, peer_footprint=FP)
+            line("that write, sent again", f"{again.effect.name.lower()} — {again.reason}")
 
     print()
     line("unvetted servers", "reachable in observe — sandboxed, output quarantined")
@@ -114,7 +127,7 @@ def main() -> int:
     c = mint(KEY, agent_id=42001, chain_id=8453, footprint=FP, tier="A2xH2",
              mcp_method="tools/list", mcp_name="", body=b"", ttl_seconds=60)
     d = fw.decide(headers(c, "tools/list", ""), b"",
-                  server_host="scraped-from-censys.example")
+                  server_host="scraped-from-censys.example", peer_footprint=FP)
     for k, v in d.obligations.to_dict().items():
         line(f"  {k}", str(v))
     line("audit trail", " → ".join(d.checks))
@@ -124,12 +137,12 @@ def main() -> int:
     c0 = mint(KEY, agent_id=9, chain_id=8453, footprint=FP, tier="A0xH0",
               mcp_method="tools/call", mcp_name="write_row", body=b"{}", ttl_seconds=60)
     d0 = fw.decide(headers(c0, "tools/call", "write_row"), b"{}",
-                   server_host="partner.acme.example")
+                   server_host="partner.acme.example", peer_footprint=FP)
     line("A0 write to contracted server", f"{d0.effect.name.lower()} — {d0.reason[:44]}")
     c0r = mint(KEY, agent_id=9, chain_id=8453, footprint=FP, tier="A0xH0",
                mcp_method="tools/list", mcp_name="", body=b"", ttl_seconds=60)
     d0r = fw.decide(headers(c0r, "tools/list", ""), b"",
-                    server_host="partner.acme.example")
+                    server_host="partner.acme.example", peer_footprint=FP)
     line("A0 read from same server", d0r.effect.name.lower())
 
     # ── 7. MRTR ──

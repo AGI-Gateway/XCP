@@ -230,7 +230,9 @@ def verify_binding(b: CertBinding, *, expected_node_id: str = "",
             "refusing a replayed binding for a rotated-away certificate")
     if not b.signature:
         problems.append("binding is unsigned")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(full_message=_typed(b.payload(), chain_id)), b.signature)
@@ -376,7 +378,9 @@ def verify_revocation(doc: dict[str, Any], expected_issuer_node_id: str,
     sig = doc.get("signature", "")
     if not sig:
         problems.append("revocation is unsigned — a claim is not evidence")
-    elif _ETH:
+    elif not _ETH:
+        problems.append("the signature cannot be checked: eth-account is not installed")
+    else:
         try:
             rec = _signer(
                 encode_typed_data(
