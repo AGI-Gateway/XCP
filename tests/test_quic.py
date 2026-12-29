@@ -14,6 +14,7 @@ import contextlib
 import gc
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -412,6 +413,31 @@ def test_streams_opened_and_dropped_leave_nothing(q, tool):
     asyncio.run(run())
     assert len(tool.ran) == 1
     assert only_the_one_that_asks(g)
+
+
+def test_packets_that_make_no_sense_are_survived(q, tool):
+    """Noise, and real first packets that were damaged, cut short or run together."""
+    g = q()
+    seed = random.randrange(1 << 30)
+    r = random.Random(seed)
+    print("seed", seed)
+    c = QuicConnection(configuration=setup(g.pki))
+    c.connect(("127.0.0.1", g.quic), now=time.time())
+    real = [d for d, _ in c.datagrams_to_send(now=time.time())]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for _ in range(8000):
+            d = bytearray(r.choice(real))
+            for _ in range(r.randrange(4)):
+                d[r.randrange(len(d)) if r.random() < .5 else r.randrange(60)] = r.randrange(256)
+            s.sendto(r.choice([d, d[:r.randrange(1, 1200)], r.randbytes(r.randrange(1, 1400)),
+                               (d + r.choice(real))[:1400]]), ("127.0.0.1", g.quic))
+    assert only_the_one_that_asks(g, 15)
+
+    async def run():
+        async with agent(g) as a:
+            assert (await a.call(g))[0] == 200
+    asyncio.run(run())
+    assert len(tool.ran) == 1
 
 
 def test_a_body_that_does_not_arrive_is_not_waited_for(q, tool):

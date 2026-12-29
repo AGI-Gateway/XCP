@@ -37,6 +37,7 @@ at](review-request.md).
 | Promise | Enforcement point | Evidence |
 |---|---|---|
 | 1 Certificate binding | `_on_wire` in `core/gateway/xcp_gateway.py`, `core/gateway/tls.py` | `tests/test_oauth.py` |
+| 1 The same, over QUIC | `core/fastpath/quic.go` | `tests/test_quic.py` |
 | 2 Signed mandate | `protocol/mandate.py:refusal`, `check_mandate` | `tests/test_mandate.py`, `tests/test_adversarial.py` |
 | 3 Policy | `policy/language.py:evaluate`, `_policy_check` | `tests/test_engine.py`, `tests/test_adversarial.py` |
 | 4 Delegation narrowing | `federation/delegation.py:admit`, `narrow_tier` | `tests/test_delegation.py`, `tests/test_adversarial.py` |
@@ -97,6 +98,26 @@ these tests, not a clean bill of health: the review is what establishes that.
 | Malformed or wrongly typed input, to any gateway | A 400, never a crash | `test_hardening.py` |
 | A specification that puts code or paths into a generated wrapper | Specification text is data; path values are escaped | `test_hardening.py` |
 | Replicas that each allow the full budget | Shared counts and kills | `test_shared.py` |
+
+### Over QUIC
+
+`tests/test_quic.py`, against the compiled gateway. Ten safeguards in `quic.go` were
+removed one at a time, and a test failed each time.
+
+| Attack | What stops it |
+|---|---|
+| A call sent before the handshake is over, or recorded and sent again | No early data, no session tickets |
+| No certificate, or one from another CA | The handshake fails, so nothing is there to ask |
+| Many first packets with false senders | An address has to answer before anything is kept or spent |
+| A hundred calls in one connection, to get round the connection limits | Each call counts as a connection |
+| Streams opened and dropped as fast as possible (the HTTP/2 "rapid reset") | What was taken is given back, and other calls go on |
+| A body that never arrives, large headers, a 17 MB body | The same limits as over TCP |
+| Admin endpoints and metrics, asked for over QUIC | They are not there |
+| A connection agreed without ML-KEM when `XCP_PQ=require` | Refused |
+
+`tests/test_xcp_quic.py` does the same for the Internet-Draft's own format, which no gateway
+uses: segments relayed from one connection to another, taken over by another agent, or sent
+after the end.
 
 ### Whose word is taken for what
 

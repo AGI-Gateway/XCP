@@ -24,7 +24,7 @@ import (
 type poorPlan struct {
 	TCP, QUIC, CA, Cert, Key, Listen string
 	Headers                          map[string]string
-	Body                             string
+	Body, Only                       string
 	Cold, Rounds, Parallel           int
 }
 
@@ -138,14 +138,20 @@ func TestPoorNetwork(t *testing.T) {
 		}
 		say(name, ms)
 	}
-	cold("new connection, TCP", byTCP)
-	cold("new connection, QUIC", byQUIC(false))
-	c, stop := byQUIC(true)()
-	call(c) // and is given a token
-	stop()
-	cold("new connection, QUIC, been here before", byQUIC(true))
-	busy("open connections, TCP", byTCP)
-	busy("open connection, QUIC", byQUIC(false))
+	if p.Cold > 0 {
+		cold("new connection, TCP", byTCP)
+		cold("new connection, QUIC", byQUIC(false))
+		c, stop := byQUIC(true)()
+		call(c) // and is given a token
+		stop()
+		cold("new connection, QUIC, been here before", byQUIC(true))
+	}
+	if p.Only != "quic" {
+		busy("open connections, TCP", byTCP)
+	}
+	if p.Only != "tcp" {
+		busy("open connection, QUIC", byQUIC(false))
+	}
 	out["failed"] = failed
 	b, _ := json.Marshal(out)
 	os.Stdout.Write(append(append([]byte("RESULT "), b...), '\n'))

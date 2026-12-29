@@ -51,7 +51,7 @@ digest of who signs. Peers have to accept it again, and a cluster needs a new ch
 "or not at all":
 
 - Every TLS connection, in and out, needs a hybrid key agreement. That includes agents,
-  tool servers, Redis and your identity provider. **Check that all of them can first.**
+  over TCP and [QUIC](quic.md), tool servers, Redis and your identity provider. **Check that all of them can first.**
 - Every signature has to be hybrid.
 - A gateway that cannot keep this does not start. It tries a classical connection to
   itself rather than trusting its settings.

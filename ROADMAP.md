@@ -8,6 +8,7 @@ a direction, not a promise.
 - [ ] **An independent security audit.** The [review pack](docs/review-pack.md) is ready for one
 - [ ] A Helm role for the [compiled gateway](docs/compiled-gateway.md)
 - [ ] Take over an agent when its home gateway fails
+- [ ] [QUIC](docs/quic.md) in the SDKs, and in the Python gateway once a library checks client certificates
 - [ ] Purposes, approvals and approved tools in the compiled gateway
 - [ ] Cancel a delegation, and have the destination report later whether an accepted task was done
 - [ ] A test with bound tokens from a live Entra tenant

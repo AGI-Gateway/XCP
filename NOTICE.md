@@ -22,11 +22,13 @@ anonymously and contributions default to anonymous attribution. See
 
 ## Code by others in this repository
 
-The compiled gateway includes two Go libraries, unchanged and with their licences, in
+The compiled gateway includes these Go libraries, unchanged and with their licences, in
 `core/fastpath/vendor/`:
 
 - **secp256k1** from Decred — ISC licence.
-- **golang.org/x/text** (Unicode normalisation) — BSD 3-clause licence.
+- **quic-go** and **qpack** (QUIC and HTTP/3) — MIT licence.
+- **golang.org/x/text** (Unicode normalisation), and **crypto**, **net** and **sys**, which
+  quic-go needs — BSD 3-clause licence.
 
 ## Independent work referenced here
 
