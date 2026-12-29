@@ -97,7 +97,7 @@ Table of Contents
    2.  Terminology . . . . . . . . . . . . . . . . . . . . . . . . .   5
    3.  Model . . . . . . . . . . . . . . . . . . . . . . . . . . . .   6
      3.1.  The Stack . . . . . . . . . . . . . . . . . . . . . . . .   6
-     3.2.  Two Connections, One Inside the Other . . . . . . . . . .   6
+     3.2.  Two Connections, One Inside the Other . . . . . . . . . .   7
    4.  The Layers  . . . . . . . . . . . . . . . . . . . . . . . . .   7
      4.1.  Endpoint: Which Key, on What  . . . . . . . . . . . . . .   8
      4.2.  Organisation: Who Answers for It  . . . . . . . . . . . .   9
@@ -131,19 +131,30 @@ Internet-Draft              XCP Encapsulation              December 2026
      6.9.  Reset and Close . . . . . . . . . . . . . . . . . . . . .  20
    7.  Processing by a Receiver  . . . . . . . . . . . . . . . . . .  21
    8.  Nesting . . . . . . . . . . . . . . . . . . . . . . . . . . .  22
-   9.  Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  22
-   10. Relation to Other Work  . . . . . . . . . . . . . . . . . . .  23
-   11. Implementation Status . . . . . . . . . . . . . . . . . . . .  24
-   12. Open Questions  . . . . . . . . . . . . . . . . . . . . . . .  26
-   13. Security Considerations . . . . . . . . . . . . . . . . . . .  26
-   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  27
-   15. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  28
-   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  28
-     16.1.  Normative References . . . . . . . . . . . . . . . . . .  28
-     16.2.  Informative References . . . . . . . . . . . . . . . . .  29
-   Appendix A.  Test Vectors . . . . . . . . . . . . . . . . . . . .  30
-   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  31
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  31
+   9.  Bindings  . . . . . . . . . . . . . . . . . . . . . . . . . .  23
+     9.1.  TLS over TCP  . . . . . . . . . . . . . . . . . . . . . .  23
+     9.2.  QUIC  . . . . . . . . . . . . . . . . . . . . . . . . . .  23
+       9.2.1.  Streams . . . . . . . . . . . . . . . . . . . . . . .  23
+       9.2.2.  What the Signals of QUIC Mean . . . . . . . . . . . .  24
+       9.2.3.  No Early Data . . . . . . . . . . . . . . . . . . . .  24
+       9.2.4.  Channel Value . . . . . . . . . . . . . . . . . . . .  25
+       9.2.5.  Change of Network . . . . . . . . . . . . . . . . . .  25
+       9.2.6.  Limits  . . . . . . . . . . . . . . . . . . . . . . .  25
+       9.2.7.  Where There Is No QUIC  . . . . . . . . . . . . . . .  26
+     9.3.  HTTP  . . . . . . . . . . . . . . . . . . . . . . . . . .  26
+     9.4.  Cost  . . . . . . . . . . . . . . . . . . . . . . . . . .  26
+   10. Relation to Other Work  . . . . . . . . . . . . . . . . . . .  26
+   11. Implementation Status . . . . . . . . . . . . . . . . . . . .  28
+   12. Open Questions  . . . . . . . . . . . . . . . . . . . . . . .  29
+   13. Security Considerations . . . . . . . . . . . . . . . . . . .  30
+   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  31
+   15. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  32
+   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  32
+     16.1.  Normative References . . . . . . . . . . . . . . . . . .  32
+     16.2.  Informative References . . . . . . . . . . . . . . . . .  33
+   Appendix A.  Test Vectors . . . . . . . . . . . . . . . . . . . .  35
+   Acknowledgments . . . . . . . . . . . . . . . . . . . . . . . . .  35
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  35
 
 1.  Introduction
 
@@ -151,6 +162,13 @@ Internet-Draft              XCP Encapsulation              December 2026
    questions:
 
    1.  Which device or process is this, and is it still the same one?
+
+
+
+                           Expires 1 July 2027                  [Page 3]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
 
    2.  Which organisation answers for it?
 
@@ -161,14 +179,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    5.  What is the work for?
 
    6.  What exactly is it asking for now?
-
-
-
-
-                           Expires 1 July 2027                  [Page 3]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
 
    Mechanisms exist for most of these one at a time.  Transport security
    answers part of the first.  Tokens answer part of the third and
@@ -208,6 +218,14 @@ Internet-Draft              XCP Encapsulation              December 2026
     | Retransmission    | Retry with the same | Receiving it twice   |
     |                   | number              | does not perform it  |
     |                   |                     | twice.               |
+
+
+
+                           Expires 1 July 2027                  [Page 4]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
     +-------------------+---------------------+----------------------+
     | Window            | Window              | Number of actions    |
     |                   |                     | that may be          |
@@ -218,14 +236,6 @@ Internet-Draft              XCP Encapsulation              December 2026
     |                   |                     | whole stack of       |
     |                   |                     | layers.              |
     +-------------------+---------------------+----------------------+
-
-
-
-                           Expires 1 July 2027                  [Page 4]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
     | Options           | Layers and other    | Up to 64 KB rather   |
     |                   | options             | than 40 octets.      |
     +-------------------+---------------------+----------------------+
@@ -239,7 +249,7 @@ Internet-Draft              XCP Encapsulation              December 2026
    XCP has no congestion control, no retransmission timer, no
    segmentation of a byte stream and no path MTU.  TCP or QUIC below it
    provides these.  It has no key exchange and no encryption of its own.
-   TLS 1.3 [RFC8446] or QUIC [RFC9000] below it provides these.
+   TLS 1.3 [RFC9846] or QUIC [RFC9000] below it provides these.
 
    The charter of the working group excludes a new transport protocol
    [CHARTER].  This document stays within that.  Extending TCP itself
@@ -264,6 +274,14 @@ Internet-Draft              XCP Encapsulation              December 2026
    Gateway:  An endpoint that an organisation places at its boundary.
 
    Layer:  An option that answers one of the questions in Section 1, by
+
+
+
+                           Expires 1 July 2027                  [Page 5]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
       means of a credential.
 
    Stack:  The layers that one side has presented on a connection.
@@ -274,13 +292,6 @@ Internet-Draft              XCP Encapsulation              December 2026
       requested in an ACTION segment.
 
    Outcome:  What became of an action.  See Section 6.5.
-
-
-
-                           Expires 1 July 2027                  [Page 5]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
 
 3.  Model
 
@@ -317,6 +328,16 @@ Internet-Draft              XCP Encapsulation              December 2026
    each names the endpoint below it, and that the endpoint seals all of
    them together with every segment it sends.
 
+
+
+
+
+
+                           Expires 1 July 2027                  [Page 6]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
    The upper layers are long.  They are sent once, when a connection
    opens.  After that a segment commits to them through a digest of 32
    octets.
@@ -327,16 +348,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    gateway that terminates a connection and starts a new one breaks the
    chain between the agents.  A gateway that only forwards cannot take
    responsibility for anything.  With nesting, both connections exist:
-
-
-
-
-
-
-                           Expires 1 July 2027                  [Page 6]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
 
     Organisation A                          Organisation B
    +----------------------+                +----------------------+
@@ -373,17 +384,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    layers fit together.  It does not define new credentials, except for
    the two basic ones in this section that have no existing equivalent.
    The formats in Table 2 are initial values.
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1052,12 +1052,12 @@ Internet-Draft              XCP Encapsulation              December 2026
 
    A connection that is not nested is attached to one transport
    connection at a time.  The Channel option contains the exporter value
-   defined in [RFC9266] for the TLS connection in use.  It MUST be
-   present in an OPEN, ACCEPT or ATTACH that is sent directly over TLS
-   or QUIC.  The receiver MUST compare it with its own value and refuse
-   the segment if they differ.  This stops an attacker in the middle who
+   defined in [RFC9266] for the TLS connection in use, or for the TLS
+   handshake inside the QUIC connection in use.  It MUST be present in
+   an OPEN, ACCEPT or ATTACH that is sent directly over TLS or QUIC.
+   The receiver MUST compare it with its own value and refuse the
+   segment if they differ.  This stops an attacker in the middle who
    holds valid certificates of its own from relaying segments between
-   two TLS connections.
 
 
 
@@ -1065,6 +1065,9 @@ Internet-Draft              XCP Encapsulation              December 2026
 
 Internet-Draft              XCP Encapsulation              December 2026
 
+
+   two TLS connections.  Over QUIC the transport connection is a stream
+   (Section 9.2.1).
 
    When the transport connection is lost, the opener makes a new one and
    sends ATTACH.  The accepter answers with ATTACH.  Each acknowledgment
@@ -1080,6 +1083,44 @@ Internet-Draft              XCP Encapsulation              December 2026
    SHOULD continue to answer QUERY for as long as it would have kept the
    records.  CLOSE ends one direction.  The connection has ended when
    both sides have sent CLOSE and every action has a final outcome.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                           Expires 1 July 2027                 [Page 20]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
 
     +======+==========================================================+
     | Code | Reason                                                   |
@@ -1115,18 +1156,11 @@ Internet-Draft              XCP Encapsulation              December 2026
 
                            Table 7: Reason codes
 
-
-
-                           Expires 1 July 2027                 [Page 20]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
    A refusal that concerns one action is an OUTCOME "not performed".
    RESET is for the connection as a whole.  A segment that is malformed,
    or whose seal is wrong, MUST NOT be answered in any way that depends
    on its contents, since its sender is not known.  The receiver closes
-   the transport connection.
+   the transport connection.  For QUIC, see Section 9.2.2.
 
 7.  Processing by a Receiver
 
@@ -1136,6 +1170,13 @@ Internet-Draft              XCP Encapsulation              December 2026
 
    1.  Lengths, version, type, reserved bits, and the order of the
        options.
+
+
+
+                           Expires 1 July 2027                 [Page 21]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
 
    2.  The destination is this endpoint, and the connection is attached
        here.
@@ -1165,19 +1206,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    shared record refuses with the reason "shared record not available"
    and does not decide alone.
 
-
-
-
-
-
-
-
-
-                           Expires 1 July 2027                 [Page 21]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
 8.  Nesting
 
    A gateway that carries an agent connection wraps each inner segment,
@@ -1197,6 +1225,15 @@ Internet-Draft              XCP Encapsulation              December 2026
    organisation as the outer connection, or one for which that
    organisation is known to act.
 
+
+
+
+
+                           Expires 1 July 2027                 [Page 22]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
    An inner connection has no Channel option, since its segments do not
    travel directly over TLS.  The outer connection has one.
 
@@ -1209,17 +1246,189 @@ Internet-Draft              XCP Encapsulation              December 2026
 
 9.  Bindings
 
-   TLS over TCP:  Segments follow one another on the connection.  Their
-      lengths delimit them.  TLS 1.3 or later MUST be used, without
-      early data.
+9.1.  TLS over TCP
 
-   QUIC:  One bidirectional stream for each XCP connection, so that one
-      does not wait for another.
+   Segments follow one another on the connection.  Their lengths delimit
+   them.  A connection carries one XCP connection that is not nested.
+   TLS 1.3 or later MUST be used, without early data.
 
-   HTTP:  A POST request contains one or more segments, and its response
-      the segments sent in return, with the media type "application/xcp-
-      segments".  This is for deployments that have only HTTP.  The
-      accepter can send only when asked.
+9.2.  QUIC
+
+   XCP uses QUIC as [RFC9000] and [RFC9001] define it.  It needs no
+   extension and no version of its own, and assumes nothing that is
+   particular to version 1.  Version 2 [RFC9369] is used in the same
+   way.  Implementations of this document use the ALPN identifier "xcp-
+   00".
+
+9.2.1.  Streams
+
+   Each XCP connection that is not nested uses one bidirectional stream.
+   A segment that is lost or late on one of them does not hold up the
+   others.  The opener opens the stream.  Either side of a QUIC
+   connection can be an opener, if the other side allows it streams.
+
+   The stream is the transport connection in the sense of Section 6.8.
+   An XCP connection that has lost its stream can be attached to another
+   one, on the same QUIC connection or on a different one, or to TLS
+   over TCP.
+
+   *  The first segment on a stream MUST be OPEN or ATTACH.
+
+   *  All segments on a stream MUST belong to the XCP connection that
+      the first one names.  When that has ended, the stream is not used
+      for another.
+
+   *  Segments MUST NOT be sent on unidirectional streams or in DATAGRAM
+      frames [RFC9221].  Neither gives both sides the one order that
+      Section 6.3 depends on.  An endpoint SHOULD allow its peer no
+      unidirectional streams.
+
+
+
+                           Expires 1 July 2027                 [Page 23]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
+9.2.2.  What the Signals of QUIC Mean
+
+   An XCP connection ends with CLOSE or RESET, which are sealed by its
+   endpoints.  The signals of QUIC come from whoever is at the other end
+   of the QUIC connection.  If a stream finishes without CLOSE, if
+   either side sends RESET_STREAM or STOP_SENDING, or if the QUIC
+   connection is lost, then the XCP connection has lost its transport
+   connection and nothing else has happened.  An endpoint MUST NOT take
+   any of these as the outcome of an action, or as a request to cancel
+   one.
+
+        +======+=================+================================+
+        | Code | Name            | Used when                      |
+        +======+=================+================================+
+        | 0    | XCP_NO_ERROR    | Nothing is wrong.              |
+        +------+-----------------+--------------------------------+
+        | 1    | XCP_BAD_SEGMENT | A segment may not be answered  |
+        |      |                 | according to Section 6.9, or   |
+        |      |                 | was not allowed at this place. |
+        +------+-----------------+--------------------------------+
+        | 2    | XCP_LIMIT       | There are too many streams,    |
+        |      |                 | now or over time.              |
+        +------+-----------------+--------------------------------+
+        | 3    | XCP_MOVED       | The XCP connection has been    |
+        |      |                 | attached somewhere else.       |
+        +------+-----------------+--------------------------------+
+        | 4    | XCP_STOPPING    | The endpoint is about to stop. |
+        |      |                 | The peer attaches elsewhere.   |
+        +------+-----------------+--------------------------------+
+
+              Table 8: Application error codes for streams and
+                                connections
+
+   Where Section 6.9 has a receiver close the transport connection, it
+   ends both directions of the stream with XCP_BAD_SEGMENT.  The other
+   streams are not affected.  The code is the same for a malformed
+   segment, a wrong seal, an unknown peer and a wrong Channel option, so
+   that a stranger does not learn which check it failed.  If it happens
+   repeatedly, the receiver SHOULD close the QUIC connection with the
+   same code.
+
+9.2.3.  No Early Data
+
+   QUIC can carry application data in its first packets (0-RTT).
+   Whoever records those packets can send them again, and [RFC9001]
+   leaves it to the application to say whether that is acceptable.  For
+   XCP it is not.  The data also comes before the two sides have the
+   exporter value, so the Channel option in it could not be right.
+
+
+
+                           Expires 1 July 2027                 [Page 24]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
+   *  An endpoint MUST NOT send a segment before its handshake is
+      complete.
+
+   *  A server MUST NOT issue session tickets that allow early data for
+      this ALPN identifier.
+
+   *  A receiver MUST NOT process a segment that arrived in early data,
+      even if the QUIC implementation below it was set up to accept it.
+      It closes the connection.
+
+   A session may be resumed without early data.  The exporter value is
+   then a new one.  Everything that was checked about the certificates
+   of the first session MUST be checked again.
+
+9.2.4.  Channel Value
+
+   The Channel option contains the exporter value of the TLS handshake
+   inside the QUIC connection: the label is "EXPORTER-Channel-Binding",
+   the context is empty, and the length is 32 octets [RFC9266].  All
+   streams of a QUIC connection have the same value.  Their other end is
+   the same, too, so there is nobody in between for the option to
+   detect.  A receiver MUST refuse an OPEN with the identifier of an XCP
+   connection that it already has.
+
+9.2.5.  Change of Network
+
+   A QUIC connection can go on when the address of an endpoint changes,
+   for example from one network to another (Section 9 of [RFC9000]).
+   Its keys and its exporter value remain.  The XCP connections on it
+   therefore remain attached.  No ATTACH is needed, and actions in
+   progress are not disturbed.
+
+   No layer of the stack refers to a network address.  If a receiver has
+   a policy that does, about the country that a peer is in for example,
+   it MUST apply the policy again after such a change and before the
+   next action.
+
+9.2.6.  Limits
+
+   *  The limit on streams that QUIC has counts those that are open at
+      one time.  A peer that opens streams and resets them at once never
+      reaches it.  A receiver MUST also limit the streams that a peer
+      opens over time, and count those that were reset before a segment
+      arrived.
+
+   *  Many XCP connections share one QUIC connection.  A receiver that
+      limits the transport connections of a peer MUST count streams as
+      well.  Otherwise the limit is multiplied by the number of streams.
+
+
+
+                           Expires 1 July 2027                 [Page 25]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
+   *  Before a stream has an XCP connection, a receiver SHOULD NOT hold
+      more than 65535 octets of it and a seal.
+
+   *  The source address of a first packet can be false.  A receiver
+      under load SHOULD validate addresses with a Retry packet
+      (Section 8.1.2 of [RFC9000]), and SHOULD NOT count anything
+      against an address that has not been validated.
+
+9.2.7.  Where There Is No QUIC
+
+   Some networks block UDP.  An opener that cannot make a QUIC
+   connection SHOULD use TLS over TCP.  An XCP connection that is open
+   can move between the two with ATTACH.  The rules of this document are
+   the same for both, so an attacker that blocks UDP causes delay and
+   does not weaken anything.
+
+9.3.  HTTP
+
+   A POST request contains one or more segments, and its response the
+   segments sent in return, with the media type "application/xcp-
+   segments".  This is for deployments that have only HTTP.  The
+   accepter can send only when asked.  A client MUST NOT send such a
+   request in early data.  A server that receives one so answers with
+   status 425 (Too Early) [RFC8470].  This is the same for every version
+   of HTTP.
+
+9.4.  Cost
 
    Each segment costs 176 octets with Ed25519, in addition to its
    options and payload, and one signature and one verification.  Each
@@ -1227,24 +1436,27 @@ Internet-Draft              XCP Encapsulation              December 2026
    For a stream of audio it is not, and media would better be sent
    outside XCP under keys that an XCP connection has agreed.
 
-
-
-                           Expires 1 July 2027                 [Page 22]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
 10.  Relation to Other Work
 
    Charter and requirements
       XCP is offered as input to the dialog management protocol of
       [CHARTER].  A dialog identifier is carried and not defined here.
-      Table 8 relates it to [USECASES].  It does not cover modalities,
+      Table 9 relates it to [USECASES].  It does not cover modalities,
       task priority, discovery or the content of dialogs.
 
    Architecture
       In terms of [ARCH], an XCP connection would carry the exchanges of
       one or more agentic dialogs between two parties.
+
+
+
+
+
+
+                           Expires 1 July 2027                 [Page 26]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
 
    Other candidate protocols
       [PACE] defines dialog management with a binding to Media over
@@ -1262,33 +1474,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    Agent application protocols
       Protocols such as MCP and A2A are payload.  XCP does not change
       them.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                           Expires 1 July 2027                 [Page 23]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
 
          +======================================+===============+
          | Requirement in [USECASES]            | Where         |
@@ -1318,7 +1503,16 @@ Internet-Draft              XCP Encapsulation              December 2026
          |                                      | Section 12.   |
          +--------------------------------------+---------------+
 
-                     Table 8: Requirements addressed
+                     Table 9: Requirements addressed
+
+
+
+
+
+                           Expires 1 July 2027                 [Page 27]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
 
 11.  Implementation Status
 
@@ -1339,12 +1533,17 @@ Internet-Draft              XCP Encapsulation              December 2026
    context, retries and outcomes, and produced the values in Appendix A.
    The two have not been joined.
 
-
-
-                           Expires 1 July 2027                 [Page 24]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
+   A program of about 430 lines, rfc/xcp_quic.py, adds the opener and
+   the accepter of the QUIC binding (Section 9.2) to that codec.  Its
+   tests relay and repeat segments, send them in early data, open and
+   drop streams, change the address in the middle of a connection, lose
+   the connection after an action, and attach again.  Its exporter value
+   has been compared with that of an independent implementation of QUIC,
+   with versions 1 and 2.  It is a reference for this text and is not
+   meant for use.  The compiled gateway also accepts calls over HTTP/3,
+   under the rules of Section 9.2.3 and Section 9.2.6, but with its own
+   header fields and not with segments.  The other two bindings have no
+   implementation.
 
       +==============+==============================================+
       | Part         | In the gateways today                        |
@@ -1363,6 +1562,14 @@ Internet-Draft              XCP Encapsulation              December 2026
       |              | narrowed by the receiver.                    |
       +--------------+----------------------------------------------+
       | Mandate      | Names the certificate, a delegator, scopes   |
+
+
+
+                           Expires 1 July 2027                 [Page 28]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
       |              | and an expiry of at most 90 days.  Signed    |
       |              | with secp256k1, or with secp256k1 and ML-    |
       |              | DSA-65 together.                             |
@@ -1395,14 +1602,7 @@ Internet-Draft              XCP Encapsulation              December 2026
       | available    |                                              |
       +--------------+----------------------------------------------+
 
-
-
-                           Expires 1 July 2027                 [Page 25]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
-                 Table 9: This document and the XCP gateway
+                Table 10: This document and the XCP gateway
 
    Credential format 5 is there so that these records can be carried
    unchanged.  They name the endpoint by the digest of its certificate,
@@ -1419,12 +1619,21 @@ Internet-Draft              XCP Encapsulation              December 2026
    3.  Cancelling an action that is in progress needs a segment of its
        own, with its own outcome.  Should it be added?
 
+
+
+                           Expires 1 July 2027                 [Page 29]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
    4.  Should a segment be sealed with a signature, which a third party
        can check, or with a key shared by the two endpoints, which is
        faster and leaves no proof?  Both have uses.
 
    5.  Processing in order means that one missing segment holds up the
-       rest.  Is one sequence per dialog better than one per connection?
+       rest of its connection, also over QUIC.  Is one sequence per
+       dialog better than one per connection?  Over QUIC each could then
+       have its own stream.
 
    6.  Should the header be CBOR rather than a fixed layout?
 
@@ -1450,16 +1659,10 @@ Internet-Draft              XCP Encapsulation              December 2026
       source of revocation information cannot be reached, a receiver
       MUST NOT take this to mean that nothing was revoked.
 
-
-
-
-                           Expires 1 July 2027                 [Page 26]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
    Replay.  A segment is bound to its connection by the context, and to
-      its place by its number.  OPEN is discussed in Section 6.1.
+      its place by its number.  OPEN is discussed in Section 6.1.  Early
+      data can be recorded and sent again as a whole, and is not used
+      (Section 9.2.3).
 
    Two readings of one segment.  If a gateway and an agent read the same
       octets differently, one approves what the other does not perform.
@@ -1468,6 +1671,22 @@ Internet-Draft              XCP Encapsulation              December 2026
       where scope and target are derived from JSON with a repeated
       member name, for example, it has to be refused.
 
+   Signals that are not sealed.  The end of a stream, its reset, and the
+
+
+
+
+
+                           Expires 1 July 2027                 [Page 30]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
+      loss of a QUIC or TCP connection can be caused by any gateway or
+      load balancer that ends the transport connection.  An endpoint
+      that took them for the end of an action might do it again.  They
+      say only that the transport connection is gone (Section 9.2.2).
+
    Gateways.  A gateway can delay or drop segments.  It can read them if
       they are not encrypted.  It cannot change or invent inner
       segments.  A gateway holds the signing key of its organisation, or
@@ -1475,9 +1694,10 @@ Internet-Draft              XCP Encapsulation              December 2026
 
    Resource use.  Checking a stack can take several signature
       verifications and lookups.  A receiver SHOULD limit OPEN segments
-      per transport connection and per source, limit the size of layers,
-      and not fetch anything on the instruction of a peer that it has
-      not authenticated.
+      per transport connection and per source, and per QUIC connection
+      over time (Section 9.2.6), limit the size of layers, and not fetch
+      anything on the instruction of a peer that it has not
+      authenticated.
 
    State.  If a receiver loses its sequence state, it can no longer tell
       a retry from a new action.  It MUST then answer RESET for the
@@ -1503,30 +1723,30 @@ Internet-Draft              XCP Encapsulation              December 2026
    prevent this.  Credentials with selective disclosure can reduce what
    a principal reveals.
 
-
-
-
-
-
-
-                           Expires 1 July 2027                 [Page 27]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
    A signature can be shown to others, and its maker cannot deny it.
    This is wanted for accountability, and is a cost to the person behind
    the agent.  Records SHOULD keep digests of payloads and not the
    payloads.  A digest of something that can be guessed can be guessed
    as well, so such records are still personal data.
 
+
+
+
+
+                           Expires 1 July 2027                 [Page 31]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
 15.  IANA Considerations
 
    If this work is adopted, it will ask for a registry of XCP segment
    types, options, credential formats, seal algorithms and reason codes
    with the initial values in this document, and for registration of the
-   media type "application/xcp-segments" and of an ALPN protocol
-   identifier.  No action is requested now.
+   media type "application/xcp-segments" of an ALPN protocol identifier,
+   and of a registry for the error codes in Table 8.  The identifier
+   "xcp-00" is for experiments with this version of the document and is
+   not registered.  No action is requested now.
 
 16.  References
 
@@ -1552,31 +1772,39 @@ Internet-Draft              XCP Encapsulation              December 2026
               2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
               May 2017, <https://www.rfc-editor.org/info/rfc8174>.
 
-   [RFC8446]  Rescorla, E., "The Transport Layer Security (TLS) Protocol
-              Version 1.3", RFC 8446, DOI 10.17487/RFC8446, August 2018,
-              <https://www.rfc-editor.org/info/rfc8446>.
+   [RFC8470]  Thomson, M., Nottingham, M., and W. Tarreau, "Using Early
+              Data in HTTP", RFC 8470, DOI 10.17487/RFC8470, September
+              2018, <https://www.rfc-editor.org/info/rfc8470>.
 
    [RFC8949]  Bormann, C. and P. Hoffman, "Concise Binary Object
               Representation (CBOR)", STD 94, RFC 8949,
               DOI 10.17487/RFC8949, December 2020,
               <https://www.rfc-editor.org/info/rfc8949>.
 
-
-
-
-
-                           Expires 1 July 2027                 [Page 28]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
    [RFC9000]  Iyengar, J. and M. Thomson, "QUIC: A UDP-Based Multiplexed
               and Secure Transport", RFC 9000, DOI 10.17487/RFC9000, May
               2021, <https://www.rfc-editor.org/info/rfc9000>.
 
+
+
+
+
+                           Expires 1 July 2027                 [Page 32]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
+   [RFC9001]  Thomson, M. and S. Turner, "Using TLS to Secure QUIC",
+              RFC 9001, DOI 10.17487/RFC9001, May 2021,
+              <https://www.rfc-editor.org/info/rfc9001>.
+
    [RFC9266]  Whited, S., "Channel Bindings for TLS 1.3", RFC 9266,
               DOI 10.17487/RFC9266, July 2022,
               <https://www.rfc-editor.org/info/rfc9266>.
+
+   [RFC9846]  Rescorla, E., "The Transport Layer Security (TLS) Protocol
+              Version 1.3", RFC 9846, DOI 10.17487/RFC9846, July 2026,
+              <https://www.rfc-editor.org/info/rfc9846>.
 
 16.2.  Informative References
 
@@ -1612,19 +1840,19 @@ Internet-Draft              XCP Encapsulation              December 2026
               <https://datatracker.ietf.org/doc/html/draft-nandakumar-
               agentproto-pace-02>.
 
-   [RFC7519]  Jones, M., Bradley, J., and N. Sakimura, "JSON Web Token
-              (JWT)", RFC 7519, DOI 10.17487/RFC7519, May 2015,
-              <https://www.rfc-editor.org/info/rfc7519>.
 
 
 
 
 
-
-                           Expires 1 July 2027                 [Page 29]
+                           Expires 1 July 2027                 [Page 33]
 
 Internet-Draft              XCP Encapsulation              December 2026
 
+
+   [RFC7519]  Jones, M., Bradley, J., and N. Sakimura, "JSON Web Token
+              (JWT)", RFC 7519, DOI 10.17487/RFC7519, May 2015,
+              <https://www.rfc-editor.org/info/rfc7519>.
 
    [RFC7942]  Sheffer, Y. and A. Farrel, "Improving Awareness of Running
               Code: The Implementation Status Section", BCP 205,
@@ -1641,6 +1869,11 @@ Internet-Draft              XCP Encapsulation              December 2026
               DOI 10.17487/RFC8705, February 2020,
               <https://www.rfc-editor.org/info/rfc8705>.
 
+   [RFC9221]  Pauly, T., Kinnear, E., and D. Schinazi, "An Unreliable
+              Datagram Extension to QUIC", RFC 9221,
+              DOI 10.17487/RFC9221, March 2022,
+              <https://www.rfc-editor.org/info/rfc9221>.
+
    [RFC9293]  Eddy, W., "Transmission Control Protocol (TCP)", STD 7,
               RFC 9293, DOI 10.17487/RFC9293, August 2022,
               <https://www.rfc-editor.org/info/rfc9293>.
@@ -1649,6 +1882,10 @@ Internet-Draft              XCP Encapsulation              December 2026
               W. Pan, "Remote ATtestation procedureS (RATS)
               Architecture", RFC 9334, DOI 10.17487/RFC9334, January
               2023, <https://www.rfc-editor.org/info/rfc9334>.
+
+   [RFC9369]  Duke, M., "QUIC Version 2", RFC 9369,
+              DOI 10.17487/RFC9369, May 2023,
+              <https://www.rfc-editor.org/info/rfc9369>.
 
    [RFC9449]  Fett, D., Campbell, B., Bradley, J., Lodderstedt, T.,
               Jones, M., and D. Waite, "OAuth 2.0 Demonstrating Proof of
@@ -1662,6 +1899,13 @@ Internet-Draft              XCP Encapsulation              December 2026
               agentproto-usecases-requirements-01>.  Requirement
               identifiers quoted here were taken from revision -00.
 
+
+
+                           Expires 1 July 2027                 [Page 34]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
    [XCP-GW]   AGI-Gateway, "XCP (eXtended Control Protocol) gateway",
               December 2026, <https://github.com/AGI-Gateway/XCP>.
 
@@ -1674,14 +1918,6 @@ Appendix A.  Test Vectors
    The Channel option is absent, as in a nested connection.  The opener
    then sends the action {"invoice":77,"cents":6000} with the scope
    "mcp:tools/invoice.pay", the target "billing", the time 1798761600
-
-
-
-                           Expires 1 July 2027                 [Page 30]
-
-Internet-Draft              XCP Encapsulation              December 2026
-
-
    and the effect 2.
 
    source key seed      01 x 32
@@ -1718,6 +1954,14 @@ Acknowledgments
 Author's Address
 
    AGI-Gateway
+
+
+
+                           Expires 1 July 2027                 [Page 35]
+
+Internet-Draft              XCP Encapsulation              December 2026
+
+
    Email: research@agi-gateway.org
    URI:   https://github.com/AGI-Gateway/XCP
 
@@ -1733,4 +1977,40 @@ Author's Address
 
 
 
-                           Expires 1 July 2027                 [Page 31]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                           Expires 1 July 2027                 [Page 36]
