@@ -15,6 +15,7 @@ import gc
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -43,7 +44,13 @@ try:
 except ImportError:
     if os.getenv("XCP_REQUIRE_QUIC"):
         raise SystemExit("aioquic is not installed")
+    if __name__ == "__main__":
+        raise SystemExit(print("skipped: aioquic is not installed"))
     pytest.skip("aioquic is not installed", allow_module_level=True)
+
+if __name__ == "__main__" and not shutil.which("go"):
+    raise SystemExit("Go is not installed" if os.getenv("XCP_REQUIRE_QUIC") else
+                     print("skipped: Go is not installed"))
 
 from protocol.signing import who_has  # noqa: E402
 from test_fastpath import (GO, HYBRID, Gateway, base_env, exe, free, group,  # noqa: E402,F401
@@ -572,10 +579,12 @@ def test_the_python_gateway_refuses_what_it_cannot_do():
     assert p.returncode and "ROLE=fast" in p.stderr
 
 
-def test_the_parts_that_need_a_clock():
-    """quic_test.go: a call longer than the idle limit, and a client that tries early data."""
+def test_what_go_has_to_show():
+    """quic_test.go: a call longer than the idle limit, a client that tries early data, and
+    the channel value of the Internet-Draft as Go and Python compute it."""
     subprocess.run(["go", "test", *(["-race"] if os.getenv("XCP_FAST_RACE") else []), "-count=1",
-                    "-run", "QUIC", "."], cwd=GO, check=True)
+                    "-run", "QUIC", "."], cwd=GO, check=True,
+                   env={**os.environ, "XCP_PYTHON": sys.executable})
 
 
 if __name__ == "__main__":

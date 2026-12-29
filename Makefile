@@ -44,6 +44,8 @@ test: ## run every test suite
 	@echo "── standard MCP ──"      && $(PY) tests/test_mcp.py
 	@echo "── post-quantum ──"       && $(PY) tests/test_pq.py
 	@echo "── compiled gateway ──"   && $(PY) tests/test_fastpath.py
+	@echo "── QUIC ──"               && $(PY) tests/test_quic.py
+	@echo "── QUIC, the draft ──"    && $(PY) tests/test_xcp_quic.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py
 	@echo "── shared state ──"      && $(PY) tests/test_shared.py
@@ -104,10 +106,13 @@ bench: ## measure protocol primitives and gateway overhead
 	$(PY) bench/micro.py
 	$(PY) bench/gateway.py
 
+bench-quic: ## compare QUIC with TCP on poor networks (Linux, root, Go)
+	$(PY) bench/quic.py
+
 clean: ## remove caches and build output
 	@find . -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 	@find . -name '*.pyc' -delete 2>/dev/null || true
 	@rm -rf dist site deploy/certs/*.crt deploy/certs/*.key deploy/certs/*.srl
 	@echo "cleaned"
 
-.PHONY: help install demo test lint certs up image contracts bench analysis publish docs docs-sync docs-serve clean
+.PHONY: help install demo test lint certs up image contracts bench bench-quic analysis publish docs docs-sync docs-serve clean

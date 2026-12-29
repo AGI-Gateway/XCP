@@ -61,6 +61,10 @@ jobs:
           # Compiled with Go's race detector, and compared with the Python gateway.
           (cd core/fastpath && go vet . && test -z "$(gofmt -l *.go)")
           XCP_REQUIRE_GO=1 XCP_FAST_RACE=1 python tests/test_fastpath.py
+          # A second QUIC implementation, to talk to the gateway's.
+          pip install "aioquic>=1.10,<2"
+          XCP_REQUIRE_QUIC=1 XCP_FAST_RACE=1 python tests/test_quic.py
+          XCP_REQUIRE_QUIC=1 python tests/test_xcp_quic.py
           python tests/test_adversarial.py
           python tests/test_hardening.py
           python tests/test_admin_and_peering.py

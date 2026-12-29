@@ -8,10 +8,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -33,7 +38,7 @@ func forQUIC(t *testing.T, h http.HandlerFunc) (*quicDoor, *tls.Config) {
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	d, _ := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(2),
 		DNSNames: []string{"localhost"}, NotAfter: time.Now().Add(time.Hour)}, ca, &k.PublicKey, ck)
-	one := tls.Certificate{Certificate: [][]byte{d}, PrivateKey: k}
+	one := tls.Certificate{Certificate: [][]byte{d, cd}, PrivateKey: k}
 	conf = config{MaxConnections: 100, HeaderTimeout: 5, BodyTimeout: 5}
 	q, e := listenQUIC("127.0.0.1:0", one, pool, h)
 	if e != nil {
@@ -118,5 +123,47 @@ func TestQUICHasNoEarlyDataAndNoResumption(t *testing.T) {
 	}
 	if calls.Load() != 4 || early.Load()+resumed.Load() != 0 {
 		t.Error(calls.Load(), early.Load(), resumed.Load())
+	}
+}
+
+// The Internet-Draft binds a connection to the tls-exporter value of RFC 9266. Two
+// implementations that share no code have to arrive at the same one.
+func TestQUICChannelValue(t *testing.T) {
+	python := os.Getenv("XCP_PYTHON")
+	if python == "" {
+		t.Skip("run by tests/test_quic.py")
+	}
+	_, tc := forQUIC(t, func(http.ResponseWriter, *http.Request) {})
+	leaf := tc.Certificates[0]
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Certificate[1]}), 0o600)
+	for _, v := range []quic.Version{quic.Version1, quic.Version2} {
+		l, e := quic.ListenAddr("127.0.0.1:0", &tls.Config{Certificates: tc.Certificates,
+			NextProtos: []string{"xcp-00"}}, &quic.Config{Versions: []quic.Version{v}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		ours := make(chan string, 1)
+		go func() {
+			c, e := l.Accept(context.Background())
+			if e != nil {
+				return
+			}
+			s := c.ConnectionState().TLS
+			b, _ := s.ExportKeyingMaterial("EXPORTER-Channel-Binding", nil, 32)
+			ours <- hex.EncodeToString(b)
+			if s, e := c.AcceptStream(context.Background()); e == nil {
+				s.Close()
+			}
+		}()
+		_, port, _ := net.SplitHostPort(l.Addr().String())
+		out, e := exec.Command(python, "../../rfc/xcp_quic.py", "channel", "127.0.0.1", port, ca, "xcp-00").CombinedOutput()
+		if e != nil {
+			t.Fatalf("%s: %s %v", v, out, e)
+		}
+		if theirs, o := strings.TrimSpace(string(out)), <-ours; theirs != o || len(o) != 64 {
+			t.Errorf("%s: %s and %s", v, theirs, o)
+		}
+		l.Close()
 	}
 }
