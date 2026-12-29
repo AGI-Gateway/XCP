@@ -39,6 +39,7 @@ NO_ERROR, BAD_SEGMENT, LIMIT, MOVED, STOPPING = range(5)
 
 FIRST_MOST = 65535                                # octets before a stream has an XCP connection
 OPENS, OPENS_AGAIN = 100, 2.0                     # streams at once and at first, then per second
+PATIENCE = 20                                     # streams that go wrong before all of them end
 
 
 # ── the channel value ──────────────────────────────────────────────────────
@@ -172,6 +173,10 @@ class Host:
         elif s.type in (CLOSE, RESET):
             del self.held[s.connection]
             link, n = c.at
+            if s.type == CLOSE:                         # each side ends its own direction
+                c.seq += 1
+                link.put(n, Segment(CLOSE, s.connection, self.id, s.source, seq=c.seq,
+                                    ack=c.receiver.next - 1).seal(self.key, c.context).encode())
             link.lost(n)                                # what follows it is not looked at
             link.finish(n)
 
@@ -186,7 +191,7 @@ class Link(QuicConnectionProtocol):
         self._quic._local_max_streams_uni.value = 0     # nothing travels on these
         self._quic._local_max_streams_bidi.value = OPENS
         self.streams, self.channel = {}, None
-        self.may, self.since = float(OPENS), time.monotonic()
+        self.may, self.since, self.wrong = float(OPENS), time.monotonic(), 0
 
     def quic_event_received(self, e):
         if isinstance(e, Q.HandshakeCompleted):
@@ -230,6 +235,9 @@ class Link(QuicConnectionProtocol):
                     self.host.next(st[1], d)
         except Refused:
             self.drop(n, BAD_SEGMENT)
+            self.wrong += 1
+            if self.wrong > PATIENCE:
+                self.close(error_code=BAD_SEGMENT)
         if end:
             self.lost(n)
             self.finish(n)
@@ -241,6 +249,11 @@ class Link(QuicConnectionProtocol):
         c, st[0], st[1] = st[1], None, None
         if c and c.at == (self, n):
             c.at = None
+
+    def stop(self):
+        """Ask everybody here to go on somewhere else."""
+        for n in [n for n, st in self.streams.items() if st[1]]:
+            self.drop(n, STOPPING)
 
     def put(self, n, data):
         with contextlib.suppress(Exception):            # it is gone; the peer will ask again
@@ -381,10 +394,14 @@ class Caller:
         self.at[0].put(self.at[1], d)
         self.context = advance(self.context, d)
 
-    def close(self) -> None:
+    async def close(self) -> None:
         self.seq += 1
         self.at[0].put(self.at[1], Segment(CLOSE, self.cid, self.id, self.to, seq=self.seq).seal(
             self.key, self.context).encode(), end=True)
+        a, _ = decode(await self.at[0].get(self.at[1]))
+        verify(a, self.peer, self.theirs)
+        if a.type != CLOSE:
+            raise Refused("close")
 
 
 @contextlib.asynccontextmanager

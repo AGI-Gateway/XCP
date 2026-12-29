@@ -127,8 +127,7 @@ async def test_many_connections_share_one_handshake(w):
         cs[0].update([(S.PURPOSE, b"p")])
         assert await cs[0].act(b"after") == (S.PERFORMED, b"did after")
         for c in cs:
-            c.close()
-        await asyncio.sleep(0.2)
+            await c.close()
         assert not w.host.held
 
 
@@ -257,6 +256,32 @@ async def test_the_answer_is_checked_as_the_question_was(w):
 
 
 @scene
+async def test_whoever_keeps_getting_it_wrong_is_cut_off(w):
+    async with w.dial() as q:
+        for _ in range(X.PATIENCE):
+            await refused(q, b"\0" * 200)
+        q.put(q.stream(), b"\0" * 200)
+        await asyncio.wait_for(q.wait_closed(), 5)
+        assert q.ended.error_code == X.BAD_SEGMENT
+
+
+@scene
+async def test_an_accepter_that_stops_sends_its_peers_elsewhere(w):
+    """Another instance, that shares what this one knows about its connections."""
+    other = await X.listen(w.host, *w.cert)
+    port = other._transport.get_extra_info("sockname")[1]
+    async with w.dial() as q, X.dial("127.0.0.1", port, w.cert[0]) as p:
+        c = await caller().open(q)
+        await c.act(b"1")
+        w.links[0].stop()
+        with pytest.raises(ConnectionError, match=rf"\({X.STOPPING}\)"):
+            await q.get(c.at[1])
+        await c.attach(p)
+        assert await c.act(b"2") == (S.PERFORMED, b"did 2")
+    other.close()
+
+
+@scene
 async def test_an_agent_that_was_revoked_meanwhile_does_not_come_back(w):
     async with w.dial() as q:
         c = await caller().open(q)
@@ -291,6 +316,7 @@ async def test_nothing_after_close(w):
         last = S.Segment(S.CLOSE, d.cid, d.id, d.to, seq=two).seal(AGENT, d.context).encode()
         q.put(d.at[1], d.kept[one] + last + d.kept[d.action(b"after")])
         assert await d.outcome(one) == (S.PERFORMED, b"did one")
+        assert S.decode(await q.get(d.at[1]))[0].type == S.CLOSE
         with pytest.raises(ConnectionError):
             await q.get(d.at[1])
         assert w.did == [b"one"] and d.cid not in w.host.held
