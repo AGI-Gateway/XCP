@@ -1,0 +1,44 @@
+name: quic-lab
+on: {push: {branches: [trial/quic-lab]}}
+jobs:
+  sums:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.27", cache: false}
+      - name: The vendored sources are what the public checksum log has
+        working-directory: core/fastpath
+        run: |
+          go env GOSUMDB GOPROXY
+          cp go.sum /tmp/ours; rm go.sum
+          GOFLAGS=-mod=mod go mod download github.com/decred/dcrd/dcrec/secp256k1/v4 github.com/quic-go/quic-go github.com/quic-go/qpack golang.org/x/crypto golang.org/x/net golang.org/x/sys golang.org/x/text
+          cat go.sum
+          echo "--- in ours, not confirmed:"; sort /tmp/ours > a; sort go.sum > b; comm -23 a b
+          cp /tmp/ours go.sum
+          GOFLAGS=-mod=mod go mod tidy; git diff --stat -- go.mod go.sum; git diff -- go.mod
+          go mod vendor; git status --short . | head; git diff --stat -- vendor | tail -3
+      - name: What quic-go itself says it is
+        working-directory: core/fastpath
+        run: |
+          mkdir /tmp/x && cd /tmp/x && go mod init x
+          for m in crypto@v0.60.0 net@v0.64.0 sys@v0.50.0 text@v0.21.0; do
+            n=${m%%@*}; v=${m##*@}
+            a=$(go mod download -json golang.org/x/$m | python3 -c "import json,sys;print(json.load(sys.stdin)['Dir'])")
+            b=$(go mod download -json github.com/golang/$m | python3 -c "import json,sys;print(json.load(sys.stdin)['Dir'])")
+            diff -r $a $b > /tmp/d && echo "$m: the same source" || { echo "$m: differs"; head -5 /tmp/d; }
+          done
+      - name: Known vulnerabilities
+        working-directory: core/fastpath
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./... || true
+  poor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.27", cache-dependency-path: core/fastpath/go.sum}
+      - run: pip install -r requirements.txt
+      - run: sudo modprobe sch_netem || (sudo apt-get update -q && sudo apt-get install -yq linux-modules-extra-$(uname -r) && sudo modprobe sch_netem)
+      - run: sudo env "PATH=$PATH" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" python bench/quic.py
