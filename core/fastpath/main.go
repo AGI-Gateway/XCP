@@ -39,6 +39,7 @@ import (
 
 type config struct {
 	Listen, Cert, Key, ClientCA     string
+	QUIC                            string // where to listen for HTTP/3, or empty
 	Gateway                         string
 	Journal                         string
 	JournalBytes, AnswerBytes       int64
@@ -834,8 +835,8 @@ func footprintIn(r *http.Request) string {
 	return s
 }
 
-func routes() http.Handler {
-	mux := http.NewServeMux()
+// forAgents is what an agent needs, and all there is by QUIC.
+func forAgents(mux *http.ServeMux) *http.ServeMux {
 	mux.HandleFunc("/mcp", serveCall)
 	mux.HandleFunc("/mcp/{server}", serveCall)
 	mux.HandleFunc("/v1/a2t/call", serveCall)
@@ -867,6 +868,11 @@ func routes() http.Handler {
 		}
 		sendJSON(w, 200, write(nil, out, false))
 	})
+	return mux
+}
+
+func routes() http.Handler {
+	mux := forAgents(http.NewServeMux())
 	mux.HandleFunc("POST /admin/revoke", func(w http.ResponseWriter, r *http.Request) {
 		if !adminOK(w, r) {
 			return
@@ -937,7 +943,7 @@ func routes() http.Handler {
 			{"xcp_fast_calls_replayed_total", float64(stats.replayed.Load())}, {"xcp_fast_calls_unknown_total", float64(stats.unknown.Load())},
 			{"xcp_fast_calls_forwarded_total", float64(stats.forwarded.Load())}, {"xcp_fast_upstream_seconds_sum", float64(stats.upstreamNs.Load()) / 1e9},
 			{"xcp_fast_upstream_seconds_count", float64(stats.upstreamN.Load())}, {"xcp_fast_calls_in_flight", float64(node.inflight.Load())},
-			{"xcp_fast_retry_keys", float64(agents.keys.Load())}} {
+			{"xcp_fast_retry_keys", float64(agents.keys.Load())}, {"xcp_fast_connections", float64(room.held())}} {
 			fmt.Fprintf(w, "%s %g\n", x.n, x.v)
 		}
 	})
@@ -946,16 +952,62 @@ func routes() http.Handler {
 
 // ── the door ──
 
-// door counts connections as they arrive, before any handshake is paid for.
-type door struct {
-	net.Listener
+// room is how many connections there may be, in all and from one address, however they come.
+var room = rooms{by: map[string]int{}}
+
+type rooms struct {
 	sync.Mutex
 	by    map[string]int
 	total int
 }
+
+func (r *rooms) take(from string) bool {
+	r.Lock()
+	defer r.Unlock()
+	if r.total >= conf.MaxConnections || conf.MaxPerAddress > 0 && from != "" && r.by[from] >= conf.MaxPerAddress {
+		return false
+	}
+	r.total++
+	r.by[from]++
+	return true
+}
+
+func (r *rooms) give(from string) {
+	r.Lock()
+	defer r.Unlock()
+	r.total--
+	if r.by[from]--; r.by[from] <= 0 {
+		delete(r.by, from)
+	}
+}
+
+func (r *rooms) held() int {
+	r.Lock()
+	defer r.Unlock()
+	return r.total
+}
+
+// addressOf is who is counted: an IPv4 address, or the /64 an IPv6 host can move about in.
+func addressOf(remote string) string {
+	ap, e := netip.ParseAddrPort(remote)
+	if e != nil {
+		return ""
+	}
+	a := ap.Addr().Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	p, e := a.WithZone("").Prefix(64)
+	if e != nil {
+		return ""
+	}
+	return p.String()
+}
+
+// door counts connections as they arrive, before any handshake is paid for.
+type door struct{ net.Listener }
 type counted struct {
 	net.Conn
-	d    *door
 	from string
 	once sync.Once
 }
@@ -966,36 +1018,17 @@ func (d *door) Accept() (net.Conn, error) {
 		if e != nil {
 			return nil, e
 		}
-		from := ""
-		if ap, e := netip.ParseAddrPort(c.RemoteAddr().String()); e == nil {
-			if a := ap.Addr().Unmap(); a.Is4() {
-				from = a.String()
-			} else if p, e := a.WithZone("").Prefix(64); e == nil {
-				from = p.String()
-			}
-		}
-		d.Lock()
-		if d.total >= conf.MaxConnections || conf.MaxPerAddress > 0 && from != "" && d.by[from] >= conf.MaxPerAddress {
-			d.Unlock()
+		from := addressOf(c.RemoteAddr().String())
+		if !room.take(from) {
 			c.Close()
 			continue
 		}
-		d.total++
-		d.by[from]++
-		d.Unlock()
-		return &counted{Conn: c, d: d, from: from}, nil
+		return &counted{Conn: c, from: from}, nil
 	}
 }
 
 func (c *counted) Close() error {
-	c.once.Do(func() {
-		c.d.Lock()
-		c.d.total--
-		if c.d.by[c.from]--; c.d.by[c.from] <= 0 {
-			delete(c.d.by, c.from)
-		}
-		c.d.Unlock()
-	})
+	c.once.Do(func() { room.give(c.from) })
 	return c.Conn.Close()
 }
 
@@ -1085,8 +1118,22 @@ func run(path string) error {
 		return e
 	}
 	sec := func(f float64) time.Duration { return time.Duration(f * float64(time.Second)) }
+	all := routes()
+	var q *quicDoor
+	if conf.QUIC != "" {
+		if q, e = listenQUIC(conf.QUIC, cert, pool, forAgents(http.NewServeMux())); e != nil {
+			return fmt.Errorf("QUIC: %w", e)
+		}
+		_, port, _ := net.SplitHostPort(conf.QUIC)
+		tcp := all
+		all = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Alt-Svc", `h3=":`+port+`"; ma=3600`) // how a client learns of it (RFC 7838)
+			tcp.ServeHTTP(w, r)
+		})
+		fmt.Printf("[fast] HTTP/3 on %s, for agents with a certificate\n", conf.QUIC)
+	}
 	s := &http.Server{
-		Handler: routes(), ReadHeaderTimeout: sec(conf.HeaderTimeout),
+		Handler: all, ReadHeaderTimeout: sec(conf.HeaderTimeout),
 		ReadTimeout: sec(conf.HeaderTimeout + conf.BodyTimeout), IdleTimeout: 75 * time.Second,
 		MaxHeaderBytes: 64 << 10,
 		ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
@@ -1107,14 +1154,20 @@ func run(path string) error {
 		<-stop
 		ctx, c := context.WithTimeout(context.Background(), 40*time.Second)
 		defer c()
-		s.Shutdown(ctx) // calls in progress finish and are written down
+		// Calls in progress finish and are written down.
+		var both sync.WaitGroup
+		if q != nil {
+			both.Go(func() { q.stop(ctx) })
+		}
+		s.Shutdown(ctx)
+		both.Wait()
 		jr.meta.write(record("kind", "stopped"))
 		for _, c := range jr.calls {
 			c.write(record("kind", "stopped"))
 		}
 		close(done)
 	}()
-	e = s.Serve(tls.NewListener(&door{Listener: l, by: map[string]int{}}, tc))
+	e = s.Serve(tls.NewListener(&door{l}, tc))
 	if errors.Is(e, http.ErrServerClosed) {
 		<-done
 		return nil

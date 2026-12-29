@@ -192,6 +192,8 @@ def configuration(env: Mapping[str, str]) -> dict[str, Any]:
                      '"0x…"}, "b": …}, with this gateway\'s own name in XCP_FAST_NODE')
     conf = {
         "Listen": f"{get('HOST', '0.0.0.0')}:{number('PORT', '8080', 1, 65535)}",
+        "QUIC": f"{get('HOST', '0.0.0.0')}:{number('XCP_QUIC_PORT', '', 1, 65535)}"
+        if get("XCP_QUIC_PORT") else "",
         "Cert": get("XCP_TLS_CERT"), "Key": get("XCP_TLS_KEY"),
         "ClientCA": get("XCP_CLIENT_CA_BUNDLE"),
         "Gateway": "/".join(filter(None, (get("XCP_GATEWAY_ID", "gw-local"), get("XCP_FAST_NODE")))),
