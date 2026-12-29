@@ -34,7 +34,7 @@ jobs:
           go-version: "1.27"
           cache-dependency-path: core/fastpath/go.sum
       - run: |
-          pip install -r requirements.txt pytest
+          pip install -r requirements.txt pytest "aioquic>=1.10,<2"
           npm ci --ignore-scripts --prefix core/gateway-ts
           # Used by the shared-state tests, which fail in CI without it.
           command -v redis-server || { sudo apt-get update -q && sudo apt-get install -yq redis-server; }

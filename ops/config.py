@@ -330,6 +330,10 @@ SETTINGS: tuple[Setting, ...] = (
             "refused when it is full."),
     Setting("XCP_FAST_BINARY", R.GATEWAY, "",
             "ROLE=fast: where the compiled gateway is, if not beside core/fastpath."),
+    Setting("XCP_QUIC_PORT", R.GATEWAY, "",
+            "ROLE=fast: UDP port on which agents can also call over QUIC (HTTP/3), with "
+            "the same certificate and checks as over TCP. Unset, there is none. Early "
+            "data (0-RTT) is never accepted. The Python gateway refuses to start with it."),
     Setting("XCP_REPLICA_ID", R.GATEWAY, "",
             "Names one replica in its journal, as GATEWAY_ID/REPLICA_ID. Replicas "
             "share XCP_GATEWAY_ID and keep a journal each."),

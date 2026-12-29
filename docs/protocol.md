@@ -15,7 +15,11 @@ bidirectional streams multiplexed as HTTP/2 streams — defined in
 [`proto/xcp_streams.proto`](https://github.com/AGI-Gateway/XCP/blob/main/proto/xcp_streams.proto). For ease of testing and
 integration, the reference gateway also exposes the same operations over
 HTTP/JSON, which is what the four clients and the examples use. The semantics are
-identical; only the framing differs.
+identical; only the framing differs. The compiled gateway also takes it over
+[QUIC, as HTTP/3](https://github.com/AGI-Gateway/XCP/blob/main/quic.md).
+
+A governed call must never be sent in early data (0-RTT), over TLS or over QUIC: whoever
+recorded it could send it again.
 
 ## Headers
 

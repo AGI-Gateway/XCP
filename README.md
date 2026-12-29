@@ -355,7 +355,8 @@ XCP_ADMIN_TOKEN=… ./entrypoint.sh
 ```
 
 `ROLE=fast` starts the [compiled gateway](docs/compiled-gateway.md) instead: about 7 times
-the calls per second on one core, and fewer features.
+the calls per second on one core, and fewer features. Agents on poor networks can call it
+[over QUIC](docs/quic.md).
 
 The gateway has to end TLS itself, because the handshake is what shows that your CA
 vouches for the agent. A certificate alone says nothing about the person behind it,
@@ -516,6 +517,7 @@ at a URL that would not resolve.
 - [Receipts & settlement](docs/receipts.md) — proof-of-delivery
 - [Architecture](docs/architecture.md) — planes, session model, trust boundaries
 - [Protocol](docs/protocol.md) — headers, scopes, session + mandate flow
+- [QUIC](docs/quic.md) — for agents on poor networks, and what it is strict about
 - [Security](docs/security.md) — threat model, and what XCP does *not* solve
 - [`xcpsec`](security/README.md) — the optional hardening library
 

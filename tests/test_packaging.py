@@ -493,7 +493,7 @@ def test_the_release_job_has_what_the_tests_need():
     ci = (flows / "ci.yml").read_text()
     assert "make test" in job
     for need in ("redis-server", "pip install -r requirements.txt pytest",
-                 "npm ci --ignore-scripts --prefix core/gateway-ts",
+                 "npm ci --ignore-scripts --prefix core/gateway-ts", '"aioquic>=1.10,<2"',
                  *re.findall(r'node-version: "24"|go-version: "1\.27"', ci)):
         assert need in ci and need in job, f"the release job lacks {need}"
 

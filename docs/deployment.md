@@ -6,7 +6,7 @@ One image for every role, so that no role can miss a module another one has.
 
 ```bash
 docker run -e ROLE=gateway  -p 8080:8080 ghcr.io/agi-gateway/xcp
-docker run -e ROLE=fast     -p 8080:8080 ghcr.io/agi-gateway/xcp
+docker run -e ROLE=fast     -p 8080:8080 ghcr.io/agi-gateway/xcp      # and :8080/udp for QUIC
 docker run -e ROLE=server   -p 9001:9001 ghcr.io/agi-gateway/xcp
 docker run -e ROLE=verifier -p 8500:8500 ghcr.io/agi-gateway/xcp
 ```

@@ -34,6 +34,11 @@ that. Every timed call differs from the last and must succeed.
 
 A stranger's call that is refused before sign-in costs 0.59 ms.
 
+## Over a poor network
+
+Where packets are lost, the slowest calls take 25–60% less time over
+[QUIC](quic.md#is-it-worth-it). In a data centre it gains nothing.
+
 ## Two things that must be in place
 
 **Connection pooling.** Without it every call pays for a new TCP connection upstream, which

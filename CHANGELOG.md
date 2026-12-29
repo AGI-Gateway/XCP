@@ -3,6 +3,30 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/). Until 1.0, minor versions
 may break.
 
+## [Unreleased]
+
+### Added
+
+- **Calls over QUIC** (HTTP/3) to the compiled gateway, with `XCP_QUIC_PORT`. Off by default.
+  For agents on poor networks: the slowest calls take 25–60% less time, and a change
+  of network does not interrupt them. In a data centre there is no gain. [Guide](docs/quic.md)
+- **Safeguards that come with it:** no early data, a client certificate for every connection,
+  an address that has to answer first, each call counted as a connection, and an end to
+  connections that keep dropping calls.
+- **The Internet-Draft says how XCP runs over QUIC** (Section 9.2), with a reference and tests
+  that attack it. No new version of QUIC is needed.
+- `sudo make bench-quic` compares the two on networks with delay and loss.
+- The compiled gateway reports `xcp_fast_connections`.
+
+### Changed
+
+- Both Internet-Drafts forbid early data, and cite RFC 9846, which has replaced RFC 8446.
+- The Python gateway refuses to start with `XCP_QUIC_PORT`, which it cannot do.
+
+### Fixed
+
+- `python tests/test_fastpath.py` without Go says that it was skipped, and does not fail.
+
 ## [0.2.2] — 2026-12-28
 
 No change to the gateway or the protocol.

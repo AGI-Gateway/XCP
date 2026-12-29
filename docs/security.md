@@ -126,6 +126,10 @@ AgentBinding-OID extraction, and RFC 9266 channel binding so session tokens bind
 to the exact connection. This closes transport-level attack surface (MITM,
 downgrade, anonymous callers, cross-connection token replay).
 
+**Early data is never used.** TLS 1.3 and QUIC let a client send a request before the
+handshake is over, and that request can be recorded and sent again. The gateways that end
+TLS don't accept it. [What else is strict about QUIC](https://github.com/AGI-Gateway/XCP/blob/main/quic.md).
+
 ## Operational security notes
 
 - **Key custody.** Agents hold their own certificate private keys. XCP shrinks

@@ -917,6 +917,12 @@ if _pq:
     raise RuntimeError("XCP_PQ=require cannot be kept:\n  - " + "\n  - ".join(_pq)
                        + "\nRefusing to start.")
 
+if os.getenv("XCP_QUIC_PORT", "").strip():
+    # No Python QUIC library checks a client's certificate as part of its public API, and
+    # here that certificate is who the caller is.
+    raise RuntimeError("XCP_QUIC_PORT asks for QUIC, which only the compiled gateway "
+                       "has (ROLE=fast). Refusing to start.")
+
 if _PROFILE == "production":
     _missing = []
     if POSTURE != "enforce":

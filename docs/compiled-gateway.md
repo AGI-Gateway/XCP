@@ -16,7 +16,7 @@ lacks, it refuses to start and lists every such setting.
 | Policy: scopes, amounts, daily totals | Rules that need a person's approval |
 | Rate, in-flight and loop limits, retry keys | Approved tools (tool pins) |
 | Argument checks, and marking results that read like instructions | The decision engine |
-| `/mcp`, `/mcp/{server}` and `/v1/a2t/call` | Delegation between agents or nodes, tool chains, federation |
+| `/mcp`, `/mcp/{server}` and `/v1/a2t/call`, over TCP and, if you want, [QUIC](quic.md) | Delegation between agents or nodes, tool chains, federation |
 | A hash-chained journal, on disk before each call leaves | Alerts and OpenTelemetry. `/metrics` is there |
 
 It is stricter than the Python gateway in three places. It refuses addresses written in odd
@@ -115,7 +115,7 @@ to be another one. Start the old ones first, so that it is told.
 `tests/test_fastpath.py` gives both gateways thousands of random policies, arguments,
 mandates and results, and compares the answers. The live tests cover races for a key and a
 budget, crashes, full disks, altered journals and groups of three, under Go's race
-detector. It has had **no outside review** and no production use.
+detector. `tests/test_quic.py` does the same for [QUIC](quic.md). It has had **no outside review** and no production use.
 
 If you find a difference that lets a call through, treat it as a vulnerability and follow
 [the security policy](https://github.com/AGI-Gateway/XCP/blob/main/SECURITY.md).

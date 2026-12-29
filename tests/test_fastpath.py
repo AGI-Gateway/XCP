@@ -47,6 +47,8 @@ POLICY = ("* MAY mcp:tools/read [reversible]\n"
 if not shutil.which("go"):
     if os.getenv("XCP_REQUIRE_GO"):
         raise SystemExit("Go is not installed")
+    if __name__ == "__main__":
+        raise SystemExit(print("skipped: Go is not installed"))
     pytest.skip("Go is not installed", allow_module_level=True)
 
 

@@ -150,7 +150,7 @@ Internet-Draft             XCP Trust Envelope              December 2026
      13.3.  Replay . . . . . . . . . . . . . . . . . . . . . . . . .  23
      13.4.  Denial of Service  . . . . . . . . . . . . . . . . . . .  23
      13.5.  Downgrade  . . . . . . . . . . . . . . . . . . . . . . .  23
-   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  23
+   14. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  24
    15. Centralization Considerations . . . . . . . . . . . . . . . .  24
      15.1.  How This Protocol Could Centralize . . . . . . . . . . .  24
      15.2.  What This Document Does About It . . . . . . . . . . . .  25
@@ -186,7 +186,7 @@ Internet-Draft             XCP Trust Envelope              December 2026
    indiscriminate harvester.  The observable response has been blanket
    restriction of automated access, which penalises both.
 
-   The missing element is not transport security.  TLS [RFC8446]
+   The missing element is not transport security.  TLS [RFC9846]
    establishes that a channel terminates where it claims to and that its
    contents are confidential.  It says nothing about whether the party
    at the far end is permitted to take the action being requested, on
@@ -745,7 +745,8 @@ Internet-Draft             XCP Trust Envelope              December 2026
 
    The channel-binding value binds the Envelope to the TLS connection,
    so that a captured Envelope cannot be replayed over a different
-   channel.
+   channel.  With HTTP/3, this is the TLS handshake inside the QUIC
+   connection.
 
    Implementations MUST use one of:
 
@@ -777,7 +778,6 @@ Internet-Draft             XCP Trust Envelope              December 2026
    payload.  Where the encapsulated protocol carries method and target
    in headers, the derivation is:
 
-   scope = protocol-tag ":" method "/" target
 
 
 
@@ -785,6 +785,8 @@ Internet-Draft             XCP Trust Envelope              December 2026
 
 Internet-Draft             XCP Trust Envelope              December 2026
 
+
+   scope = protocol-tag ":" method "/" target
 
    For MCP [MCP], calling the tool "search" needs "mcp:tools/search".
 
@@ -831,8 +833,6 @@ Internet-Draft             XCP Trust Envelope              December 2026
    An Agent frequently encounters origin servers about which nothing is
    known.  Binary admission forces a choice between refusing useful work
    and extending unearned trust.
-
-
 
 
 
@@ -1254,6 +1254,13 @@ Internet-Draft             XCP Trust Envelope              December 2026
    should combine XCP with the server-issued nonce mechanism of
    [RFC9449], Section 8.
 
+   A request that carries an Envelope MUST NOT be sent in early data,
+   over TLS or over QUIC.  Anyone who recorded early data can send it
+   again, and under the certificate method of Section 6 the copy would
+   verify.  The exporter method has no value yet at that time.  A server
+   that finds an Envelope in early data MUST refuse the request, with
+   status 425 (Too Early) [RFC8470] if it answers.
+
 13.4.  Denial of Service
 
    Signature verification is more expensive than the parsing that
@@ -1274,13 +1281,6 @@ Internet-Draft             XCP Trust Envelope              December 2026
    the grounds that the peer appears not to support one.  Absence of a
    credential is absence of authorization.
 
-14.  Privacy Considerations
-
-   The Envelope names a Principal.  This is the protocol's purpose and
-   its principal privacy cost.
-
-
-
 
 
 
@@ -1289,6 +1289,11 @@ Internet-Draft             XCP Trust Envelope              December 2026
 
 Internet-Draft             XCP Trust Envelope              December 2026
 
+
+14.  Privacy Considerations
+
+   The Envelope names a Principal.  This is the protocol's purpose and
+   its principal privacy cost.
 
    Implementations SHOULD permit an Agent to demonstrate that it is
    authorized without disclosing which individual authorized it.  A
@@ -1333,11 +1338,6 @@ Internet-Draft             XCP Trust Envelope              December 2026
    converges on a small number of authorities, those authorities decide
    what the agentic web can reach, and the protocol will have moved a
    power it was designed to distribute.
-
-
-
-
-
 
 
 
@@ -1429,9 +1429,9 @@ Internet-Draft             XCP Trust Envelope              December 2026
               DOI 10.17487/RFC8259, December 2017,
               <https://www.rfc-editor.org/info/rfc8259>.
 
-   [RFC8446]  Rescorla, E., "The Transport Layer Security (TLS) Protocol
-              Version 1.3", RFC 8446, DOI 10.17487/RFC8446, August 2018,
-              <https://www.rfc-editor.org/info/rfc8446>.
+   [RFC8470]  Thomson, M., Nottingham, M., and W. Tarreau, "Using Early
+              Data in HTTP", RFC 8470, DOI 10.17487/RFC8470, September
+              2018, <https://www.rfc-editor.org/info/rfc8470>.
 
    [RFC8615]  Nottingham, M., "Well-Known Uniform Resource Identifiers
               (URIs)", RFC 8615, DOI 10.17487/RFC8615, May 2019,
@@ -1441,15 +1441,15 @@ Internet-Draft             XCP Trust Envelope              December 2026
               Semantics", STD 97, RFC 9110, DOI 10.17487/RFC9110, June
               2022, <https://www.rfc-editor.org/info/rfc9110>.
 
+   [RFC9846]  Rescorla, E., "The Transport Layer Security (TLS) Protocol
+              Version 1.3", RFC 9846, DOI 10.17487/RFC9846, July 2026,
+              <https://www.rfc-editor.org/info/rfc9846>.
+
 16.2.  Informative References
 
    [FIPS204]  National Institute of Standards and Technology, "Module-
               Lattice-Based Digital Signature Standard", FIPS 204,
               August 2024, <https://doi.org/10.6028/NIST.FIPS.204>.
-
-
-
-
 
 
 

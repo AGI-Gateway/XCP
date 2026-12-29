@@ -747,6 +747,15 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "ROLE=fast: UDP port on which agents can also call over QUIC (HTTP/3), with the same certificate and checks as over TCP. Unset, there is none. Early data (0-RTT) is never accepted. The Python gateway refuses to start with it.",
+        "name": "XCP_QUIC_PORT",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "1",
         "description": "Abuse controls. Setting 0 on a node reachable by strangers makes it an open relay.",
         "name": "XCP_RATE_LIMIT",

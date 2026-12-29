@@ -44,7 +44,7 @@
 </tbody></table>
 </section>
 <section anchor="nottransport"><name>What Is Not</name>
-<t>XCP has no congestion control, no retransmission timer, no segmentation of a byte stream and no path MTU. TCP or QUIC below it provides these. It has no key exchange and no encryption of its own. TLS 1.3 <xref target="RFC8446"/> or QUIC <xref target="RFC9000"/> below it provides these.</t>
+<t>XCP has no congestion control, no retransmission timer, no segmentation of a byte stream and no path MTU. TCP or QUIC below it provides these. It has no key exchange and no encryption of its own. TLS 1.3 <xref target="RFC9846"/> or QUIC <xref target="RFC9000"/> below it provides these.</t>
 <t>The charter of the working group excludes a new transport protocol <xref target="CHARTER"/>. This document stays within that. Extending TCP itself was considered and rejected: its option space is 40 octets, middleboxes remove what they do not recognize, and a TCP connection ends at the first gateway, which is where the questions above begin.</t>
 </section>
 </section>
@@ -355,7 +355,7 @@ Opener                                             Accepter
 <t>UPDATE contains the layers that change: a renewed mandate, for example. It <bcp14>MUST NOT</bcp14> contain an endpoint layer, since a new key is a new endpoint and needs a new connection. The receiver checks the new layers together with the ones that remain. If it does not accept them it sends RESET.</t>
 </section>
 <section anchor="channel"><name>Attachment to a Transport Connection</name>
-<t>A connection that is not nested is attached to one transport connection at a time. The Channel option contains the exporter value defined in <xref target="RFC9266"/> for the TLS connection in use. It <bcp14>MUST</bcp14> be present in an OPEN, ACCEPT or ATTACH that is sent directly over TLS or QUIC. The receiver <bcp14>MUST</bcp14> compare it with its own value and refuse the segment if they differ. This stops an attacker in the middle who holds valid certificates of its own from relaying segments between two TLS connections.</t>
+<t>A connection that is not nested is attached to one transport connection at a time. The Channel option contains the exporter value defined in <xref target="RFC9266"/> for the TLS connection in use, or for the TLS handshake inside the QUIC connection in use. It <bcp14>MUST</bcp14> be present in an OPEN, ACCEPT or ATTACH that is sent directly over TLS or QUIC. The receiver <bcp14>MUST</bcp14> compare it with its own value and refuse the segment if they differ. This stops an attacker in the middle who holds valid certificates of its own from relaying segments between two TLS connections. Over QUIC the transport connection is a stream (<xref target="q-streams"/>).</t>
 <t>When the transport connection is lost, the opener makes a new one and sends ATTACH. The accepter answers with ATTACH. Each acknowledgment number tells the other side what to send again. The accepter <bcp14>MUST</bcp14> check that each layer of the stack is still valid at that time and has not been revoked. A segment on a transport connection to which the connection is not attached is discarded.</t>
 </section>
 <section anchor="reset"><name>Reset and Close</name>
@@ -378,7 +378,7 @@ Opener                                             Accepter
 <tr><td>13</td><td>shared record not available</td></tr>
 <tr><td>14</td><td>path too long, or a loop</td></tr>
 </tbody></table>
-<t>A refusal that concerns one action is an OUTCOME "not performed". RESET is for the connection as a whole. A segment that is malformed, or whose seal is wrong, <bcp14>MUST NOT</bcp14> be answered in any way that depends on its contents, since its sender is not known. The receiver closes the transport connection.</t>
+<t>A refusal that concerns one action is an OUTCOME "not performed". RESET is for the connection as a whole. A segment that is malformed, or whose seal is wrong, <bcp14>MUST NOT</bcp14> be answered in any way that depends on its contents, since its sender is not known. The receiver closes the transport connection. For QUIC, see <xref target="q-signals"/>.</t>
 </section>
 </section>
 <section anchor="processing"><name>Processing by a Receiver</name>
@@ -403,12 +403,67 @@ Opener                                             Accepter
 <t>Implementations <bcp14>MUST</bcp14> limit the depth of nesting that they process. The <bcp14>RECOMMENDED</bcp14> limit is 2.</t>
 </section>
 <section anchor="bindings"><name>Bindings</name>
-<dl>
-<dt>TLS over TCP:</dt><dd>Segments follow one another on the connection. Their lengths delimit them. TLS 1.3 or later <bcp14>MUST</bcp14> be used, without early data.</dd>
-<dt>QUIC:</dt><dd>One bidirectional stream for each XCP connection, so that one does not wait for another.</dd>
-<dt>HTTP:</dt><dd>A POST request contains one or more segments, and its response the segments sent in return, with the media type "application/xcp-segments". This is for deployments that have only HTTP. The accepter can send only when asked.</dd>
-</dl>
+<section anchor="b-tcp"><name>TLS over TCP</name>
+<t>Segments follow one another on the connection. Their lengths delimit them. A connection carries one XCP connection that is not nested. TLS 1.3 or later <bcp14>MUST</bcp14> be used, without early data.</t>
+</section>
+<section anchor="b-quic"><name>QUIC</name>
+<t>XCP uses QUIC as <xref target="RFC9000"/> and <xref target="RFC9001"/> define it. It needs no extension and no version of its own, and assumes nothing that is particular to version 1. Version 2 <xref target="RFC9369"/> is used in the same way. Implementations of this document use the ALPN identifier "xcp-00".</t>
+<section anchor="q-streams"><name>Streams</name>
+<t>Each XCP connection that is not nested uses one bidirectional stream. A segment that is lost or late on one of them does not hold up the others. The opener opens the stream. Either side of a QUIC connection can be an opener, if the other side allows it streams.</t>
+<t>The stream is the transport connection in the sense of <xref target="channel"/>. An XCP connection that has lost its stream can be attached to another one, on the same QUIC connection or on a different one, or to TLS over TCP.</t>
+<ul>
+<li>The first segment on a stream <bcp14>MUST</bcp14> be OPEN or ATTACH.</li>
+<li>All segments on a stream <bcp14>MUST</bcp14> belong to the XCP connection that the first one names. When that has ended, the stream is not used for another.</li>
+<li>Segments <bcp14>MUST NOT</bcp14> be sent on unidirectional streams or in DATAGRAM frames <xref target="RFC9221"/>. Neither gives both sides the one order that <xref target="seq"/> depends on. An endpoint <bcp14>SHOULD</bcp14> allow its peer no unidirectional streams.</li>
+</ul>
+</section>
+<section anchor="q-signals"><name>What the Signals of QUIC Mean</name>
+<t>An XCP connection ends with CLOSE or RESET, which are sealed by its endpoints. The signals of QUIC come from whoever is at the other end of the QUIC connection. If a stream finishes without CLOSE, if either side sends RESET_STREAM or STOP_SENDING, or if the QUIC connection is lost, then the XCP connection has lost its transport connection and nothing else has happened. An endpoint <bcp14>MUST NOT</bcp14> take any of these as the outcome of an action, or as a request to cancel one.</t>
+<table anchor="tab-quic"><name>Application error codes for streams and connections</name>
+<thead><tr><th>Code</th><th>Name</th><th>Used when</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>XCP_NO_ERROR</td><td>Nothing is wrong.</td></tr>
+<tr><td>1</td><td>XCP_BAD_SEGMENT</td><td>A segment may not be answered according to <xref target="reset"/>, or was not allowed at this place.</td></tr>
+<tr><td>2</td><td>XCP_LIMIT</td><td>There are too many streams, now or over time.</td></tr>
+<tr><td>3</td><td>XCP_MOVED</td><td>The XCP connection has been attached somewhere else.</td></tr>
+<tr><td>4</td><td>XCP_STOPPING</td><td>The endpoint is about to stop. The peer attaches elsewhere.</td></tr>
+</tbody></table>
+<t>Where <xref target="reset"/> has a receiver close the transport connection, it ends both directions of the stream with XCP_BAD_SEGMENT. The other streams are not affected. The code is the same for a malformed segment, a wrong seal, an unknown peer and a wrong Channel option, so that a stranger does not learn which check it failed. If it happens repeatedly, the receiver <bcp14>SHOULD</bcp14> close the QUIC connection with the same code.</t>
+</section>
+<section anchor="q-early"><name>No Early Data</name>
+<t>QUIC can carry application data in its first packets (0-RTT). Whoever records those packets can send them again, and <xref target="RFC9001"/> leaves it to the application to say whether that is acceptable. For XCP it is not. The data also comes before the two sides have the exporter value, so the Channel option in it could not be right.</t>
+<ul>
+<li>An endpoint <bcp14>MUST NOT</bcp14> send a segment before its handshake is complete.</li>
+<li>A server <bcp14>MUST NOT</bcp14> issue session tickets that allow early data for this ALPN identifier.</li>
+<li>A receiver <bcp14>MUST NOT</bcp14> process a segment that arrived in early data, even if the QUIC implementation below it was set up to accept it. It closes the connection.</li>
+</ul>
+<t>A session may be resumed without early data. The exporter value is then a new one. Everything that was checked about the certificates of the first session <bcp14>MUST</bcp14> be checked again.</t>
+</section>
+<section anchor="q-channel"><name>Channel Value</name>
+<t>The Channel option contains the exporter value of the TLS handshake inside the QUIC connection: the label is "EXPORTER-Channel-Binding", the context is empty, and the length is 32 octets <xref target="RFC9266"/>. All streams of a QUIC connection have the same value. Their other end is the same, too, so there is nobody in between for the option to detect. A receiver <bcp14>MUST</bcp14> refuse an OPEN with the identifier of an XCP connection that it already has.</t>
+</section>
+<section anchor="q-move"><name>Change of Network</name>
+<t>A QUIC connection can go on when the address of an endpoint changes, for example from one network to another (Section 9 of <xref target="RFC9000"/>). Its keys and its exporter value remain. The XCP connections on it therefore remain attached. No ATTACH is needed, and actions in progress are not disturbed.</t>
+<t>No layer of the stack refers to a network address. If a receiver has a policy that does, about the country that a peer is in for example, it <bcp14>MUST</bcp14> apply the policy again after such a change and before the next action.</t>
+</section>
+<section anchor="q-limits"><name>Limits</name>
+<ul>
+<li>The limit on streams that QUIC has counts those that are open at one time. A peer that opens streams and resets them at once never reaches it. A receiver <bcp14>MUST</bcp14> also limit the streams that a peer opens over time, and count those that were reset before a segment arrived.</li>
+<li>Many XCP connections share one QUIC connection. A receiver that limits the transport connections of a peer <bcp14>MUST</bcp14> count streams as well. Otherwise the limit is multiplied by the number of streams.</li>
+<li>Before a stream has an XCP connection, a receiver <bcp14>SHOULD NOT</bcp14> hold more than 65535 octets of it and a seal.</li>
+<li>The source address of a first packet can be false. A receiver under load <bcp14>SHOULD</bcp14> validate addresses with a Retry packet (Section 8.1.2 of <xref target="RFC9000"/>), and <bcp14>SHOULD NOT</bcp14> count anything against an address that has not been validated.</li>
+</ul>
+</section>
+<section anchor="q-without"><name>Where There Is No QUIC</name>
+<t>Some networks block UDP. An opener that cannot make a QUIC connection <bcp14>SHOULD</bcp14> use TLS over TCP. An XCP connection that is open can move between the two with ATTACH. The rules of this document are the same for both, so an attacker that blocks UDP causes delay and does not weaken anything.</t>
+</section>
+</section>
+<section anchor="b-http"><name>HTTP</name>
+<t>A POST request contains one or more segments, and its response the segments sent in return, with the media type "application/xcp-segments". This is for deployments that have only HTTP. The accepter can send only when asked. A client <bcp14>MUST NOT</bcp14> send such a request in early data. A server that receives one so answers with status 425 (Too Early) <xref target="RFC8470"/>. This is the same for every version of HTTP.</t>
+</section>
+<section anchor="b-cost"><name>Cost</name>
 <t>Each segment costs 176 octets with Ed25519, in addition to its options and payload, and one signature and one verification. Each level of nesting costs the same again. For actions this is small. For a stream of audio it is not, and media would better be sent outside XCP under keys that an XCP connection has agreed.</t>
+</section>
 </section>
 <section anchor="fit"><name>Relation to Other Work</name>
 <dl newline="true">
@@ -440,6 +495,7 @@ Opener                                             Accepter
 <section anchor="impl" removeInRFC="true"><name>Implementation Status</name>
 <t>This section records the status of known implementations at the time of posting, as described in <xref target="RFC7942"/>. The information was supplied by a contributor and has not been verified by the IETF. Listing an implementation does not imply endorsement.</t>
 <t>The XCP gateways <xref target="XCP-GW"/> are open source under the MIT licence: one in Python, and one in Go for throughput with fewer features. No production deployment is known, and there has been no independent security audit. They implement the layers, but carry them in HTTP header fields and JSON. They do <strong>not</strong> implement the segment format, the handshake or nesting. A codec of about 340 lines in the same repository, rfc/xcp_segment.py, implements the format, the seal, the context, retries and outcomes, and produced the values in <xref target="vectors"/>. The two have not been joined.</t>
+<t>A program of about 430 lines, rfc/xcp_quic.py, adds the opener and the accepter of the QUIC binding (<xref target="b-quic"/>) to that codec. Its tests relay and repeat segments, send them in early data, open and drop streams, change the address in the middle of a connection, lose the connection after an action, and attach again. Its exporter value has been compared with that of an independent implementation of QUIC, with versions 1 and 2. It is a reference for this text and is not meant for use. The compiled gateway also accepts calls over HTTP/3, with its own header fields and not with segments. It takes no early data, validates addresses, counts each call as a connection, and limits the calls that a connection leaves unfinished. The other two bindings have no implementation.</t>
 <table anchor="tab-impl"><name>This document and the XCP gateway</name>
 <thead><tr><th>Part</th><th>In the gateways today</th></tr></thead>
 <tbody>
@@ -462,7 +518,7 @@ Opener                                             Accepter
 <li>Purpose is not covered by existing IETF credentials. Is it for this group, for OAuth, or for neither?</li>
 <li>Cancelling an action that is in progress needs a segment of its own, with its own outcome. Should it be added?</li>
 <li>Should a segment be sealed with a signature, which a third party can check, or with a key shared by the two endpoints, which is faster and leaves no proof? Both have uses.</li>
-<li>Processing in order means that one missing segment holds up the rest. Is one sequence per dialog better than one per connection?</li>
+<li>Processing in order means that one missing segment holds up the rest of its connection, also over QUIC. Is one sequence per dialog better than one per connection? Over QUIC each could then have its own stream.</li>
 <li>Should the header be CBOR rather than a fixed layout?</li>
 </ol>
 </section>
@@ -471,10 +527,11 @@ Opener                                             Accepter
 <dt>What a seal proves.</dt><dd>That the holder of a key sent this segment, on this connection, with these layers in force. It does not prove that the request was wise, that the agent was not deceived by text it had read, or that the result is true. An agent under the control of an attacker makes valid seals. Mandates that are narrow and short, limits, and approval by a person bound the damage.</dd>
 <dt>Stolen keys.</dt><dd>Whoever has the key is the endpoint. Keys <bcp14>SHOULD</bcp14> be held where they cannot be exported. An organisation withdraws an endpoint by issuing a statement with a higher number that no longer covers it. Receivers learn of this only when they next see or fetch one. How long that can take is limited by the validity period, which should be short.</dd>
 <dt>Revocation.</dt><dd>A connection can last for days, so checks on opening are not enough. Step 6 of <xref target="processing"/> applies to each action. If a source of revocation information cannot be reached, a receiver <bcp14>MUST NOT</bcp14> take this to mean that nothing was revoked.</dd>
-<dt>Replay.</dt><dd>A segment is bound to its connection by the context, and to its place by its number. OPEN is discussed in <xref target="opening"/>.</dd>
+<dt>Replay.</dt><dd>A segment is bound to its connection by the context, and to its place by its number. OPEN is discussed in <xref target="opening"/>. Early data can be recorded and sent again as a whole, and is not used (<xref target="q-early"/>).</dd>
 <dt>Two readings of one segment.</dt><dd>If a gateway and an agent read the same octets differently, one approves what the other does not perform. The format has one encoding for each segment, and a receiver refuses anything else. The same care is needed for the payload: where scope and target are derived from JSON with a repeated member name, for example, it has to be refused.</dd>
+<dt>Signals that are not sealed.</dt><dd>The end of a stream, its reset, and the loss of a QUIC or TCP connection can be caused by any gateway or load balancer that ends the transport connection. An endpoint that took them for the end of an action might do it again. They say only that the transport connection is gone (<xref target="q-signals"/>).</dd>
 <dt>Gateways.</dt><dd>A gateway can delay or drop segments. It can read them if they are not encrypted. It cannot change or invent inner segments. A gateway holds the signing key of its organisation, or access to it, and is a valuable target.</dd>
-<dt>Resource use.</dt><dd>Checking a stack can take several signature verifications and lookups. A receiver <bcp14>SHOULD</bcp14> limit OPEN segments per transport connection and per source, limit the size of layers, and not fetch anything on the instruction of a peer that it has not authenticated.</dd>
+<dt>Resource use.</dt><dd>Checking a stack can take several signature verifications and lookups. A receiver <bcp14>SHOULD</bcp14> limit OPEN segments per transport connection and per source, and per QUIC connection over time (<xref target="q-limits"/>), limit the size of layers, and not fetch anything on the instruction of a peer that it has not authenticated.</dd>
 <dt>State.</dt><dd>If a receiver loses its sequence state, it can no longer tell a retry from a new action. It <bcp14>MUST</bcp14> then answer RESET for the connections concerned and not begin again from zero.</dd>
 <dt>Algorithms.</dt><dd>SHA-256 is fixed for version 1. Signatures can be replaced through the algorithm field, including by ones that resist quantum computers. Their size would then dominate the cost: an ML-DSA-65 signature is 3309 octets, against 64 for Ed25519. A deployment can require such signatures on the layers, which are sent once, before it requires them on every segment.</dd>
 </dl>
@@ -485,7 +542,7 @@ Opener                                             Accepter
 <t>A signature can be shown to others, and its maker cannot deny it. This is wanted for accountability, and is a cost to the person behind the agent. Records <bcp14>SHOULD</bcp14> keep digests of payloads and not the payloads. A digest of something that can be guessed can be guessed as well, so such records are still personal data.</t>
 </section>
 <section anchor="iana"><name>IANA Considerations</name>
-<t>If this work is adopted, it will ask for a registry of XCP segment types, options, credential formats, seal algorithms and reason codes with the initial values in this document, and for registration of the media type "application/xcp-segments" and of an ALPN protocol identifier. No action is requested now.</t>
+<t>If this work is adopted, it will ask for a registry of XCP segment types, options, credential formats, seal algorithms and reason codes with the initial values in this document, and for registration of the media type "application/xcp-segments" of an ALPN protocol identifier, and of a registry for the error codes in <xref target="tab-quic"/>. The identifier "xcp-00" is for experiments with this version of the document and is not registered. No action is requested now.</t>
 </section>
 </middle>
 <back>
@@ -495,13 +552,17 @@ Opener                                             Accepter
 <reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174"><front><title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title><author initials="B." surname="Leiba" fullname="B. Leiba"/><date year="2017" month="May"/></front><seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="8174"/><seriesInfo name="DOI" value="10.17487/RFC8174"/></reference>
 <reference anchor="RFC5280" target="https://www.rfc-editor.org/info/rfc5280"><front><title>Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile</title><author initials="D." surname="Cooper" fullname="D. Cooper"/><author initials="S." surname="Santesson" fullname="S. Santesson"/><author initials="S." surname="Farrell" fullname="S. Farrell"/><author initials="S." surname="Boeyen" fullname="S. Boeyen"/><author initials="R." surname="Housley" fullname="R. Housley"/><author initials="W." surname="Polk" fullname="W. Polk"/><date year="2008" month="May"/></front><seriesInfo name="RFC" value="5280"/><seriesInfo name="DOI" value="10.17487/RFC5280"/></reference>
 <reference anchor="RFC8032" target="https://www.rfc-editor.org/info/rfc8032"><front><title>Edwards-Curve Digital Signature Algorithm (EdDSA)</title><author initials="S." surname="Josefsson" fullname="S. Josefsson"/><author initials="I." surname="Liusvaara" fullname="I. Liusvaara"/><date year="2017" month="January"/></front><seriesInfo name="RFC" value="8032"/><seriesInfo name="DOI" value="10.17487/RFC8032"/></reference>
-<reference anchor="RFC8446" target="https://www.rfc-editor.org/info/rfc8446"><front><title>The Transport Layer Security (TLS) Protocol Version 1.3</title><author initials="E." surname="Rescorla" fullname="E. Rescorla"/><date year="2018" month="August"/></front><seriesInfo name="RFC" value="8446"/><seriesInfo name="DOI" value="10.17487/RFC8446"/></reference>
+<reference anchor="RFC8470" target="https://www.rfc-editor.org/info/rfc8470"><front><title>Using Early Data in HTTP</title><author initials="M." surname="Thomson" fullname="M. Thomson"/><author initials="M." surname="Nottingham" fullname="M. Nottingham"/><author initials="W." surname="Tarreau" fullname="W. Tarreau"/><date year="2018" month="September"/></front><seriesInfo name="RFC" value="8470"/><seriesInfo name="DOI" value="10.17487/RFC8470"/></reference>
 <reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949"><front><title>Concise Binary Object Representation (CBOR)</title><author initials="C." surname="Bormann" fullname="C. Bormann"/><author initials="P." surname="Hoffman" fullname="P. Hoffman"/><date year="2020" month="December"/></front><seriesInfo name="STD" value="94"/><seriesInfo name="RFC" value="8949"/><seriesInfo name="DOI" value="10.17487/RFC8949"/></reference>
 <reference anchor="RFC9000" target="https://www.rfc-editor.org/info/rfc9000"><front><title>QUIC: A UDP-Based Multiplexed and Secure Transport</title><author initials="J." surname="Iyengar" fullname="J. Iyengar"/><author initials="M." surname="Thomson" fullname="M. Thomson"/><date year="2021" month="May"/></front><seriesInfo name="RFC" value="9000"/><seriesInfo name="DOI" value="10.17487/RFC9000"/></reference>
+<reference anchor="RFC9001" target="https://www.rfc-editor.org/info/rfc9001"><front><title>Using TLS to Secure QUIC</title><author initials="M." surname="Thomson" fullname="M. Thomson"/><author initials="S." surname="Turner" fullname="S. Turner"/><date year="2021" month="May"/></front><seriesInfo name="RFC" value="9001"/><seriesInfo name="DOI" value="10.17487/RFC9001"/></reference>
 <reference anchor="RFC9266" target="https://www.rfc-editor.org/info/rfc9266"><front><title>Channel Bindings for TLS 1.3</title><author initials="S." surname="Whited" fullname="S. Whited"/><date year="2022" month="July"/></front><seriesInfo name="RFC" value="9266"/><seriesInfo name="DOI" value="10.17487/RFC9266"/></reference>
+<reference anchor="RFC9846" target="https://www.rfc-editor.org/info/rfc9846"><front><title>The Transport Layer Security (TLS) Protocol Version 1.3</title><author initials="E." surname="Rescorla" fullname="E. Rescorla"/><date year="2026" month="July"/></front><seriesInfo name="RFC" value="9846"/><seriesInfo name="DOI" value="10.17487/RFC9846"/></reference>
 </references>
 <references><name>Informative References</name>
+<reference anchor="RFC9221" target="https://www.rfc-editor.org/info/rfc9221"><front><title>An Unreliable Datagram Extension to QUIC</title><author initials="T." surname="Pauly" fullname="T. Pauly"/><author initials="E." surname="Kinnear" fullname="E. Kinnear"/><author initials="D." surname="Schinazi" fullname="D. Schinazi"/><date year="2022" month="March"/></front><seriesInfo name="RFC" value="9221"/><seriesInfo name="DOI" value="10.17487/RFC9221"/></reference>
 <reference anchor="RFC9293" target="https://www.rfc-editor.org/info/rfc9293"><front><title>Transmission Control Protocol (TCP)</title><author initials="W." surname="Eddy" fullname="W. Eddy"/><date year="2022" month="August"/></front><seriesInfo name="STD" value="7"/><seriesInfo name="RFC" value="9293"/><seriesInfo name="DOI" value="10.17487/RFC9293"/></reference>
+<reference anchor="RFC9369" target="https://www.rfc-editor.org/info/rfc9369"><front><title>QUIC Version 2</title><author initials="M." surname="Duke" fullname="M. Duke"/><date year="2023" month="May"/></front><seriesInfo name="RFC" value="9369"/><seriesInfo name="DOI" value="10.17487/RFC9369"/></reference>
 <reference anchor="RFC7519" target="https://www.rfc-editor.org/info/rfc7519"><front><title>JSON Web Token (JWT)</title><author initials="M." surname="Jones" fullname="M. Jones"/><author initials="J." surname="Bradley" fullname="J. Bradley"/><author initials="N." surname="Sakimura" fullname="N. Sakimura"/><date year="2015" month="May"/></front><seriesInfo name="RFC" value="7519"/><seriesInfo name="DOI" value="10.17487/RFC7519"/></reference>
 <reference anchor="RFC8392" target="https://www.rfc-editor.org/info/rfc8392"><front><title>CBOR Web Token (CWT)</title><author initials="M." surname="Jones" fullname="M. Jones"/><author initials="E." surname="Wahlstroem" fullname="E. Wahlstroem"/><author initials="S." surname="Erdtman" fullname="S. Erdtman"/><author initials="H." surname="Tschofenig" fullname="H. Tschofenig"/><date year="2018" month="May"/></front><seriesInfo name="RFC" value="8392"/><seriesInfo name="DOI" value="10.17487/RFC8392"/></reference>
 <reference anchor="RFC8705" target="https://www.rfc-editor.org/info/rfc8705"><front><title>OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens</title><author initials="B." surname="Campbell" fullname="B. Campbell"/><author initials="J." surname="Bradley" fullname="J. Bradley"/><author initials="N." surname="Sakimura" fullname="N. Sakimura"/><author initials="T." surname="Lodderstedt" fullname="T. Lodderstedt"/><date year="2020" month="February"/></front><seriesInfo name="RFC" value="8705"/><seriesInfo name="DOI" value="10.17487/RFC8705"/></reference>
