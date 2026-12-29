@@ -34,7 +34,7 @@ try:
     from aioquic.asyncio.server import serve
     from aioquic.buffer import Buffer
     from aioquic.asyncio.protocol import QuicConnectionProtocol
-    from aioquic.h3.connection import H3Connection
+    from aioquic.h3.connection import ErrorCode, H3Connection
     from aioquic.h3.events import DataReceived, HeadersReceived
     from aioquic.h3.exceptions import InvalidConnectionStateError
     from aioquic.quic import events as Q
@@ -397,21 +397,30 @@ def test_a_call_counts_as_a_connection(q, tool):
     assert only_the_one_that_asks(g)
 
 
-def test_streams_opened_and_dropped_leave_nothing(q, tool):
+def test_calls_begun_and_dropped_run_out(q, tool):
     """The rapid reset of HTTP/2 (CVE-2023-44487): begin, cancel, begin."""
     g = q()
 
     async def run():
-        async with agent(g) as a:
-            for _ in range(20):
-                for s in [a.ask("POST", "/v1/a2t/call", g.headers(), b"{", end=False)
-                          for _ in range(50)]:
+        async with agent(g) as a, agent(g, "b") as b:
+            head = g.headers()
+
+            async def drop(n):
+                for s in [a.ask("POST", "/v1/a2t/call", head, b"{", end=False) for _ in range(n)]:
                     a._quic.reset_stream(s, 0x10C)
                 a.transmit()
-                await asyncio.sleep(0.02)
+                await asyncio.sleep(0.05)
+            for _ in range(4):                          # an agent that changes its mind
+                await drop(20)
             assert (await a.call(g))[0] == 200
+            with contextlib.suppress(Exception):
+                for _ in range(40):
+                    await drop(20)
+            await until(lambda: a.ended)
+            assert a.ended.error_code == ErrorCode.H3_EXCESSIVE_LOAD
+            assert (await b.call(g, who="b"))[0] == 200
     asyncio.run(run())
-    assert len(tool.ran) == 1
+    assert len(tool.ran) == 2
     assert only_the_one_that_asks(g)
 
 

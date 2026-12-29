@@ -46,6 +46,7 @@ call in progress, and QUIC one for all of them.
 | **Only what agents need** | `/mcp`, `/v1/a2t/call` and `/v1/session/open`. Admin, metrics and health stay on TCP |
 | **An address has to answer first** | Anyone can write a false sender on a UDP packet. The gateway replies with a small question, and remembers and spends nothing until it is answered. This is the extra round trip of a first visit |
 | **A call counts as a connection** | A hundred calls fit in one QUIC connection. Each takes a place under `XCP_MAX_CONNECTIONS` and `XCP_MAX_CONNECTIONS_PER_ADDRESS`, or those limits would be a hundred times looser |
+| **Unfinished calls run out** | A connection may drop 100 calls that it has begun, and then two a second. After that it is closed. This is the "rapid reset" that hurt HTTP/2 servers in 2023 |
 | **The rest as over TCP** | Certificates, `XCP_PQ=require`, and the limits on headers, bodies and time |
 
 An agent that moves from wifi to mobile keeps its connection, its identity and its budget.

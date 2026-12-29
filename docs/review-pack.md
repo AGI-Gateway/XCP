@@ -101,7 +101,7 @@ these tests, not a clean bill of health: the review is what establishes that.
 
 ### Over QUIC
 
-`tests/test_quic.py`, against the compiled gateway. Ten safeguards in `quic.go` were
+`tests/test_quic.py`, against the compiled gateway. Eleven safeguards in `quic.go` were
 removed one at a time, and a test failed each time.
 
 | Attack | What stops it |
@@ -110,7 +110,8 @@ removed one at a time, and a test failed each time.
 | No certificate, or one from another CA | The handshake fails, so nothing is there to ask |
 | Many first packets with false senders | An address has to answer before anything is kept or spent |
 | A hundred calls in one connection, to get round the connection limits | Each call counts as a connection |
-| Streams opened and dropped as fast as possible (the HTTP/2 "rapid reset") | What was taken is given back, and other calls go on |
+| Calls begun and dropped as fast as possible (the HTTP/2 "rapid reset") | The connection is closed after a hundred; other agents go on |
+| Noise, and damaged first packets | Dropped |
 | A body that never arrives, large headers, a 17 MB body | The same limits as over TCP |
 | Admin endpoints and metrics, asked for over QUIC | They are not there |
 | A connection agreed without ML-KEM when `XCP_PQ=require` | Refused |

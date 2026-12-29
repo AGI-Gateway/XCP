@@ -11,7 +11,8 @@ may break.
   For agents on poor networks: the slowest calls take 25–60% less time, and a change
   of network does not interrupt them. In a data centre there is no gain. [Guide](docs/quic.md)
 - **Safeguards that come with it:** no early data, a client certificate for every connection,
-  an address that has to answer first, and each call counted as a connection.
+  an address that has to answer first, each call counted as a connection, and an end to
+  connections that keep dropping calls.
 - **The Internet-Draft says how XCP runs over QUIC** (Section 9.2), with a reference and tests
   that attack it. No new version of QUIC is needed.
 - `sudo make bench-quic` compares the two on networks with delay and loss.

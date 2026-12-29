@@ -1541,9 +1541,10 @@ Internet-Draft              XCP Encapsulation              December 2026
    has been compared with that of an independent implementation of QUIC,
    with versions 1 and 2.  It is a reference for this text and is not
    meant for use.  The compiled gateway also accepts calls over HTTP/3,
-   under the rules of Section 9.2.3 and Section 9.2.6, but with its own
-   header fields and not with segments.  The other two bindings have no
-   implementation.
+   with its own header fields and not with segments.  It takes no early
+   data, validates addresses, counts each call as a connection, and
+   limits the calls that a connection leaves unfinished.  The other two
+   bindings have no implementation.
 
       +==============+==============================================+
       | Part         | In the gateways today                        |
@@ -1561,7 +1562,6 @@ Internet-Draft              XCP Encapsulation              December 2026
       |              | levels each for the agent and the person,    |
       |              | narrowed by the receiver.                    |
       +--------------+----------------------------------------------+
-      | Mandate      | Names the certificate, a delegator, scopes   |
 
 
 
@@ -1570,6 +1570,7 @@ Internet-Draft              XCP Encapsulation              December 2026
 Internet-Draft              XCP Encapsulation              December 2026
 
 
+      | Mandate      | Names the certificate, a delegator, scopes   |
       |              | and an expiry of at most 90 days.  Signed    |
       |              | with secp256k1, or with secp256k1 and ML-    |
       |              | DSA-65 together.                             |
@@ -1616,8 +1617,7 @@ Internet-Draft              XCP Encapsulation              December 2026
    2.  Purpose is not covered by existing IETF credentials.  Is it for
        this group, for OAuth, or for neither?
 
-   3.  Cancelling an action that is in progress needs a segment of its
-       own, with its own outcome.  Should it be added?
+
 
 
 
@@ -1625,6 +1625,9 @@ Internet-Draft              XCP Encapsulation              December 2026
 
 Internet-Draft              XCP Encapsulation              December 2026
 
+
+   3.  Cancelling an action that is in progress needs a segment of its
+       own, with its own outcome.  Should it be added?
 
    4.  Should a segment be sealed with a signature, which a third party
        can check, or with a key shared by the two endpoints, which is
@@ -1671,9 +1674,6 @@ Internet-Draft              XCP Encapsulation              December 2026
       where scope and target are derived from JSON with a repeated
       member name, for example, it has to be refused.
 
-   Signals that are not sealed.  The end of a stream, its reset, and the
-
-
 
 
 
@@ -1682,6 +1682,7 @@ Internet-Draft              XCP Encapsulation              December 2026
 Internet-Draft              XCP Encapsulation              December 2026
 
 
+   Signals that are not sealed.  The end of a stream, its reset, and the
       loss of a QUIC or TCP connection can be caused by any gateway or
       load balancer that ends the transport connection.  An endpoint
       that took them for the end of an action might do it again.  They
@@ -1728,7 +1729,6 @@ Internet-Draft              XCP Encapsulation              December 2026
    the agent.  Records SHOULD keep digests of payloads and not the
    payloads.  A digest of something that can be guessed can be guessed
    as well, so such records are still personal data.
-
 
 
 

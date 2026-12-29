@@ -21,7 +21,7 @@ We'd especially like a second opinion on three choices:
 
 - **TLS is started by hand** on each connection, so that it can be counted before the
   handshake (`core/gateway/tls.py`).
-- **QUIC in the compiled gateway** (`core/fastpath/quic.go`), about 130 lines around a large
+- **QUIC in the compiled gateway** (`core/fastpath/quic.go`), about 170 lines around a large
   library. Can a call get in that TCP would have kept out?
 - **Redis is trusted completely.** Whoever can write to it can undo a revocation.
 

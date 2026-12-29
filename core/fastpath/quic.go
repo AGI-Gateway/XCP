@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -22,6 +23,40 @@ import (
 var quicIdle = 75 * time.Second
 
 var errFull = errors.New("no room")
+
+// Calls that are begun and never finished are not many at once, so the limit on those in
+// progress does not stop them (CVE-2023-44487 did this to HTTP/2). A connection may leave this
+// many unfinished, and then two a second.
+const unfinished, unfinishedAgain = 100, 2.0
+
+type quicConn struct {
+	*quic.Conn
+	sync.Mutex
+	may bucket
+}
+type connOf struct{}
+
+func (c *quicConn) leftOne() {
+	c.Lock()
+	defer c.Unlock()
+	now := time.Now()
+	c.may.tokens = min(unfinished, c.may.tokens+now.Sub(c.may.updated).Seconds()*unfinishedAgain) - 1
+	c.may.updated = now
+	if c.may.tokens < 0 {
+		c.CloseWithError(quic.ApplicationErrorCode(http3.ErrCodeExcessiveLoad), "")
+	}
+}
+
+type watchedBody struct {
+	io.ReadCloser
+	cut bool
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	n, e := b.ReadCloser.Read(p)
+	b.cut = b.cut || e != nil && e != io.EOF
+	return n, e
+}
 
 type quicDoor struct {
 	udp   net.PacketConn
@@ -76,7 +111,8 @@ func listenQUIC(addr string, cert tls.Certificate, pool *x509.CertPool, h http.H
 	}
 	d.http = &http3.Server{
 		MaxHeaderBytes: 64 << 10, ReadHeaderTimeout: sec(conf.HeaderTimeout), IdleTimeout: quicIdle,
-		ConnContext: func(ctx context.Context, _ *quic.Conn) context.Context {
+		ConnContext: func(ctx context.Context, c *quic.Conn) context.Context {
+			ctx = context.WithValue(ctx, connOf{}, &quicConn{Conn: c, may: bucket{unfinished, time.Now()}})
 			return context.WithValue(ctx, connKey{}, &connInfo{})
 		},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +130,12 @@ func listenQUIC(addr string, cert tls.Certificate, pool *x509.CertPool, h http.H
 			c := http.NewResponseController(w)
 			c.SetReadDeadline(time.Now().Add(sec(conf.BodyTimeout)))
 			c.SetWriteDeadline(time.Now().Add(sec(conf.BodyTimeout) + 6*time.Minute))
+			body := &watchedBody{ReadCloser: r.Body}
+			r.Body = body
 			h.ServeHTTP(w, r)
+			if body.cut {
+				r.Context().Value(connOf{}).(*quicConn).leftOne()
+			}
 		}),
 	}
 	go d.http.ServeListener(d.list)
