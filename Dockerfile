@@ -11,10 +11,13 @@
 # The compiled gateway. Its dependencies are in the repository, so this fetches nothing.
 FROM --platform=$BUILDPLATFORM golang:1.27 AS fast
 ARG TARGETOS TARGETARCH
-WORKDIR /src
-COPY core/fastpath/ /src/
+WORKDIR /core/fastpath
+COPY core/ /core/
+# Then the sources go. The licences of what was compiled in have to stay.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOPROXY=off \
-    go build -trimpath -ldflags="-s -w" -o /xcp-fast .
+    go build -trimpath -ldflags="-s -w" -o xcp-fast . \
+ && find . -type f \( -name '*.go' -o -path './vendor/*' ! -iname 'LICENSE*' ! -iname 'PATENTS*' \) -delete \
+ && find vendor -type d -empty -delete
 
 FROM python:3.12-slim AS base
 
@@ -28,7 +31,7 @@ WORKDIR /app
 # Everything the runtime actually imports. The gateway reaches into
 # trustfirewall/ and security/, the verifier into core/contracts/, and the
 # wrapper generator into vault/.
-COPY core/            /app/core/
+COPY --from=fast /core/ /app/core/
 COPY trustfirewall/   /app/trustfirewall/
 COPY protocol/        /app/protocol/
 COPY engine/          /app/engine/
@@ -44,7 +47,6 @@ COPY receipts/        /app/receipts/
 COPY providers/       /app/providers/
 COPY discovery/       /app/discovery/
 COPY entrypoint.sh    /app/entrypoint.sh
-COPY --from=fast /xcp-fast /app/core/fastpath/xcp-fast
 
 RUN chmod +x /app/entrypoint.sh \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin xcp \

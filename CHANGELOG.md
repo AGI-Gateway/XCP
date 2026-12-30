@@ -3,7 +3,9 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/). Until 1.0, minor versions
 may break.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-30
+
+The protocol and the SDKs are unchanged. SDK 0.2.2 and gateway 0.3.0 work together.
 
 ### Added
 
@@ -22,6 +24,10 @@ may break.
 
 - Both Internet-Drafts forbid early data, and cite RFC 9846, which has replaced RFC 8446.
 - The Python gateway refuses to start with `XCP_QUIC_PORT`, which it cannot do.
+- The container image no longer holds the sources of the compiled gateway, only the program and
+  the licences of the libraries in it.
+- The release starts the compiled gateway from the published image and calls it over TCP and QUIC.
+  Before, it started the other three roles only.
 
 ### Fixed
 
