@@ -1,0 +1,1120 @@
+
+
+
+
+Network Working Group                                        AGI-Gateway
+Internet-Draft                                          30 December 2026
+Intended status: Experimental                                           
+Expires: 3 July 2027
+
+
+    Reusable Addresses for Software Agents, and Who Answers for Them
+                  draft-agigateway-agent-addresses-00
+
+Abstract
+
+   Software agents are started and stopped in large numbers, and many
+   live for seconds.  This document gives each running instance an
+   address of its own, under a prefix that shows who owns it, for as
+   long as it needs one.  An owner has a fixed number of bits for this
+   and uses them again in each period of time.  A keyed permutation
+   ensures that no address is given out twice in a period, and the
+   periods have no end, so the number of instances over time is
+   unlimited while the size of an address stays the same.
+
+   Three signed statements lead from an address to the instance that has
+   it, and from there to the person or organization that answers for it.
+   What is known about an instance ends with it.  What it did remains
+   with its owner.
+
+   The method works below the Route Number of the proposed IPv8, without
+   a change to its header, and in an IPv6 prefix as deployed today.
+
+Status of This Work
+
+   This note is to be removed before publishing as an RFC.
+
+   This is an individual submission.  No working group has discussed it.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+
+
+                           Expires 3 July 2027                  [Page 1]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   This Internet-Draft will expire on 3 July 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   3
+     1.1.  What Can Be Unlimited . . . . . . . . . . . . . . . . . .   3
+     1.2.  Standing of the Documents This Builds On  . . . . . . . .   4
+   2.  Terminology . . . . . . . . . . . . . . . . . . . . . . . . .   4
+   3.  Addresses . . . . . . . . . . . . . . . . . . . . . . . . . .   4
+     3.1.  Prefix and Window . . . . . . . . . . . . . . . . . . . .   5
+     3.2.  Epochs and Eras . . . . . . . . . . . . . . . . . . . . .   5
+     3.3.  The Constant of an Era  . . . . . . . . . . . . . . . . .   6
+     3.4.  The Key of an Epoch . . . . . . . . . . . . . . . . . . .   6
+     3.5.  The Shuffle . . . . . . . . . . . . . . . . . . . . . . .   6
+     3.6.  Giving Out and Finding  . . . . . . . . . . . . . . . . .   7
+     3.7.  How Many  . . . . . . . . . . . . . . . . . . . . . . . .   7
+   4.  Who Answers for an Instance . . . . . . . . . . . . . . . . .   8
+     4.1.  Owner Record (kind 1) . . . . . . . . . . . . . . . . . .   8
+     4.2.  Instance Record (kind 2)  . . . . . . . . . . . . . . . .   9
+     4.3.  Address Binding (kind 3)  . . . . . . . . . . . . . . . .  10
+     4.4.  Checking  . . . . . . . . . . . . . . . . . . . . . . . .  10
+   5.  Reputation and the End of an Instance . . . . . . . . . . . .  11
+   6.  Routing . . . . . . . . . . . . . . . . . . . . . . . . . . .  11
+     6.1.  Between Networks  . . . . . . . . . . . . . . . . . . . .  11
+     6.2.  Inside the Owner's Network  . . . . . . . . . . . . . . .  12
+     6.3.  Choosing an Agent by What It Does . . . . . . . . . . . .  12
+   7.  Use with IPv8 . . . . . . . . . . . . . . . . . . . . . . . .  12
+   8.  Use with IPv6 . . . . . . . . . . . . . . . . . . . . . . . .  13
+   9.  Use with QUIC and XCP . . . . . . . . . . . . . . . . . . . .  13
+   10. What Pi Contributes . . . . . . . . . . . . . . . . . . . . .  13
+   11. Implementation Status . . . . . . . . . . . . . . . . . . . .  15
+   12. Security Considerations . . . . . . . . . . . . . . . . . . .  15
+   13. Privacy Considerations  . . . . . . . . . . . . . . . . . . .  16
+   14. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  16
+
+
+
+                           Expires 3 July 2027                  [Page 2]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   15. Open Questions  . . . . . . . . . . . . . . . . . . . . . . .  16
+   16. References  . . . . . . . . . . . . . . . . . . . . . . . . .  17
+     16.1.  Normative References . . . . . . . . . . . . . . . . . .  17
+     16.2.  Informative References . . . . . . . . . . . . . . . . .  18
+   Appendix A.  Examples . . . . . . . . . . . . . . . . . . . . . .  19
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  20
+
+1.  Introduction
+
+   Software agents are started and stopped in very large numbers.  Many
+   live for seconds.  After something has gone wrong, there are three
+   questions about an address in a log: which running instance had it,
+   who answers for that instance, and whether the instance that has it
+   now is the same one.
+
+   [IPV8] answers part of the second.  It puts a 32-bit Route Number,
+   which stands for an Autonomous System, in front of each IPv4 address,
+   so that every address names a holder.  It gives out addresses by
+   lease, does not say how one holder of an address is told from the
+   next, and does not mention agents.  It leaves 32 bits below the Route
+   Number, and a holder that gave each instance an address of its own
+   would run out.
+
+   This document adds what is missing, and adds no bits:
+
+   *  an owner's addresses are used again and again, without two uses
+      ever being confused (Section 3);
+
+   *  three signed statements lead from an address to whoever answers
+      for it (Section 4);
+
+   *  what is known about an instance ends with it, and what it did
+      stays with its owner (Section 5).
+
+   It can be used with IPv6 as it is deployed today (Section 8).
+   Nothing in it depends on IPv8 being adopted.
+
+1.1.  What Can Be Unlimited
+
+   A field of w bits tells at most 2^w things apart at one time.  No
+   calculation changes that, whatever number it is based on: 2^w + 1
+   things in 2^w places means that two share one.  This document makes
+   no claim to the contrary.
+
+   The number of things over time has no such limit.  TCP [RFC9293]
+   carries any number of octets with a sequence number of 32 bits,
+   because a number can be used again once the segments that carried it
+   are gone.  The same is done here for addresses.  An owner has a fixed
+
+
+
+                           Expires 3 July 2027                  [Page 3]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   window of bits below its prefix.  Time is divided into epochs, and in
+   each epoch the whole window is given out afresh.  What identifies one
+   use of one address is the address together with its epoch, and epochs
+   have no end.
+
+   The part that grows is the number of the epoch.  It is never in a
+   packet.  It is written down by the owner, where one octet more now
+   and then costs nothing.
+
+1.2.  Standing of the Documents This Builds On
+
+   [IPV8] is an individual Internet-Draft.  It has not been adopted by a
+   working group, and the version number it uses has not been assigned
+   to it.  This document was written independently.  It repeats none of
+   its text, and its authors have not been consulted and have not
+   endorsed this.  References are to version 04.
+
+2.  Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in BCP
+   14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   Route Number (RN), Local Address (LA):  The upper and lower 32 bits
+      of an IPv8 address, written RN-LA.
+
+   Owner:  A person or organization that has a prefix and answers for
+      the agents in it.
+
+   Instance:  One run of an agent, from its start to its end.  Two
+      copies of the same agent are two instances.
+
+   Prefix:  The addresses that an owner uses for its agents and for
+      nothing else: a range of LAs under one RN, or an IPv6 prefix.
+
+   Window:  The w bits of an address below the prefix.
+
+   Epoch, era:  A period in which each value of the window is given out
+      at most once, and 65536 of them in succession.
+
+   Index:  The number of an instance within an epoch, counted from zero.
+
+3.  Addresses
+
+
+
+
+
+
+                           Expires 3 July 2027                  [Page 4]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+           whose it is                          which one, for now
+     +---------------------------------------+-----+------------------+
+     | Route Number (32) | LA, first p bits  | odd | shuffled index   |
+     +---------------------------------------+-----+------------------+
+     | IPv6 prefix (64)                      | odd | shuffled index   |
+     +---------------------------------------+-----+------------------+
+                                              1 bit     w - 1 bits
+                                             <------ window, w ------>
+
+              Figure 1: An agent address, in IPv8 and in IPv6
+
+3.1.  Prefix and Window
+
+   In IPv8 the prefix is an RN and the first p bits of the LA, and w is
+   32 - p.  In IPv6 it is a prefix of 64 bits or more, and w is what is
+   left.  A window MUST have at least 8 bits.
+
+   The first bit of the window is 1 in odd epochs and 0 in even ones.
+   It keeps apart the two epochs whose addresses are in use at the same
+   time.  The rest is the index, shuffled.
+
+   The owner MUST route the prefix to equipment that follows this
+   document, and MUST NOT use it for other hosts.  The addresses in
+   which the window is all zeros or all ones MUST NOT be given out,
+   since other equipment may take them for something else.
+
+3.2.  Epochs and Eras
+
+   Epochs are numbered from zero without end.  The number of an epoch is
+   written as an era, which is any non-negative integer, and the epoch
+   within the era, from 0 to 65535.  In octets, the era is written with
+   seven bits in each, most significant first, with the high bit set in
+   all but the last.
+
+   An owner decides how long its epochs are and when the first one
+   began.  An epoch SHOULD last an hour and MUST NOT be shorter than ten
+   minutes.  That leaves time for packets of the epoch before the last
+   to disappear.
+
+   An address is valid in its own epoch and in the next.  When the epoch
+   after that begins, the owner MUST stop accepting it.  An instance
+   that is still running is given a new address before that.  It remains
+   the same instance, since nothing in Section 4 depends on the address.
+
+
+
+
+
+
+
+
+                           Expires 3 July 2027                  [Page 5]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+3.3.  The Constant of an Era
+
+   Each era has a public constant of 256 bits.  It is taken from the
+   fraction of pi in hexadecimal, which begins 243f6a88.  The constant
+   of era n is the 64 digits that begin at digit 64n, where the first
+   digit after the point is digit 0.
+
+   Any era's constant can be computed on its own, without the digits
+   before it [BBP].  There is no registry to ask, and no table to
+   distribute.  Section 10 says what pi contributes and what it does
+   not.
+
+3.4.  The Key of an Epoch
+
+   The owner has a random secret of at least 32 octets.  The key of an
+   epoch is 32 octets, made with HKDF [RFC5869] and SHA-256 [RFC6234]:
+
+     key  = HKDF(salt = constant of the era, IKM = secret,
+                 info = info, L = 32)
+
+     info = "XCP agent address 1"
+            || length of prefix (1 octet) || prefix
+            || w (1 octet) || era (variable) || epoch (2 octets)
+
+     prefix = RN (4 octets, IPv8 only) || address with the window
+              set to zero (4 or 16 octets) || prefix length (1 octet)
+
+   The secret MUST NOT leave the owner.  A key is needed only by the
+   equipment that finds instances by address, for as long as the epoch's
+   addresses are valid.
+
+3.5.  The Shuffle
+
+   The shuffle is a permutation: different indexes give different
+   results, so two instances cannot be given one address in the same
+   epoch.  No list has to be searched, and there is no chance of a
+   collision to calculate.
+
+   Let b be w - 1, and h be b / 2, rounded up.  A number of 2h bits is
+   split into halves L and R of h bits.  For each round r from 0 to 9:
+
+     F    = the first 4 octets of HMAC-SHA-256(key, r (1 octet) ||
+            R (4 octets)), as an integer, modulo 2^h
+     L, R = R, L xor F
+
+
+
+
+
+
+
+                           Expires 3 July 2027                  [Page 6]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   After the last round the result is R || L, in that order.  If b is
+   odd, the result can have one bit too many.  In that case the rounds
+   are applied again to the result, until it is less than 2^b.  The
+   inverse uses the rounds in reverse order.
+
+   HMAC is defined in [RFC2104].  The construction is a common one;
+   [QUIC-LB] uses a similar one to put routing information in connection
+   identifiers.  It hides from outsiders how many instances an owner has
+   started and in what order.  It is not relied on for anything else.
+
+3.6.  Giving Out and Finding
+
+   The owner gives out indexes in order, starting at 0 in each epoch, or
+   at the start of the range of each machine if it uses Section 6.2.  An
+   index MUST NOT be used twice in an epoch.  The owner MUST therefore
+   record how far it has got, in storage that survives a restart, before
+   an address is used.  If the record may be out of date, for example
+   after it was restored from a copy, the owner MUST give out nothing
+   more until the next epoch.
+
+   If all indexes of an epoch are used, the owner MUST refuse to start
+   more instances until the next epoch.  It MUST NOT shorten the epoch
+   to make room.
+
+   To find an instance, the owner reads the first bit of the window,
+   which selects the current epoch or the one before, and reverses the
+   shuffle.  For a time in the past it does the same with the key of
+   that epoch, which can be computed again from the secret.  An owner
+   SHOULD be able to do this for as long as it keeps logs.
+
+3.7.  How Many
+
+   With epochs of an hour:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                           Expires 3 July 2027                  [Page 7]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+         +==================+====+===============+==============+
+         | Prefix           | w  | In each epoch | In each year |
+         +==================+====+===============+==============+
+         | IPv8, RN and /24 | 8  | 128           | 1.1 million  |
+         +------------------+----+---------------+--------------+
+         | IPv8, RN and /16 | 16 | 32,768        | 287 million  |
+         +------------------+----+---------------+--------------+
+         | IPv8, RN and /12 | 20 | 524,288       | 4.6 billion  |
+         +------------------+----+---------------+--------------+
+         | IPv8, RN and /8  | 24 | 8.4 million   | 74 billion   |
+         +------------------+----+---------------+--------------+
+         | IPv6, /64        | 64 | 9.2 x 10^18   | 8.1 x 10^22  |
+         +------------------+----+---------------+--------------+
+
+                   Table 1: New instances for one owner
+
+   The last column is reached every year, for any number of years.  The
+   number in each epoch is also the limit on how many can run at once.
+   An owner that needs more at one time needs a larger window or a
+   second prefix, and there is no way round that.
+
+   The number of an epoch is at most three octets for the first 957
+   years, and four for the next 121,000.
+
+4.  Who Answers for an Instance
+
+   Three statements connect an address to its owner.  Each is a
+   COSE_Sign1 [RFC9052] with Ed25519 (algorithm -19, [RFC9864]) over a
+   CBOR map with deterministic encoding (Section 4.2.1 of [RFC8949]).
+   The external data is the text "XCP agent address 1" followed by one
+   octet with the kind of statement, so that one kind cannot be taken
+   for another.  The identifier of a statement is the SHA-256 digest of
+   that octet and the map.
+
+   Times are seconds since 1970, as integers.  A verifier MUST refuse a
+   map with members that it does not know.
+
+4.1.  Owner Record (kind 1)
+
+   +=====+=============================================================+
+   | Key | Contains                                                    |
+   +=====+=============================================================+
+   | 1   | The prefixes.  For each: RN or                              |
+   |     | null, address, prefix length                                |
+   +-----+-------------------------------------------------------------+
+   | 2   | The owner's public key                                      |
+   +-----+-------------------------------------------------------------+
+   | 3   | The name of the person or                                   |
+
+
+
+                           Expires 3 July 2027                  [Page 8]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   |     | organization that answers                                   |
+   +-----+-------------------------------------------------------------+
+   | 4   | A URI where it can be reached                               |
+   +-----+-------------------------------------------------------------+
+   | 5   | When the record ends                                        |
+   +-----+-------------------------------------------------------------+
+   | 6   | The identifier of the record                                |
+   |     | above, or null                                              |
+   +-----+-------------------------------------------------------------+
+
+                    Table 2: Members of an Owner Record
+
+   The holder of an RN, or of an IPv6 prefix, signs its own record.  An
+   RPKI Signed Checklist [RFC9323] that contains the digest of the
+   record shows that the holder of those number resources stands behind
+   it.  Where an RN corresponds to an AS number, the checklist for the
+   RN is signed with that AS number.
+
+   Most owners of agents hold neither.  A holder can give part of its
+   prefix to a customer by signing a record with the customer's key and
+   name, and its own identifier in member 6.  The prefixes in it MUST
+   lie within its own.  A verifier MUST refuse more than three records
+   in succession.
+
+4.2.  Instance Record (kind 2)
+
+     +=====+=========================================================+
+     | Key | Contains                                                |
+     +=====+=========================================================+
+     | 1   | The identifier of the Owner Record                      |
+     +-----+---------------------------------------------------------+
+     | 2   | The public key of the instance                          |
+     +-----+---------------------------------------------------------+
+     | 3   | A digest of what the instance was made from             |
+     +-----+---------------------------------------------------------+
+     | 4   | When it was started                                     |
+     +-----+---------------------------------------------------------+
+     | 5   | When it ends at the latest                              |
+     +-----+---------------------------------------------------------+
+     | 6   | The identifier of the instance that started it, or null |
+     +-----+---------------------------------------------------------+
+
+                   Table 3: Members of an Instance Record
+
+   The owner signs it when the instance starts.  The key is new for each
+   instance and MUST NOT be copied to another.  The identifier of this
+   record is the identifier of the instance for as long as it exists, on
+   every address and every network.
+
+
+
+                           Expires 3 July 2027                  [Page 9]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   Member 3 is a digest over the code, the model and the settings.  It
+   says what the instance is.  It cannot say which one it is, since a
+   copy has the same properties.  That is what the key is for.
+
+   The record does not contain the index.  It would tell every peer how
+   many instances the owner has started.
+
+4.3.  Address Binding (kind 3)
+
+                 +=====+================================+
+                 | Key | Contains                       |
+                 +=====+================================+
+                 | 1   | The identifier of the instance |
+                 +-----+--------------------------------+
+                 | 2   | The address, as text           |
+                 +-----+--------------------------------+
+                 | 3   | From when                      |
+                 +-----+--------------------------------+
+                 | 4   | Until when                     |
+                 +-----+--------------------------------+
+
+                  Table 4: Members of an Address Binding
+
+   The owner signs one for each address that an instance is given.  It
+   MUST NOT last longer than the address is valid.
+
+4.4.  Checking
+
+   A verifier does the following in this order, and stops at the first
+   failure:
+
+   1.  The Owner Records are in succession from one that the RPKI
+       supports, each is signed by the one above, and none has ended.
+
+   2.  The Instance Record is signed by the last of them and is in
+       force.
+
+   3.  None of the records is revoked.
+
+   4.  The peer has shown that it holds the key in the Instance Record,
+       by signing something that this verifier chose or that depends on
+       this connection.
+
+   5.  If the peer's address was not changed on the way: the Address
+       Binding is signed by the same owner, names this instance and this
+       address, is in force, and the address is in the owner's prefix.
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 10]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   The result is that this is a particular instance, and that a named
+   owner answers for it.  It is not permission to do anything.  That is
+   a separate decision, which needs a mandate or its equivalent.
+
+   An address alone MUST NOT be taken as proof of identity.  Gateways
+   and address translation change it, and it can be forged.  If the last
+   step does not apply, the others are sufficient.
+
+5.  Reputation and the End of an Instance
+
+   What an instance has done can be recorded under its identifier while
+   it exists.  When it ends, the identifier is never used again, and
+   neither is anything that was attached to it.
+
+   That alone would be an invitation.  An owner whose agents behave
+   badly could stop them and start others with a clean record, as often
+   as it liked and at no cost.  The more identifiers there are, the less
+   a new one means.  Therefore:
+
+   *  Whatever is recorded about an instance MUST also count for its
+      owner.
+
+   *  A new instance MUST start with no more trust than its owner has,
+      and SHOULD start with less.
+
+   *  An instance SHOULD lose trust faster than it gains it.
+
+   *  A block on an address MUST end with the address.  Whoever wants to
+      block for longer blocks the instance, or the owner by its prefix.
+
+   *  An owner that divides its prefix among customers answers for those
+      it cannot name.
+
+   A record of reputation is a statement by someone about an instance or
+   owner, and says who made it.  It MUST NOT be encoded in the address.
+   An address is chosen before anything is known, and it would have to
+   change with every opinion.
+
+6.  Routing
+
+6.1.  Between Networks
+
+   Only prefixes are announced, never single instances.  The number of
+   routes depends on the number of owners and not on the number of
+   agents, however often addresses are used again.  An epoch changes
+   nothing outside the owner's network.
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 11]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+6.2.  Inside the Owner's Network
+
+   The owner may assign ranges of indexes to its machines: the first s
+   bits of the index name one of 2^s machines.  A device at the edge
+   that has the key of the epoch reverses the shuffle and knows the
+   machine.  It needs no table with an entry for each instance, and the
+   same packet always goes to the same place.
+
+6.3.  Choosing an Agent by What It Does
+
+   Choosing an agent for a task is not routing.  It happens before there
+   is an address, and routers MUST NOT need to understand it.  It can
+   still be repeatable.  If a directory has a version, and gives a list
+   of candidates for a term with a fixed meaning, then ordering the
+   candidates by the digest of the request identifier, the version and
+   the candidate's identifier gives the same first choice to everyone
+   who repeats it, and a second one if the first has gone.  The
+   directory and its terms are outside the scope of this document.
+
+7.  Use with IPv8
+
+   This section says how the above fits [IPV8], and what that document
+   could take from it.
+
+   *  *No change to the header.* The shim stays as it is.  Its four
+      reserved bits remain zero, as it requires.  An agent address is an
+      ordinary IPv8 address.
+
+   *  *One prefix for agents.* A holder of an RN sets aside a range of
+      LAs and says so in its Owner Record.  Others can then apply
+      different rules to traffic from agents, without asking anyone.
+      The range is a hint and not a proof, since a source address can be
+      forged.
+
+   *  *A lifetime for an address.* The draft leases LAs and registers
+      them in its DNS.  It has no rule by which a third party, or a log,
+      tells one holder from the next.  The epochs of Section 3.2 are
+      such a rule.
+
+   *  *Owners without an AS number.* Public RNs go with AS numbers,
+      which few owners of agents will have.  The succession of records
+      in Section 4.1 covers the others.
+
+   *  *A damaged RN.* The draft does not say whether the checksums of
+      transport protocols cover the RNs.  If they cover the LAs only, a
+      packet whose RN was damaged can be delivered to the same LA under
+      another RN, and pass.  TLS and QUIC detect this.  Other protocols
+      do not.  This is worth settling there.
+
+
+
+                           Expires 3 July 2027                 [Page 12]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+8.  Use with IPv6
+
+   An owner with a /64 for its agents has a window of 64 bits, and can
+   use this document now.  No router and no host outside its network has
+   to change.
+
+   The /64 SHOULD be routed to the equipment that gives out addresses,
+   and not be configured on a link.  That avoids neighbor discovery for
+   addresses that change all the time.  Temporary addresses [RFC8981]
+   also change regularly, to protect users from being followed.  They
+   are chosen at random by the host.  Here they are given out by the
+   owner, who can say later whose one was.
+
+   [RFC9374] puts a digest of a key into an IPv6 address, for drones.
+   That address proves itself, and it is as permanent as the key.  The
+   addresses here prove nothing by themselves and are meant to be
+   replaced.  The proof is in the records.
+
+9.  Use with QUIC and XCP
+
+   A connection may last longer than an address.  A QUIC client can move
+   to its next address without a new connection (Section 9 of
+   [RFC9000]).  A TCP connection has to be opened again.  An owner
+   SHOULD give an instance its next address soon after an epoch begins,
+   so that connections have the whole of it in which to move.
+
+   In XCP [XCP], an endpoint is named by its key.  The Owner Records and
+   the Instance Record would be a further form of credential for its
+   Endpoint layer.  The address has no part in it.
+
+10.  What Pi Contributes
+
+   It would be attractive to let the digits of pi be the addresses.
+   They never end and never repeat in a cycle.  This was tried, and does
+   not work.  With the first 1,048,576 hexadecimal digits:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 13]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+    +=====================+===========================================+
+    | Method              | Result                                    |
+    +=====================+===========================================+
+    | Take addresses from | With 16 bits, the first address that was  |
+    | the digits in order | given out twice came after 514.  With 20  |
+    |                     | bits, after 688.  With 24 bits, after 421 |
+    +---------------------+-------------------------------------------+
+    | Name an address by  | To reach every address of 16 bits, the    |
+    | where it occurs in  | position needs 20 bits.  The name is      |
+    | pi                  | longer than what it names                 |
+    +---------------------+-------------------------------------------+
+
+                    Table 5: Using the digits themselves
+
+   *  *Not ending is not the same as not repeating.* That pi is
+      irrational means that its digits never become a cycle.  It does
+      not mean that a given group of digits occurs once.  Groups come up
+      again as they would in random digits, after about as many as the
+      square root of what there is to choose from.
+
+   *  *A position is a name too.* It takes, on average, about as many
+      bits as the thing it finds.  Nothing is gained.
+
+   *  *Everyone knows them.* Addresses in the order of pi could be
+      predicted by anyone.
+
+   *  *It is not known* whether every group of digits occurs in pi at
+      all.  That is a conjecture.
+
+   What pi is good for is a constant that nobody chose.  If a
+   specification contains an arbitrary number, a reader has to wonder
+   why that one.  The groups in [RFC3526] contain digits of pi for that
+   reason.  Here a new constant is needed for each era, for ever, and pi
+   supplies them in a fixed order that anyone can check and nobody can
+   influence.  Because it is irrational, the sequence never becomes a
+   cycle.
+
+   The unlimited space comes from the number of the epoch, the absence
+   of collisions from the permutation, and the secrecy from the owner's
+   secret.  If the constant were a digest of the era instead, all of
+   that would be the same.  An implementer who sees that is right.
+
+   The cost is small.  Era 100 is reached after about 750 years with
+   epochs of an hour.  Computing its constant took 0.03 seconds with the
+   program in Section 11, and one constant is needed every seven and a
+   half years.
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 14]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+11.  Implementation Status
+
+   This section is to be removed before publication.  See [RFC7942].
+
+   rfc/agent_address.py in https://github.com/AGI-Gateway/XCP, about 470
+   lines, implements Section 3 and Section 4.  It produced the examples
+   in Appendix A and the figures in Section 10.  Its tests give an owner
+   more instances than its window has addresses, find each again, and
+   try to pass with another's address, record, prefix and key.
+
+   It is a reference for this text.  It keeps nothing in storage and
+   takes the RPKI's answer as given.  No router has used these
+   addresses, and they have not been used with an implementation of
+   IPv8.
+
+12.  Security Considerations
+
+   Address and identity.  An address can be forged, and after two epochs
+      it belongs to someone else.  Access rules that name single
+      addresses would admit the next instance that receives one.  Rules
+      have to name the instance, or the owner's prefix.
+
+   Use of an index twice.  Two instances would have one address.  The
+      Address Bindings of both would be valid, and a verifier would
+      still tell them apart by their keys.  Packets would go to the
+      wrong one.  The usual cause is a counter restored from a copy, see
+      Section 3.6.
+
+   The owner's secret.  Whoever has it can work out the index behind
+      each address, past and present.  It does not allow anyone to pass
+      for an instance.  If it is lost, the owner cannot say whose an old
+      address was.
+
+   The owner's key.  Whoever has it can create instances that the owner
+      answers for.  It ought to be kept as the key of a certification
+      authority is.
+
+   The key of an instance.  It is only as safe as the place where the
+      agent runs.  A record says who answers, and not that the agent has
+      not been taken over.
+
+   Exhaustion.  If others can cause an owner to start instances, they
+      can use up an epoch.  Limits are needed for each cause, well below
+      the size of the window.
+
+   Small windows.  All addresses in a window of 8 or 16 bits can be
+      tried in moments.  Being hard to find protects nothing.
+
+
+
+
+                           Expires 3 July 2027                 [Page 15]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   The shuffle.  It has not been analyzed for this use.  If it could be
+      broken, an outsider would learn how many instances an owner
+      started and when.  Uniqueness would not be affected, since it does
+      not depend on the key.
+
+   Revocation.  How it is learned that a record was revoked is not
+      specified here.  Until it is, short lives are the main protection.
+      An Instance Record ought to end when the task is expected to.
+
+13.  Privacy Considerations
+
+   This is meant to make owners visible.  [RFC7721] describes why the
+   same property is harmful for people.
+
+   Within an epoch, everything that an instance does can be connected by
+   its address.  After it, only the owner can connect it, and the peers
+   to whom the instance showed its record.  Shorter epochs help against
+   observers on the path.
+
+   The prefix stays.  If an owner is one person with one agent, the
+   prefix names that person everywhere.  Such owners SHOULD use a prefix
+   that they share with many others, and a record in which the provider
+   is the one who answers.  The parent in an Instance Record shows which
+   agents work together.  It SHOULD be left out for peers that have no
+   need of it.
+
+   An owner can find out whose an address was, years later.  It SHOULD
+   say how long it is able to, and destroy old secrets when that time is
+   over.  That requires a new secret from time to time.
+
+14.  IANA Considerations
+
+   This document has no IANA actions.  In particular, it does not ask
+   for an IP version number, an extension header or a block of
+   addresses.
+
+15.  Open Questions
+
+   *  Where are Owner Records found?  The domain names under which the
+      holder of a number resource can already publish are the obvious
+      place.
+
+   *  How does a verifier learn of a revocation, without telling the
+      owner which peers it talks to?
+
+   *  Should owners sign the Instance Records in a public log?  It would
+      show an owner that starts thousands of instances to shed a
+      reputation.  It would also show how many it has.
+
+
+
+                           Expires 3 July 2027                 [Page 16]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   *  Is one hour right?  A shorter epoch is better for privacy and
+      worse for connections over TCP.
+
+   *  Would the authors of [IPV8] rather have this as part of their
+      document?
+
+16.  References
+
+16.1.  Normative References
+
+   [RFC2104]  Krawczyk, H., Bellare, M., and R. Canetti, "HMAC: Keyed-
+              Hashing for Message Authentication", RFC 2104,
+              DOI 10.17487/RFC2104, February 1997,
+              <https://www.rfc-editor.org/info/rfc2104>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", RFC 2119, DOI 10.17487/RFC2119, March
+              1997, <https://www.rfc-editor.org/info/rfc2119>.
+
+   [RFC5869]  Krawczyk, H. and P. Eronen, "HMAC-based Extract-and-Expand
+              Key Derivation Function (HKDF)", RFC 5869,
+              DOI 10.17487/RFC5869, May 2010,
+              <https://www.rfc-editor.org/info/rfc5869>.
+
+   [RFC6234]  Eastlake 3rd, D. and T. Hansen, "US Secure Hash Algorithms
+              (SHA and SHA-based HMAC and HKDF)", RFC 6234,
+              DOI 10.17487/RFC6234, May 2011,
+              <https://www.rfc-editor.org/info/rfc6234>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", RFC 8174, DOI 10.17487/RFC8174, May 2017,
+              <https://www.rfc-editor.org/info/rfc8174>.
+
+   [RFC8949]  Bormann, C. and P. Hoffman, "Concise Binary Object
+              Representation (CBOR)", RFC 8949, DOI 10.17487/RFC8949,
+              December 2020, <https://www.rfc-editor.org/info/rfc8949>.
+
+   [RFC9052]  Schaad, J., "CBOR Object Signing and Encryption (COSE):
+              Structures and Process", RFC 9052, DOI 10.17487/RFC9052,
+              August 2022, <https://www.rfc-editor.org/info/rfc9052>.
+
+   [RFC9323]  Snijders, J., Harrison, T., and B. Maddison, "A Profile
+              for RPKI Signed Checklists (RSCs)", RFC 9323,
+              DOI 10.17487/RFC9323, November 2022,
+              <https://www.rfc-editor.org/info/rfc9323>.
+
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 17]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   [RFC9864]  Jones, M.B. and O. Steele, "Fully-Specified Algorithms for
+              JSON Object Signing and Encryption (JOSE) and CBOR Object
+              Signing and Encryption (COSE)", RFC 9864,
+              DOI 10.17487/RFC9864, October 2025,
+              <https://www.rfc-editor.org/info/rfc9864>.
+
+16.2.  Informative References
+
+   [BBP]      Bailey, D., Borwein, P., and S. Plouffe, "On the Rapid
+              Computation of Various Polylogarithmic Constants",
+              Mathematics of Computation, vol. 66, no. 218, pp. 903-913,
+              April 1997,
+              <https://doi.org/10.1090/S0025-5718-97-00856-9>.
+
+   [IPV8]     Thain, J. and A. Aleinikov, "Internet Protocol Version 8
+              (IPv8)", Work in Progress, Internet-Draft, draft-thain-
+              ipv8-04, 15 December 2026,
+              <https://datatracker.ietf.org/doc/draft-thain-ipv8/>.
+
+   [QUIC-LB]  Duke, M., Banks, N., and C. Huitema, "QUIC-LB: Generating
+              Routable QUIC Connection IDs", Work in Progress, Internet-
+              Draft, draft-ietf-quic-load-balancers-22, 23 October 2026,
+              <https://datatracker.ietf.org/doc/draft-ietf-quic-load-
+              balancers/>.
+
+   [RFC3526]  Kivinen, T. and M. Kojo, "More Modular Exponential (MODP)
+              Diffie-Hellman groups for Internet Key Exchange (IKE)",
+              RFC 3526, DOI 10.17487/RFC3526, May 2003,
+              <https://www.rfc-editor.org/info/rfc3526>.
+
+   [RFC7721]  Cooper, A., Gont, F., and D. Thaler, "Security and Privacy
+              Considerations for IPv6 Address Generation Mechanisms",
+              RFC 7721, DOI 10.17487/RFC7721, March 2016,
+              <https://www.rfc-editor.org/info/rfc7721>.
+
+   [RFC7942]  Sheffer, Y. and A. Farrel, "Improving Awareness of Running
+              Code: The Implementation Status Section", RFC 7942,
+              DOI 10.17487/RFC7942, July 2016,
+              <https://www.rfc-editor.org/info/rfc7942>.
+
+   [RFC8981]  Gont, F., Krishnan, S., Narten, T., and R. Draves,
+              "Temporary Address Extensions for Stateless Address
+              Autoconfiguration in IPv6", RFC 8981,
+              DOI 10.17487/RFC8981, February 2021,
+              <https://www.rfc-editor.org/info/rfc8981>.
+
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 18]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+   [RFC9000]  Iyengar, J. and M. Thomson, "QUIC: A UDP-Based Multiplexed
+              and Secure Transport", RFC 9000, DOI 10.17487/RFC9000, May
+              2021, <https://www.rfc-editor.org/info/rfc9000>.
+
+   [RFC9293]  Eddy, W., "Transmission Control Protocol (TCP)", RFC 9293,
+              DOI 10.17487/RFC9293, August 2022,
+              <https://www.rfc-editor.org/info/rfc9293>.
+
+   [RFC9374]  Moskowitz, R., Card, S., Wiethuechter, A., and A. Gurtov,
+              "DRIP Entity Tag (DET) for Unmanned Aircraft System Remote
+              ID (UAS RID)", RFC 9374, DOI 10.17487/RFC9374, March 2023,
+              <https://www.rfc-editor.org/info/rfc9374>.
+
+   [XCP]      AGI-Gateway, "The eXtended Control Protocol (XCP): Layered
+              Encapsulation for Connections Between Agents", Not
+              submitted, Work in Progress, Internet-Draft, draft-
+              agigateway-agentproto-xcp-00, December 2026,
+              <https://github.com/AGI-Gateway/XCP/tree/main/rfc>.
+
+Appendix A.  Examples
+
+   All values are in hexadecimal, except in addresses and names.  A name
+   is written era.epoch.index.
+
+   Owner secret  000102030405060708090a0b0c0d0e0f
+                 101112131415161718191a1b1c1d1e1f
+
+   Era 0         243f6a8885a308d313198a2e03707344
+                 a4093822299f31d0082efa98ec4e6c89
+   Era 1         452821e638d01377be5466cf34e90c6c
+                 c0ac29b7c97c50dd3f84d5b5b5470917
+   Era 1000      d5f21478001529f9465e81f2f0e09a60
+                 dab1b22eecc1352a52a3d6c8cacf2afa
+
+   Prefix        64500-10.32.0.0/12
+     0.0.0       64500-10.33.248.127
+     0.0.1       64500-10.38.21.155
+     0.1.0       64500-10.46.94.206
+     0.1.1       64500-10.40.242.216
+     1000.7.42   64500-10.41.18.228
+
+   Prefix        2001:db8:0:a1::/64
+     0.0.0       2001:db8:0:a1:19ac:a6dc:185:ac9a
+     0.0.1       2001:db8:0:a1:2be5:79df:8fdc:42b8
+     0.1.0       2001:db8:0:a1:a153:4f2d:139f:bd4f
+     0.1.1       2001:db8:0:a1:a566:6912:812c:d27f
+     1000.7.42   2001:db8:0:a1:f830:a3c1:b0ec:9e19
+
+
+
+
+                           Expires 3 July 2027                 [Page 19]
+
+Internet-Draft               Agent Addresses               December 2026
+
+
+Author's Address
+
+   AGI-Gateway
+   Email: research@agi-gateway.org
+   URI:   https://github.com/AGI-Gateway/XCP
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                           Expires 3 July 2027                 [Page 20]
