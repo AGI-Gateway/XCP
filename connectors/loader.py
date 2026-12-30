@@ -24,6 +24,9 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
 CATALOG_DIR = pathlib.Path(__file__).resolve().parent / "catalog"
+#: The same files as JSON, written by scripts/classify-catalog.py. The base install
+#: has no dependencies, and so no way to read YAML.
+CATALOG_COPY = CATALOG_DIR.parent / "snapshot" / "curated.json"
 
 VALID_AUTH = {
     "oauth2_auth_code", "oauth2_client_creds", "oauth2_device", "oidc",
@@ -160,13 +163,28 @@ def _load_yaml(path: pathlib.Path) -> dict:
     try:
         import yaml
     except ImportError:
-        raise CatalogError("PyYAML is required to read the connector catalog "
-                           "(pip install pyyaml)")
+        return _load_copy(path)
     with open(path, "r", encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
     if not isinstance(data, dict):
         raise CatalogError(f"{path.name}: expected a mapping at the top level")
     return data
+
+
+def _load_copy(path: pathlib.Path) -> dict:
+    """
+    A shipped file without PyYAML. Only if the file is still the one that was copied:
+    an operator who edits a connector's floor must not get the old one back in silence.
+    """
+    import hashlib
+    import json
+    copy = {}
+    if path.resolve().parent == CATALOG_DIR and CATALOG_COPY.is_file():
+        copy = json.loads(CATALOG_COPY.read_text(encoding="utf-8")).get(path.name) or {}
+    if copy.get("sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise CatalogError(f"{path.name} was added or changed here, and reading it needs "
+                           "PyYAML: pip install pyyaml")
+    return copy["data"]
 
 
 def parse_entry(data: dict, source: str = "") -> ConnectorEntry:

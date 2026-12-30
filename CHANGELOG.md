@@ -35,6 +35,9 @@ the Go module differ from 0.3.0 in their version only.
 - **Categories were matched inside other words.** "ide" matched "provide" and "git" matched
   "digital", so 731 servers stood in `dev-tools` for that reason alone. More than half of all
   entries have moved. A category was never a sign of trust, and no server's trust changed.
+- **`xcp catalog` and `xcp wrap` crashed after a plain `pip install`**, for want of PyYAML. The
+  curated services now come as JSON too. The release tries the catalog from the package it is
+  about to publish. `xcp wrap` still needs PyYAML for a spec that is in YAML, and says so.
 - `xcp catalog --category X --kind installable` listed curated services, which are routable.
 
 ## [0.3.0] — 2026-12-30

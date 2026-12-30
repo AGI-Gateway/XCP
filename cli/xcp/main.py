@@ -565,12 +565,15 @@ def cmd_wrap(args: argparse.Namespace) -> int:
         bad(f"could not fetch the spec: {e}")
         return 1
     try:
-        import yaml
-        doc = yaml.safe_load(raw)
-    except Exception:
+        doc = json.loads(raw)
+    except ValueError:
         try:
-            doc = json.loads(raw)
-        except Exception as e:
+            import yaml
+            doc = yaml.safe_load(raw)
+        except ImportError:
+            bad("this spec is not JSON, and reading YAML needs PyYAML: pip install pyyaml")
+            return 1
+        except yaml.YAMLError as e:
             bad(f"spec is neither YAML nor JSON: {e}")
             return 1
 
@@ -943,6 +946,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     except KeyboardInterrupt:
         print("\ninterrupted")
         return 130
+    except Exception as e:
+        # A connector file with a mistake in it is the reader's to fix, not ours.
+        if type(e).__name__ != "CatalogError":
+            raise
+        bad(str(e))
+        return 1
 
 
 if __name__ == "__main__":

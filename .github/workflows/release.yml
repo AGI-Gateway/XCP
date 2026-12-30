@@ -250,6 +250,8 @@ jobs:
             exit 1
           fi
           /tmp/v/bin/xcp tier --table > /dev/null
+          /tmp/v/bin/xcp catalog --categories
+          /tmp/v/bin/xcp catalog --reach github,stripe
           /tmp/v/bin/python -m sdk
 
       - name: Attest the distributions

@@ -15,6 +15,7 @@ network gives the same result.
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import json
 import re
 import sys
@@ -26,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from connectors.loader import CATALOG_COPY, CATALOG_DIR
 from connectors.taxonomy import CATEGORIES, classify, scores
 
 SNAPSHOT = ROOT / "connectors" / "snapshot" / "servers.json"
@@ -123,6 +125,16 @@ def refresh_tags(servers: list[dict]) -> int:
         if listed.get(s["id"]):          # silence never erases what is known
             s["tags"] = listed[s["id"]]
     return sum(1 for s in servers if s.get("tags"))
+
+
+# ── the curated files, for an install without PyYAML ───────────────────────
+
+def curated_copy() -> str:
+    import yaml
+    return json.dumps({f.name: {"sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+                                "data": yaml.safe_load(f.read_text(encoding="utf-8"))}
+                       for f in sorted(CATALOG_DIR.glob("[!_]*.yaml"))},
+                      indent=1, sort_keys=True) + "\n"
 
 
 # ── the tables ─────────────────────────────────────────────────────────────
@@ -236,6 +248,11 @@ def main() -> int:
               f"{counts['other']} have no category")
     page, short = tables()
     stale = []
+    copy = curated_copy()
+    if not CATALOG_COPY.is_file() or CATALOG_COPY.read_text() != copy:
+        stale.append(str(CATALOG_COPY.relative_to(ROOT)))
+        if not check:
+            CATALOG_COPY.write_text(copy)
     for path, bodies in [(p, page) for p in DOCS] + [(README, short)]:
         text = new = path.read_text()
         for name, body in bodies.items():
