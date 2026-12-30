@@ -22,8 +22,9 @@ WHAT A TIER HERE DOES NOT SAY
 -----------------------------
 It grades the credential, not the danger. Under XCP_REACH, Hell is the tier that
 penitent agents CAN reach, so placing an API-key server there opens it to the
-least trusted callers. `reach()` therefore holds money, cloud and security
-servers at Hearth unless told otherwise.
+least trusted callers. `reach()` therefore holds servers that touch money,
+machines or people's records at Hearth unless told otherwise, and also those
+whose category is unknown.
 
 Status: XCP is a draft proposal.
 """
@@ -42,7 +43,12 @@ DATA = Path(__file__).resolve().parent / "snapshot" / "auth.json"
 HELL, HEARTH, HEAVEN = "hell", "hearth", "heaven"
 
 #: Never opened to penitent agents just because their credential is weak.
-SENSITIVE = {"finance-payments", "cloud-infra", "security"}
+SENSITIVE = {
+    "finance-payments", "business-operations",                      # money, contracts
+    "cloud-infra", "networking", "security", "system-control",      # machines
+    "health", "government-law",                                     # people's records
+    "other",                                                        # nobody knows
+}
 
 
 @dataclass(frozen=True)

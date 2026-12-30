@@ -113,6 +113,21 @@ def test_reach_keeps_dangerous_servers_from_penitent_agents():
             A.reach([bad])
 
 
+def test_no_category_that_can_do_harm_is_opened():
+    from connectors.taxonomy import CATEGORIES
+    assert A.SENSITIVE <= set(CATEGORIES), "a guarded category was renamed or removed"
+    places = A.placements()
+    weak = {k: p for k, p in places.items() if p["tier"] == "hell"}
+    got = A.reach([f"{sid}=s{i}" for i, sid in enumerate(weak)])
+    for i, (sid, p) in enumerate(weak.items()):
+        guarded = p["category"] in A.SENSITIVE or p.get("sensitive")
+        assert got[f"tool:s{i}.*"] == ("hearth" if guarded else "hell"), sid
+    # What a mistake would cost most: unknown, a shell, and people's documents.
+    assert {"other", "system-control", "government-law", "health"} <= A.SENSITIVE
+    # Shopify takes money, whatever category it is in.
+    assert places["shopify"]["sensitive"]
+
+
 def test_command_line():
     run = lambda *a: subprocess.run([sys.executable, str(ROOT / "xcp"), "catalog", *a],
                                     capture_output=True, text=True, cwd=ROOT)

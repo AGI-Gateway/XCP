@@ -60,6 +60,17 @@ def test_the_readme_category_counts_match_the_snapshot():
     assert not wrong, "README category counts are stale:\n  " + "\n  ".join(wrong)
 
 
+def test_the_front_page_states_the_catalogue_as_it_is():
+    from connectors.taxonomy import CATEGORY_RULES
+    home = (ROOT / "docs" / "index.md").read_text()
+    m = re.search(r"([\d,]+) servers and APIs in (\d+) categories", home)
+    curated = sum(1 for f in (ROOT / "connectors" / "catalog").glob("[!_]*.yaml"))
+    assert m and int(m[1].replace(",", "")) == _snapshot()["counts"]["total"] + curated
+    assert int(m[2]) == len(CATEGORY_RULES)
+    version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
+    assert set(re.findall(r"(?:==|@v?|xcp:|Version )(\d+\.\d+\.\d+)", home)) == {version}
+
+
 def test_the_readme_kind_counts_match_the_snapshot():
     c = _snapshot()["counts"]
     text = README.read_text()

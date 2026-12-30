@@ -471,10 +471,12 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     if args.categories:
         head("Catalog by category")
         cats = cat.categories()
-        print(f"  {'category':<20}{'total':>7}{'routable':>10}{'installable':>13}  what it covers")
+        print(f"  {'category':<24}{'total':>7}{'routable':>10}{'wrappable':>11}"
+              f"{'installable':>13}  what it covers")
         from connectors.taxonomy import describe
         for k, v in cats.items():
-            print(f"  {k:<20}{v['total']:>7}{v['routable']:>10}{v['installable']:>13}  {describe(k)[:44]}")
+            print(f"  {k:<24}{v['total']:>7}{v['routable']:>10}{v['wrappable']:>11}"
+                  f"{v['installable']:>13}  {describe(k)}")
         print()
         info("browse one:   xcp catalog --category dev-tools")
         info("only usable:  xcp catalog --category dev-tools --kind routable")
@@ -863,7 +865,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "separated; write id=name if your gateway calls it "
                           "something else")
     cat.add_argument("--open-sensitive", action="store_true",
-                     help="with --reach: let API-key money, cloud and security "
+                     help="with --reach: let API-key money, machine and records "
                           "servers stand in Hell, where penitent agents reach them")
     cat.add_argument("--no-snapshot", action="store_true",
                      help="curated entries only")

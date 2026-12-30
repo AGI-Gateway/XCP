@@ -261,15 +261,22 @@ Navigate on **two axes**, and you need both:
 | **kind** | `routable` (158) · `wrappable` (2,528) · `installable` (6,869) | `routable` means an MCP agent connects **now**. `wrappable` is a public API that speaks REST — `xcp wrap` turns it into an MCP server at your URL. `installable` is a package someone must run. |
 | **verification** | `confirmed` · `community` · `unconfirmed` · `self_hosted` | Caps how far an entry can be promoted. Harvested entries land at `unconfirmed`/`unknown` — observe-only, sandboxed, nothing binding. |
 
-Twenty categories derived from the corpus itself, largest first:
+Thirty-five categories, largest first. Of the 9,555 entries, fewer than one in a hundred
+has none:
 
+<!-- categories:start -->
 | | | | |
 |---|---|---|---|
-| `dev-tools` 1,608 | `other` 1,591 | `cloud-infra` 1,267 | `finance-payments` 754 |
-| `ai-agents` 695 | `data-stores` 645 | `security` 436 | `science-research` 342 |
-| `media-design` 333 | `communication` 258 | `productivity` 246 | `browsing-scraping` 227 |
-| `observability` 227 | `knowledge-memory` 216 | `location-weather` 201 | `search-web` 199 |
-| `crm-sales` 113 | `ecommerce` 97 | `iot-hardware` 56 | `gaming` 44 |
+| `cloud-infra` 1,376 | `dev-tools` 1,052 | `finance-payments` 788 | `media-design` 441 |
+| `ai-agents` 435 | `communication` 427 | `productivity` 401 | `government-law` 398 |
+| `data-stores` 384 | `security` 356 | `knowledge-memory` 263 | `mcp-tooling` 250 |
+| `browsing-scraping` 229 | `system-control` 216 | `social-media` 205 | `search-web` 189 |
+| `crm-sales` 180 | `entertainment-sport` 172 | `ecommerce` 169 | `observability` 159 |
+| `travel-transport` 136 | `science-research` 130 | `websites-cms` 127 | `location-weather` 119 |
+| `business-operations` 117 | `analytics-bi` 111 | `iot-industry` 100 | `gaming` 91 |
+| `automation-integration` 87 | `health` 87 | `networking` 86 | `utilities` 61 |
+| `language` 56 | `lifestyle` 51 | `education` 38 | `other` 68 |
+<!-- categories:end -->
 
 **Category tells you what a server claims to do. Only verification tells you
 whether to believe it.** Full breakdown: [`connectors/README.md`](connectors/README.md).

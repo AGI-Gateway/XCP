@@ -12,35 +12,18 @@ being routable at your own node's URL.
 Spec URLs are rewritten to raw.githubusercontent.com where possible so a wrap
 does not depend on a third-party API host being up.
 """
-import json, pathlib, re, time, urllib.request
+import json, pathlib, re, sys, time, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from connectors.taxonomy import classify
+
 OUT = ROOT / "connectors" / "snapshot" / "apis.json"
 BULK = ("https://raw.githubusercontent.com/APIs-guru/openapi-directory/"
         "gh-pages/v2/list.json")
 MIRROR = ("https://raw.githubusercontent.com/APIs-guru/openapi-directory/"
           "main/APIs/")
-
-# APIs.guru categories -> XCP catalog categories
-CATMAP = {
-    "financial": "finance-payments", "payment": "finance-payments",
-    "ecommerce": "ecommerce", "cloud": "cloud-infra",
-    "developer_tools": "dev-tools", "open_data": "science-research",
-    "security": "security", "monitoring": "observability",
-    "analytics": "data-stores", "storage": "data-stores",
-    "media": "media-design", "photo": "media-design",
-    "email": "communication", "messaging": "communication",
-    "social": "search-web", "search": "search-web",
-    "location": "location-weather", "transport": "location-weather",
-    "weather": "location-weather", "iot": "iot-hardware",
-    "hardware": "iot-hardware", "machine_learning": "ai-agents",
-    "text": "ai-agents", "collaboration": "productivity",
-    "customer_relation": "crm-sales", "marketing": "crm-sales",
-    "enterprise": "productivity", "eventmanagement": "productivity",
-    "telecom": "communication", "healthcare": "science-research",
-    "sports": "other", "entertainment": "media-design",
-}
-
 
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9.-]+", "-", (s or "").lower()).strip("-")
@@ -91,9 +74,11 @@ def main() -> int:
         if not su.startswith("https://"):
             skipped += 1
             continue
-        cats = [CATMAP.get(c, "") for c in (info.get("x-apisguru-categories") or [])]
-        category = next((c for c in cats if c), "other")
+        # The directory gives all of Google's APIs the same two categories.
+        tags = ([] if provider.startswith("googleapis.com")
+                else info.get("x-apisguru-categories") or [])
         pid = slug(provider)
+        about = re.sub(r"\s+", " ", (info.get("description") or ""))[:280]
         out[pid] = {
             "id": pid,
             "name": info.get("title") or provider,
@@ -105,11 +90,11 @@ def main() -> int:
             "docs": ((info.get("contact") or {}).get("url")
                      or info.get("termsOfService") or f"https://{provider}"),
             "provider": provider,
-            "category": category,
+            "category": classify(f"{pid} {info.get('title') or provider}", about, tags),
+            "tags": tags,
             "source": "apis.guru",
             "operations": 0,
-            "description": re.sub(r"\s+", " ", (info.get("description") or ""))[:280]
-                            or f"Public API for {provider}.",
+            "description": about or f"Public API for {provider}.",
             "updated": (pref.get("updated") or "")[:10],
         }
 
