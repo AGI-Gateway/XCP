@@ -3,6 +3,14 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/). Until 1.0, minor versions
 may break.
 
+## [Unreleased]
+
+### Added
+
+- **A third Internet-Draft: addresses for running agents** that show who answers for them. A fixed
+  number of bits is used again in each epoch, so there is no end to them. With a reference and
+  tests. For IPv6 as it is, and for the proposed IPv8. [Drafts](rfc/README.md)
+
 ## [0.3.0] — 2026-12-30
 
 The protocol and the SDKs are unchanged. SDK 0.2.2 and gateway 0.3.0 work together.

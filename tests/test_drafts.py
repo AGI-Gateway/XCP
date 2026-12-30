@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 RFC = ROOT / "rfc"
 SEGMENT = "draft-agigateway-agentproto-xcp-00"
 ENVELOPE = "draft-xcp-trust-envelope-01"
+ADDRESSES = "draft-agigateway-agent-addresses-00"
 
 
 def _codec(what: str) -> str:
@@ -35,7 +36,7 @@ def test_the_draft_prints_the_vectors_the_codec_makes():
 
 def test_each_text_comes_from_its_source():
     words = lambda s: set(re.findall(r"[a-z]{6,}", s.lower()))     # noqa: E731
-    for name in (SEGMENT, ENVELOPE):
+    for name in (SEGMENT, ENVELOPE, ADDRESSES):
         xml, txt = ((RFC / f"{name}{e}").read_text() for e in (".xml", ".txt"))
         assert f'docName="{name}"' in xml and name in txt
         body = re.sub(r"<[^>]+>", " ", xml[xml.index("<abstract>"):xml.index("<back>")])

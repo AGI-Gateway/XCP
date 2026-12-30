@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" version="3" category="exp" submissionType="IETF" ipr="trust200902" docName="draft-agigateway-agent-addresses-00" tocInclude="true" symRefs="true" sortRefs="true" consensus="true" xml:lang="en">
+<front>
+<title abbrev="Agent Addresses">Reusable Addresses for Software Agents, and Who Answers for Them</title>
+<seriesInfo name="Internet-Draft" value="draft-agigateway-agent-addresses-00"/>
+<author><organization>AGI-Gateway</organization><address><email>research@agi-gateway.org</email><uri>https://github.com/AGI-Gateway/XCP</uri></address></author>
+<date year="2026" month="December" day="30"/>
+<area>INT</area>
+<keyword>agent</keyword><keyword>address</keyword><keyword>IPv6</keyword><keyword>accountability</keyword>
+<abstract>
+<t>Software agents are started and stopped in large numbers, and many live for seconds. This document gives each running instance an address of its own, under a prefix that shows who owns it, for as long as it needs one. An owner has a fixed number of bits for this and uses them again in each period of time. A keyed permutation ensures that no address is given out twice in a period, and the periods have no end, so the number of instances over time is unlimited while the size of an address stays the same.</t>
+<t>Three signed statements lead from an address to the instance that has it, and from there to the person or organization that answers for it. What is known about an instance ends with it. What it did remains with its owner.</t>
+<t>The method works below the Route Number of the proposed IPv8, without a change to its header, and in an IPv6 prefix as deployed today.</t>
+</abstract>
+<note removeInRFC="true"><name>Status of This Work</name><t>This is an individual submission. No working group has discussed it.</t></note>
+</front>
+<middle>
+<section anchor="intro"><name>Introduction</name>
+<t>Software agents are started and stopped in very large numbers. Many live for seconds. After something has gone wrong, there are three questions about an address in a log: which running instance had it, who answers for that instance, and whether the instance that has it now is the same one.</t>
+<t><xref target="IPV8"/> answers part of the second. It puts a 32-bit Route Number, which stands for an Autonomous System, in front of each IPv4 address, so that every address names a holder. It gives out addresses by lease, does not say how one holder of an address is told from the next, and does not mention agents. It leaves 32 bits below the Route Number, and a holder that gave each instance an address of its own would run out.</t>
+<t>This document adds what is missing, and adds no bits:</t>
+<ul><li>an owner's addresses are used again and again, without two uses ever being confused (<xref target="addresses"/>);</li>
+<li>three signed statements lead from an address to whoever answers for it (<xref target="answers"/>);</li>
+<li>what is known about an instance ends with it, and what it did stays with its owner (<xref target="reputation"/>).</li></ul>
+<t>It can be used with IPv6 as it is deployed today (<xref target="ipv6"/>). Nothing in it depends on IPv8 being adopted.</t>
+<section anchor="finite"><name>What Can Be Unlimited</name>
+<t>A field of w bits tells at most 2^w things apart at one time. No calculation changes that, whatever number it is based on: 2^w + 1 things in 2^w places means that two share one. This document makes no claim to the contrary.</t>
+<t>The number of things over time has no such limit. TCP <xref target="RFC9293"/> carries any number of octets with a sequence number of 32 bits, because a number can be used again once the segments that carried it are gone. The same is done here for addresses. An owner has a fixed window of bits below its prefix. Time is divided into epochs, and in each epoch the whole window is given out afresh. What identifies one use of one address is the address together with its epoch, and epochs have no end.</t>
+<t>The part that grows is the number of the epoch. It is never in a packet. It is written down by the owner, where one octet more now and then costs nothing.</t>
+</section>
+<section anchor="base"><name>Standing of the Documents This Builds On</name>
+<t><xref target="IPV8"/> is an individual Internet-Draft. It has not been adopted by a working group, and the version number it uses has not been assigned to it. This document was written independently. It repeats none of its text, and its authors have not been consulted and have not endorsed this. References are to version 04.</t>
+</section>
+</section>
+<section anchor="terms"><name>Terminology</name>
+<t>The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>", "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>", "<bcp14>SHALL NOT</bcp14>", "<bcp14>SHOULD</bcp14>", "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>", "<bcp14>NOT RECOMMENDED</bcp14>", "<bcp14>MAY</bcp14>", and "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as described in BCP 14 <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when, they appear in all capitals, as shown here.</t>
+<dl><dt>Route Number (RN), Local Address (LA):</dt><dd>The upper and lower 32 bits of an IPv8 address, written RN-LA.</dd><dt>Owner:</dt><dd>A person or organization that has a prefix and answers for the agents in it.</dd><dt>Instance:</dt><dd>One run of an agent, from its start to its end. Two copies of the same agent are two instances.</dd><dt>Prefix:</dt><dd>The addresses that an owner uses for its agents and for nothing else: a range of LAs under one RN, or an IPv6 prefix.</dd><dt>Window:</dt><dd>The w bits of an address below the prefix.</dd><dt>Epoch, era:</dt><dd>A period in which each value of the window is given out at most once, and 65536 of them in succession.</dd><dt>Index:</dt><dd>The number of an instance within an epoch, counted from zero.</dd></dl>
+</section>
+<section anchor="addresses"><name>Addresses</name>
+<figure anchor="fig-address"><name>An agent address, in IPv8 and in IPv6</name><artwork><![CDATA[
+        whose it is                          which one, for now
+  +---------------------------------------+-----+------------------+
+  | Route Number (32) | LA, first p bits  | odd | shuffled index   |
+  +---------------------------------------+-----+------------------+
+  | IPv6 prefix (64)                      | odd | shuffled index   |
+  +---------------------------------------+-----+------------------+
+                                           1 bit     w - 1 bits
+                                          <------ window, w ------>
+]]></artwork></figure>
+<section anchor="window"><name>Prefix and Window</name>
+<t>In IPv8 the prefix is an RN and the first p bits of the LA, and w is 32 - p. In IPv6 it is a prefix of 64 bits or more, and w is what is left. A window <bcp14>MUST</bcp14> have at least 8 bits.</t>
+<t>The first bit of the window is 1 in odd epochs and 0 in even ones. It keeps apart the two epochs whose addresses are in use at the same time. The rest is the index, shuffled.</t>
+<t>The owner <bcp14>MUST</bcp14> route the prefix to equipment that follows this document, and <bcp14>MUST NOT</bcp14> use it for other hosts. The addresses in which the window is all zeros or all ones <bcp14>MUST NOT</bcp14> be given out, since other equipment may take them for something else.</t>
+</section>
+<section anchor="epochs"><name>Epochs and Eras</name>
+<t>Epochs are numbered from zero without end. The number of an epoch is written as an era, which is any non-negative integer, and the epoch within the era, from 0 to 65535. In octets, the era is written with seven bits in each, most significant first, with the high bit set in all but the last.</t>
+<t>An owner decides how long its epochs are and when the first one began. An epoch <bcp14>SHOULD</bcp14> last an hour and <bcp14>MUST NOT</bcp14> be shorter than ten minutes. That leaves time for packets of the epoch before the last to disappear.</t>
+<t>An address is valid in its own epoch and in the next. When the epoch after that begins, the owner <bcp14>MUST</bcp14> stop accepting it. An instance that is still running is given a new address before that. It remains the same instance, since nothing in <xref target="answers"/> depends on the address.</t>
+</section>
+<section anchor="constant"><name>The Constant of an Era</name>
+<t>Each era has a public constant of 256 bits. It is taken from the fraction of pi in hexadecimal, which begins 243f6a88. The constant of era n is the 64 digits that begin at digit 64n, where the first digit after the point is digit 0.</t>
+<t>Any era's constant can be computed on its own, without the digits before it <xref target="BBP"/>. There is no registry to ask, and no table to distribute. <xref target="pi"/> says what pi contributes and what it does not.</t>
+</section>
+<section anchor="key"><name>The Key of an Epoch</name>
+<t>The owner has a random secret of at least 32 octets. The key of an epoch is 32 octets, made with HKDF <xref target="RFC5869"/> and SHA-256 <xref target="RFC6234"/>:</t>
+<artwork><![CDATA[
+  key  = HKDF(salt = constant of the era, IKM = secret,
+              info = info, L = 32)
+
+  info = "XCP agent address 1"
+         || length of prefix (1 octet) || prefix
+         || w (1 octet) || era (variable) || epoch (2 octets)
+
+  prefix = RN (4 octets, IPv8 only) || address with the window
+           set to zero (4 or 16 octets) || prefix length (1 octet)
+]]></artwork>
+<t>The secret <bcp14>MUST NOT</bcp14> leave the owner. A key is needed only by the equipment that finds instances by address, for as long as the epoch's addresses are valid.</t>
+</section>
+<section anchor="shuffle"><name>The Shuffle</name>
+<t>The shuffle is a permutation: different indexes give different results, so two instances cannot be given one address in the same epoch. No list has to be searched, and there is no chance of a collision to calculate.</t>
+<t>Let b be w - 1, and h be b / 2, rounded up. A number of 2h bits is split into halves L and R of h bits. For each round r from 0 to 9:</t>
+<artwork><![CDATA[
+  F    = the first 4 octets of HMAC-SHA-256(key, r (1 octet) ||
+         R (4 octets)), as an integer, modulo 2^h
+  L, R = R, L xor F
+]]></artwork>
+<t>After the last round the result is R || L, in that order. If b is odd, the result can have one bit too many. In that case the rounds are applied again to the result, until it is less than 2^b. The inverse uses the rounds in reverse order.</t>
+<t>HMAC is defined in <xref target="RFC2104"/>. The construction is a common one; <xref target="QUIC-LB"/> uses a similar one to put routing information in connection identifiers. It hides from outsiders how many instances an owner has started and in what order. It is not relied on for anything else.</t>
+</section>
+<section anchor="giving"><name>Giving Out and Finding</name>
+<t>The owner gives out indexes in order, starting at 0 in each epoch, or at the start of the range of each machine if it uses <xref target="r-inside"/>. An index <bcp14>MUST NOT</bcp14> be used twice in an epoch. The owner <bcp14>MUST</bcp14> therefore record how far it has got, in storage that survives a restart, before an address is used. If the record may be out of date, for example after it was restored from a copy, the owner <bcp14>MUST</bcp14> give out nothing more until the next epoch.</t>
+<t>If all indexes of an epoch are used, the owner <bcp14>MUST</bcp14> refuse to start more instances until the next epoch. It <bcp14>MUST NOT</bcp14> shorten the epoch to make room.</t>
+<t>To find an instance, the owner reads the first bit of the window, which selects the current epoch or the one before, and reverses the shuffle. For a time in the past it does the same with the key of that epoch, which can be computed again from the secret. An owner <bcp14>SHOULD</bcp14> be able to do this for as long as it keeps logs.</t>
+</section>
+<section anchor="capacity"><name>How Many</name>
+<t>With epochs of an hour:</t>
+<table anchor="tab-capacity"><name>New instances for one owner</name><thead><tr><th>Prefix</th><th>w</th><th>In each epoch</th><th>In each year</th></tr></thead><tbody><tr><td>IPv8, RN and /24</td><td>8</td><td>128</td><td>1.1 million</td></tr>
+<tr><td>IPv8, RN and /16</td><td>16</td><td>32,768</td><td>287 million</td></tr>
+<tr><td>IPv8, RN and /12</td><td>20</td><td>524,288</td><td>4.6 billion</td></tr>
+<tr><td>IPv8, RN and /8</td><td>24</td><td>8.4 million</td><td>74 billion</td></tr>
+<tr><td>IPv6, /64</td><td>64</td><td>9.2 x 10^18</td><td>8.1 x 10^22</td></tr></tbody></table>
+<t>The last column is reached every year, for any number of years. The number in each epoch is also the limit on how many can run at once. An owner that needs more at one time needs a larger window or a second prefix, and there is no way round that.</t>
+<t>The number of an epoch is at most three octets for the first 957 years, and four for the next 121,000.</t>
+</section>
+</section>
+<section anchor="answers"><name>Who Answers for an Instance</name>
+<t>Three statements connect an address to its owner. Each is a COSE_Sign1 <xref target="RFC9052"/> with Ed25519 (algorithm -19, <xref target="RFC9864"/>) over a CBOR map with deterministic encoding (Section 4.2.1 of <xref target="RFC8949"/>). The external data is the text "XCP agent address 1" followed by one octet with the kind of statement, so that one kind cannot be taken for another. The identifier of a statement is the SHA-256 digest of that octet and the map.</t>
+<t>Times are seconds since 1970, as integers. A verifier <bcp14>MUST</bcp14> refuse a map with members that it does not know.</t>
+<section anchor="owner"><name>Owner Record (kind 1)</name>
+<table anchor="tab-owner"><name>Members of an Owner Record</name><thead><tr><th>Key</th><th>Contains</th></tr></thead><tbody><tr><td>1</td><td>The prefixes. For each: RN or null, address, prefix length</td></tr>
+<tr><td>2</td><td>The owner's public key</td></tr>
+<tr><td>3</td><td>The name of the person or organization that answers</td></tr>
+<tr><td>4</td><td>A URI where it can be reached</td></tr>
+<tr><td>5</td><td>When the record ends</td></tr>
+<tr><td>6</td><td>The identifier of the record above, or null</td></tr></tbody></table>
+<t>The holder of an RN, or of an IPv6 prefix, signs its own record. An RPKI Signed Checklist <xref target="RFC9323"/> that contains the digest of the record shows that the holder of those number resources stands behind it. Where an RN corresponds to an AS number, the checklist for the RN is signed with that AS number.</t>
+<t>Most owners of agents hold neither. A holder can give part of its prefix to a customer by signing a record with the customer's key and name, and its own identifier in member 6. The prefixes in it <bcp14>MUST</bcp14> lie within its own. A verifier <bcp14>MUST</bcp14> refuse more than three records in succession.</t>
+</section>
+<section anchor="instance"><name>Instance Record (kind 2)</name>
+<table anchor="tab-instance"><name>Members of an Instance Record</name><thead><tr><th>Key</th><th>Contains</th></tr></thead><tbody><tr><td>1</td><td>The identifier of the Owner Record</td></tr>
+<tr><td>2</td><td>The public key of the instance</td></tr>
+<tr><td>3</td><td>A digest of what the instance was made from</td></tr>
+<tr><td>4</td><td>When it was started</td></tr>
+<tr><td>5</td><td>When it ends at the latest</td></tr>
+<tr><td>6</td><td>The identifier of the instance that started it, or null</td></tr></tbody></table>
+<t>The owner signs it when the instance starts. The key is new for each instance and <bcp14>MUST NOT</bcp14> be copied to another. The identifier of this record is the identifier of the instance for as long as it exists, on every address and every network.</t>
+<t>Member 3 is a digest over the code, the model and the settings. It says what the instance is. It cannot say which one it is, since a copy has the same properties. That is what the key is for.</t>
+<t>The record does not contain the index. It would tell every peer how many instances the owner has started.</t>
+</section>
+<section anchor="binding"><name>Address Binding (kind 3)</name>
+<table anchor="tab-binding"><name>Members of an Address Binding</name><thead><tr><th>Key</th><th>Contains</th></tr></thead><tbody><tr><td>1</td><td>The identifier of the instance</td></tr>
+<tr><td>2</td><td>The address, as text</td></tr>
+<tr><td>3</td><td>From when</td></tr>
+<tr><td>4</td><td>Until when</td></tr></tbody></table>
+<t>The owner signs one for each address that an instance is given. It <bcp14>MUST NOT</bcp14> last longer than the address is valid.</t>
+</section>
+<section anchor="checking"><name>Checking</name>
+<t>A verifier does the following in this order, and stops at the first failure:</t>
+<ol><li>The Owner Records are in succession from one that the RPKI supports, each is signed by the one above, and none has ended.</li>
+<li>The Instance Record is signed by the last of them and is in force.</li>
+<li>None of the records is revoked.</li>
+<li>The peer has shown that it holds the key in the Instance Record, by signing something that this verifier chose or that depends on this connection.</li>
+<li>If the peer's address was not changed on the way: the Address Binding is signed by the same owner, names this instance and this address, is in force, and the address is in the owner's prefix.</li></ol>
+<t>The result is that this is a particular instance, and that a named owner answers for it. It is not permission to do anything. That is a separate decision, which needs a mandate or its equivalent.</t>
+<t>An address alone <bcp14>MUST NOT</bcp14> be taken as proof of identity. Gateways and address translation change it, and it can be forged. If the last step does not apply, the others are sufficient.</t>
+</section>
+</section>
+<section anchor="reputation"><name>Reputation and the End of an Instance</name>
+<t>What an instance has done can be recorded under its identifier while it exists. When it ends, the identifier is never used again, and neither is anything that was attached to it.</t>
+<t>That alone would be an invitation. An owner whose agents behave badly could stop them and start others with a clean record, as often as it liked and at no cost. The more identifiers there are, the less a new one means. Therefore:</t>
+<ul><li>Whatever is recorded about an instance <bcp14>MUST</bcp14> also count for its owner.</li>
+<li>A new instance <bcp14>MUST</bcp14> start with no more trust than its owner has, and <bcp14>SHOULD</bcp14> start with less.</li>
+<li>An instance <bcp14>SHOULD</bcp14> lose trust faster than it gains it.</li>
+<li>A block on an address <bcp14>MUST</bcp14> end with the address. Whoever wants to block for longer blocks the instance, or the owner by its prefix.</li>
+<li>An owner that divides its prefix among customers answers for those it cannot name.</li></ul>
+<t>A record of reputation is a statement by someone about an instance or owner, and says who made it. It <bcp14>MUST NOT</bcp14> be encoded in the address. An address is chosen before anything is known, and it would have to change with every opinion.</t>
+</section>
+<section anchor="routing"><name>Routing</name>
+<section anchor="r-between"><name>Between Networks</name>
+<t>Only prefixes are announced, never single instances. The number of routes depends on the number of owners and not on the number of agents, however often addresses are used again. An epoch changes nothing outside the owner's network.</t>
+</section>
+<section anchor="r-inside"><name>Inside the Owner's Network</name>
+<t>The owner may assign ranges of indexes to its machines: the first s bits of the index name one of 2^s machines. A device at the edge that has the key of the epoch reverses the shuffle and knows the machine. It needs no table with an entry for each instance, and the same packet always goes to the same place.</t>
+</section>
+<section anchor="r-meaning"><name>Choosing an Agent by What It Does</name>
+<t>Choosing an agent for a task is not routing. It happens before there is an address, and routers <bcp14>MUST NOT</bcp14> need to understand it. It can still be repeatable. If a directory has a version, and gives a list of candidates for a term with a fixed meaning, then ordering the candidates by the digest of the request identifier, the version and the candidate's identifier gives the same first choice to everyone who repeats it, and a second one if the first has gone. The directory and its terms are outside the scope of this document.</t>
+</section>
+</section>
+<section anchor="ipv8"><name>Use with IPv8</name>
+<t>This section says how the above fits <xref target="IPV8"/>, and what that document could take from it.</t>
+<ul><li><strong>No change to the header.</strong> The shim stays as it is. Its four reserved bits remain zero, as it requires. An agent address is an ordinary IPv8 address.</li>
+<li><strong>One prefix for agents.</strong> A holder of an RN sets aside a range of LAs and says so in its Owner Record. Others can then apply different rules to traffic from agents, without asking anyone. The range is a hint and not a proof, since a source address can be forged.</li>
+<li><strong>A lifetime for an address.</strong> The draft leases LAs and registers them in its DNS. It has no rule by which a third party, or a log, tells one holder from the next. The epochs of <xref target="epochs"/> are such a rule.</li>
+<li><strong>Owners without an AS number.</strong> Public RNs go with AS numbers, which few owners of agents will have. The succession of records in <xref target="owner"/> covers the others.</li>
+<li><strong>A damaged RN.</strong> The draft does not say whether the checksums of transport protocols cover the RNs. If they cover the LAs only, a packet whose RN was damaged can be delivered to the same LA under another RN, and pass. TLS and QUIC detect this. Other protocols do not. This is worth settling there.</li></ul>
+</section>
+<section anchor="ipv6"><name>Use with IPv6</name>
+<t>An owner with a /64 for its agents has a window of 64 bits, and can use this document now. No router and no host outside its network has to change.</t>
+<t>The /64 <bcp14>SHOULD</bcp14> be routed to the equipment that gives out addresses, and not be configured on a link. That avoids neighbor discovery for addresses that change all the time. Temporary addresses <xref target="RFC8981"/> also change regularly, to protect users from being followed. They are chosen at random by the host. Here they are given out by the owner, who can say later whose one was.</t>
+<t><xref target="RFC9374"/> puts a digest of a key into an IPv6 address, for drones. That address proves itself, and it is as permanent as the key. The addresses here prove nothing by themselves and are meant to be replaced. The proof is in the records.</t>
+</section>
+<section anchor="transport"><name>Use with QUIC and XCP</name>
+<t>A connection may last longer than an address. A QUIC client can move to its next address without a new connection (Section 9 of <xref target="RFC9000"/>). A TCP connection has to be opened again. An owner <bcp14>SHOULD</bcp14> give an instance its next address soon after an epoch begins, so that connections have the whole of it in which to move.</t>
+<t>In XCP <xref target="XCP"/>, an endpoint is named by its key. The Owner Records and the Instance Record would be a further form of credential for its Endpoint layer. The address has no part in it.</t>
+</section>
+<section anchor="pi"><name>What Pi Contributes</name>
+<t>It would be attractive to let the digits of pi be the addresses. They never end and never repeat in a cycle. This was tried, and does not work. With the first 1,048,576 hexadecimal digits:</t>
+<table anchor="tab-pi"><name>Using the digits themselves</name><thead><tr><th>Method</th><th>Result</th></tr></thead><tbody><tr><td>Take addresses from the digits in order</td><td>With 16 bits, the first address that was given out twice came after 514. With 20 bits, after 688. With 24 bits, after 421</td></tr>
+<tr><td>Name an address by where it occurs in pi</td><td>To reach every address of 16 bits, the position needs 20 bits. The name is longer than what it names</td></tr></tbody></table>
+<ul><li><strong>Not ending is not the same as not repeating.</strong> That pi is irrational means that its digits never become a cycle. It does not mean that a given group of digits occurs once. Groups come up again as they would in random digits, after about as many as the square root of what there is to choose from.</li>
+<li><strong>A position is a name too.</strong> It takes, on average, about as many bits as the thing it finds. Nothing is gained.</li>
+<li><strong>Everyone knows them.</strong> Addresses in the order of pi could be predicted by anyone.</li>
+<li><strong>It is not known</strong> whether every group of digits occurs in pi at all. That is a conjecture.</li></ul>
+<t>What pi is good for is a constant that nobody chose. If a specification contains an arbitrary number, a reader has to wonder why that one. The groups in <xref target="RFC3526"/> contain digits of pi for that reason. Here a new constant is needed for each era, for ever, and pi supplies them in a fixed order that anyone can check and nobody can influence. Because it is irrational, the sequence never becomes a cycle.</t>
+<t>The unlimited space comes from the number of the epoch, the absence of collisions from the permutation, and the secrecy from the owner's secret. If the constant were a digest of the era instead, all of that would be the same. An implementer who sees that is right.</t>
+<t>The cost is small. Era 100 is reached after about 750 years with epochs of an hour. Computing its constant took 0.03 seconds with the program in <xref target="status"/>, and one constant is needed every seven and a half years.</t>
+</section>
+<section anchor="status"><name>Implementation Status</name>
+<t>This section is to be removed before publication. See <xref target="RFC7942"/>.</t>
+<t>rfc/agent_address.py in <eref target="https://github.com/AGI-Gateway/XCP"/>, about 470 lines, implements <xref target="addresses"/> and <xref target="answers"/>. It produced the examples in <xref target="vectors"/> and the figures in <xref target="pi"/>. Its tests give an owner more instances than its window has addresses, find each again, and try to pass with another's address, record, prefix and key.</t>
+<t>It is a reference for this text. It keeps nothing in storage and takes the RPKI's answer as given. No router has used these addresses, and they have not been used with an implementation of IPv8.</t>
+</section>
+<section anchor="security"><name>Security Considerations</name>
+<dl><dt>Address and identity.</dt><dd>An address can be forged, and after two epochs it belongs to someone else. Access rules that name single addresses would admit the next instance that receives one. Rules have to name the instance, or the owner's prefix.</dd><dt>Use of an index twice.</dt><dd>Two instances would have one address. The Address Bindings of both would be valid, and a verifier would still tell them apart by their keys. Packets would go to the wrong one. The usual cause is a counter restored from a copy, see <xref target="giving"/>.</dd><dt>The owner's secret.</dt><dd>Whoever has it can work out the index behind each address, past and present. It does not allow anyone to pass for an instance. If it is lost, the owner cannot say whose an old address was.</dd><dt>The owner's key.</dt><dd>Whoever has it can create instances that the owner answers for. It ought to be kept as the key of a certification authority is.</dd><dt>The key of an instance.</dt><dd>It is only as safe as the place where the agent runs. A record says who answers, and not that the agent has not been taken over.</dd><dt>Exhaustion.</dt><dd>If others can cause an owner to start instances, they can use up an epoch. Limits are needed for each cause, well below the size of the window.</dd><dt>Small windows.</dt><dd>All addresses in a window of 8 or 16 bits can be tried in moments. Being hard to find protects nothing.</dd><dt>The shuffle.</dt><dd>It has not been analyzed for this use. If it could be broken, an outsider would learn how many instances an owner started and when. Uniqueness would not be affected, since it does not depend on the key.</dd><dt>Revocation.</dt><dd>How it is learned that a record was revoked is not specified here. Until it is, short lives are the main protection. An Instance Record ought to end when the task is expected to.</dd></dl>
+</section>
+<section anchor="privacy"><name>Privacy Considerations</name>
+<t>This is meant to make owners visible. <xref target="RFC7721"/> describes why the same property is harmful for people.</t>
+<t>Within an epoch, everything that an instance does can be connected by its address. After it, only the owner can connect it, and the peers to whom the instance showed its record. Shorter epochs help against observers on the path.</t>
+<t>The prefix stays. If an owner is one person with one agent, the prefix names that person everywhere. Such owners <bcp14>SHOULD</bcp14> use a prefix that they share with many others, and a record in which the provider is the one who answers. The parent in an Instance Record shows which agents work together. It <bcp14>SHOULD</bcp14> be left out for peers that have no need of it.</t>
+<t>An owner can find out whose an address was, years later. It <bcp14>SHOULD</bcp14> say how long it is able to, and destroy old secrets when that time is over. That requires a new secret from time to time.</t>
+</section>
+<section anchor="iana"><name>IANA Considerations</name>
+<t>This document has no IANA actions. In particular, it does not ask for an IP version number, an extension header or a block of addresses.</t>
+</section>
+<section anchor="open"><name>Open Questions</name>
+<ul><li>Where are Owner Records found? The domain names under which the holder of a number resource can already publish are the obvious place.</li>
+<li>How does a verifier learn of a revocation, without telling the owner which peers it talks to?</li>
+<li>Should owners sign the Instance Records in a public log? It would show an owner that starts thousands of instances to shed a reputation. It would also show how many it has.</li>
+<li>Is one hour right? A shorter epoch is better for privacy and worse for connections over TCP.</li>
+<li>Would the authors of <xref target="IPV8"/> rather have this as part of their document?</li></ul>
+</section>
+</middle>
+<back>
+<references><name>References</name>
+<references><name>Normative References</name>
+<reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119"><front><title>Key words for use in RFCs to Indicate Requirement Levels</title><author initials="S." surname="Bradner" fullname="S. Bradner"/><date year="1997" month="March"/></front><seriesInfo name="RFC" value="2119"/><seriesInfo name="DOI" value="10.17487/RFC2119"/></reference>
+<reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174"><front><title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title><author initials="B." surname="Leiba" fullname="B. Leiba"/><date year="2017" month="May"/></front><seriesInfo name="RFC" value="8174"/><seriesInfo name="DOI" value="10.17487/RFC8174"/></reference>
+<reference anchor="RFC2104" target="https://www.rfc-editor.org/info/rfc2104"><front><title>HMAC: Keyed-Hashing for Message Authentication</title><author initials="H." surname="Krawczyk" fullname="H. Krawczyk"/><author initials="M." surname="Bellare" fullname="M. Bellare"/><author initials="R." surname="Canetti" fullname="R. Canetti"/><date year="1997" month="February"/></front><seriesInfo name="RFC" value="2104"/><seriesInfo name="DOI" value="10.17487/RFC2104"/></reference>
+<reference anchor="RFC5869" target="https://www.rfc-editor.org/info/rfc5869"><front><title>HMAC-based Extract-and-Expand Key Derivation Function (HKDF)</title><author initials="H." surname="Krawczyk" fullname="H. Krawczyk"/><author initials="P." surname="Eronen" fullname="P. Eronen"/><date year="2010" month="May"/></front><seriesInfo name="RFC" value="5869"/><seriesInfo name="DOI" value="10.17487/RFC5869"/></reference>
+<reference anchor="RFC6234" target="https://www.rfc-editor.org/info/rfc6234"><front><title>US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)</title><author initials="D." surname="Eastlake 3rd" fullname="D. Eastlake 3rd"/><author initials="T." surname="Hansen" fullname="T. Hansen"/><date year="2011" month="May"/></front><seriesInfo name="RFC" value="6234"/><seriesInfo name="DOI" value="10.17487/RFC6234"/></reference>
+<reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949"><front><title>Concise Binary Object Representation (CBOR)</title><author initials="C." surname="Bormann" fullname="C. Bormann"/><author initials="P." surname="Hoffman" fullname="P. Hoffman"/><date year="2020" month="December"/></front><seriesInfo name="RFC" value="8949"/><seriesInfo name="DOI" value="10.17487/RFC8949"/></reference>
+<reference anchor="RFC9052" target="https://www.rfc-editor.org/info/rfc9052"><front><title>CBOR Object Signing and Encryption (COSE): Structures and Process</title><author initials="J." surname="Schaad" fullname="J. Schaad"/><date year="2022" month="August"/></front><seriesInfo name="RFC" value="9052"/><seriesInfo name="DOI" value="10.17487/RFC9052"/></reference>
+<reference anchor="RFC9323" target="https://www.rfc-editor.org/info/rfc9323"><front><title>A Profile for RPKI Signed Checklists (RSCs)</title><author initials="J." surname="Snijders" fullname="J. Snijders"/><author initials="T." surname="Harrison" fullname="T. Harrison"/><author initials="B." surname="Maddison" fullname="B. Maddison"/><date year="2022" month="November"/></front><seriesInfo name="RFC" value="9323"/><seriesInfo name="DOI" value="10.17487/RFC9323"/></reference>
+<reference anchor="RFC9864" target="https://www.rfc-editor.org/info/rfc9864"><front><title>Fully-Specified Algorithms for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)</title><author initials="M.B." surname="Jones" fullname="M.B. Jones"/><author initials="O." surname="Steele" fullname="O. Steele"/><date year="2025" month="October"/></front><seriesInfo name="RFC" value="9864"/><seriesInfo name="DOI" value="10.17487/RFC9864"/></reference>
+</references>
+<references><name>Informative References</name>
+<reference anchor="BBP" target="https://doi.org/10.1090/S0025-5718-97-00856-9"><front><title>On the Rapid Computation of Various Polylogarithmic Constants</title><author initials="D." surname="Bailey" fullname="D. Bailey"/><author initials="P." surname="Borwein" fullname="P. Borwein"/><author initials="S." surname="Plouffe" fullname="S. Plouffe"/><date year="1997" month="April"/></front><refcontent>Mathematics of Computation, vol. 66, no. 218, pp. 903-913</refcontent></reference>
+<reference anchor="IPV8" target="https://datatracker.ietf.org/doc/draft-thain-ipv8/"><front><title>Internet Protocol Version 8 (IPv8)</title><author initials="J." surname="Thain" fullname="J. Thain"/><author initials="A." surname="Aleinikov" fullname="A. Aleinikov"/><date year="2026" month="December" day="15"/></front><seriesInfo name="Internet-Draft" value="draft-thain-ipv8-04"/><refcontent>Work in Progress</refcontent></reference>
+<reference anchor="QUIC-LB" target="https://datatracker.ietf.org/doc/draft-ietf-quic-load-balancers/"><front><title>QUIC-LB: Generating Routable QUIC Connection IDs</title><author initials="M." surname="Duke" fullname="M. Duke"/><author initials="N." surname="Banks" fullname="N. Banks"/><author initials="C." surname="Huitema" fullname="C. Huitema"/><date year="2026" month="October" day="23"/></front><seriesInfo name="Internet-Draft" value="draft-ietf-quic-load-balancers-22"/><refcontent>Work in Progress</refcontent></reference>
+<reference anchor="XCP" target="https://github.com/AGI-Gateway/XCP/tree/main/rfc"><front><title>The eXtended Control Protocol (XCP): Layered Encapsulation for Connections Between Agents</title><author><organization>AGI-Gateway</organization></author><date year="2026" month="December"/></front><seriesInfo name="Internet-Draft" value="draft-agigateway-agentproto-xcp-00"/><refcontent>Not submitted</refcontent></reference>
+<reference anchor="RFC3526" target="https://www.rfc-editor.org/info/rfc3526"><front><title>More Modular Exponential (MODP) Diffie-Hellman groups for Internet Key Exchange (IKE)</title><author initials="T." surname="Kivinen" fullname="T. Kivinen"/><author initials="M." surname="Kojo" fullname="M. Kojo"/><date year="2003" month="May"/></front><seriesInfo name="RFC" value="3526"/><seriesInfo name="DOI" value="10.17487/RFC3526"/></reference>
+<reference anchor="RFC7721" target="https://www.rfc-editor.org/info/rfc7721"><front><title>Security and Privacy Considerations for IPv6 Address Generation Mechanisms</title><author initials="A." surname="Cooper" fullname="A. Cooper"/><author initials="F." surname="Gont" fullname="F. Gont"/><author initials="D." surname="Thaler" fullname="D. Thaler"/><date year="2016" month="March"/></front><seriesInfo name="RFC" value="7721"/><seriesInfo name="DOI" value="10.17487/RFC7721"/></reference>
+<reference anchor="RFC7942" target="https://www.rfc-editor.org/info/rfc7942"><front><title>Improving Awareness of Running Code: The Implementation Status Section</title><author initials="Y." surname="Sheffer" fullname="Y. Sheffer"/><author initials="A." surname="Farrel" fullname="A. Farrel"/><date year="2016" month="July"/></front><seriesInfo name="RFC" value="7942"/><seriesInfo name="DOI" value="10.17487/RFC7942"/></reference>
+<reference anchor="RFC8981" target="https://www.rfc-editor.org/info/rfc8981"><front><title>Temporary Address Extensions for Stateless Address Autoconfiguration in IPv6</title><author initials="F." surname="Gont" fullname="F. Gont"/><author initials="S." surname="Krishnan" fullname="S. Krishnan"/><author initials="T." surname="Narten" fullname="T. Narten"/><author initials="R." surname="Draves" fullname="R. Draves"/><date year="2021" month="February"/></front><seriesInfo name="RFC" value="8981"/><seriesInfo name="DOI" value="10.17487/RFC8981"/></reference>
+<reference anchor="RFC9000" target="https://www.rfc-editor.org/info/rfc9000"><front><title>QUIC: A UDP-Based Multiplexed and Secure Transport</title><author initials="J." surname="Iyengar" fullname="J. Iyengar"/><author initials="M." surname="Thomson" fullname="M. Thomson"/><date year="2021" month="May"/></front><seriesInfo name="RFC" value="9000"/><seriesInfo name="DOI" value="10.17487/RFC9000"/></reference>
+<reference anchor="RFC9293" target="https://www.rfc-editor.org/info/rfc9293"><front><title>Transmission Control Protocol (TCP)</title><author initials="W." surname="Eddy" fullname="W. Eddy"/><date year="2022" month="August"/></front><seriesInfo name="RFC" value="9293"/><seriesInfo name="DOI" value="10.17487/RFC9293"/></reference>
+<reference anchor="RFC9374" target="https://www.rfc-editor.org/info/rfc9374"><front><title>DRIP Entity Tag (DET) for Unmanned Aircraft System Remote ID (UAS RID)</title><author initials="R." surname="Moskowitz" fullname="R. Moskowitz"/><author initials="S." surname="Card" fullname="S. Card"/><author initials="A." surname="Wiethuechter" fullname="A. Wiethuechter"/><author initials="A." surname="Gurtov" fullname="A. Gurtov"/><date year="2023" month="March"/></front><seriesInfo name="RFC" value="9374"/><seriesInfo name="DOI" value="10.17487/RFC9374"/></reference>
+</references>
+</references>
+<section anchor="vectors"><name>Examples</name>
+<t>All values are in hexadecimal, except in addresses and names. A name is written era.epoch.index.</t>
+<sourcecode type="test-vectors"><![CDATA[
+Owner secret  000102030405060708090a0b0c0d0e0f
+              101112131415161718191a1b1c1d1e1f
+
+Era 0         243f6a8885a308d313198a2e03707344
+              a4093822299f31d0082efa98ec4e6c89
+Era 1         452821e638d01377be5466cf34e90c6c
+              c0ac29b7c97c50dd3f84d5b5b5470917
+Era 1000      d5f21478001529f9465e81f2f0e09a60
+              dab1b22eecc1352a52a3d6c8cacf2afa
+
+Prefix        64500-10.32.0.0/12
+  0.0.0       64500-10.33.248.127
+  0.0.1       64500-10.38.21.155
+  0.1.0       64500-10.46.94.206
+  0.1.1       64500-10.40.242.216
+  1000.7.42   64500-10.41.18.228
+
+Prefix        2001:db8:0:a1::/64
+  0.0.0       2001:db8:0:a1:19ac:a6dc:185:ac9a
+  0.0.1       2001:db8:0:a1:2be5:79df:8fdc:42b8
+  0.1.0       2001:db8:0:a1:a153:4f2d:139f:bd4f
+  0.1.1       2001:db8:0:a1:a566:6912:812c:d27f
+  1000.7.42   2001:db8:0:a1:f830:a3c1:b0ec:9e19
+]]></sourcecode>
+</section>
+</back>
+</rfc>

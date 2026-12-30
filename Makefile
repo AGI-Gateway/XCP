@@ -46,6 +46,7 @@ test: ## run every test suite
 	@echo "── compiled gateway ──"   && $(PY) tests/test_fastpath.py
 	@echo "── QUIC ──"               && $(PY) tests/test_quic.py
 	@echo "── QUIC, the draft ──"    && $(PY) tests/test_xcp_quic.py
+	@echo "── agent addresses ──"    && $(PY) tests/test_agent_addresses.py
 	@echo "── adversarial ──"       && $(PY) tests/test_adversarial.py
 	@echo "── hardening ──"         && $(PY) tests/test_hardening.py
 	@echo "── shared state ──"      && $(PY) tests/test_shared.py
