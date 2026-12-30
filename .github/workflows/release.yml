@@ -176,6 +176,15 @@ jobs:
             curl -fsS "http://127.0.0.1:$port/health" | tee /dev/stderr | grep -q '"ok": *true'
             docker rm -f "xcp-$role"
           done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: The compiled gateway must answer by TCP and by QUIC
+        run: |
+          pip install -r requirements.txt "aioquic>=1.10,<2"
+          python scripts/check-fast-image.py \
+            "${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}"
+
       - name: The gateway must START with its security controls ON
         # The mirror of the check below: the production profile requires XCP_SECURITY=1.
         run: |

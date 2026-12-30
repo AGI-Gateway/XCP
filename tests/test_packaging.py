@@ -24,7 +24,7 @@ ENTRYPOINT = ROOT / "entrypoint.sh"
 def _copied_dirs() -> set[str]:
     out = set()
     for line in DOCKERFILE.read_text().splitlines():
-        m = re.match(r"COPY\s+(\S+)/\s+/app/", line.strip())
+        m = re.match(r"COPY\s+(?:--from=fast\s+/)?(\S+)/\s+/app/", line.strip())
         if m:
             out.add(m.group(1).strip("/"))
     return out
@@ -484,6 +484,18 @@ def test_the_production_profile_does_not_require_a_chain():
         "than a registrar that vouches")
     assert "permits_production()" in src, (
         "the production guard no longer consults the registrar")
+
+
+def test_the_image_keeps_the_licences_of_what_is_compiled_in():
+    """Its stage deletes the sources of the libraries, and they are MIT and BSD: whoever gets
+    the program has to get their notices too."""
+    vendor = ROOT / "core" / "fastpath" / "vendor"
+    kept = {p.parent for p in vendor.rglob("*") if p.name.upper().startswith("LICENSE")}
+    for line in (vendor / "modules.txt").read_text().splitlines():
+        if line.startswith("# ") and " => " not in line or line.startswith("# golang.org"):
+            module = line.split()[1]
+            assert vendor / module in kept, f"no licence for {module}"
+    assert "! -iname 'LICENSE*'" in DOCKERFILE.read_text()
 
 
 def test_the_release_job_has_what_the_tests_need():
