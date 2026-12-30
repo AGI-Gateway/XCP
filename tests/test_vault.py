@@ -561,21 +561,71 @@ def test_every_entry_gets_exactly_one_category():
         assert e.category in CATEGORIES
 
 
-def test_classification_is_deterministic_and_first_match_wins():
-    from connectors.taxonomy import classify
-    assert classify("stripe-payments") == classify("stripe-payments")
+def test_a_word_inside_another_word_is_not_evidence():
+    """
+    "ide" is in provide, guide and slide; "git" is in digital; "rag" is in
+    storage. Matching fragments once filed 731 servers under dev-tools.
+    """
+    from connectors.taxonomy import classify, scores
+    assert scores("acme", "We provide a guide to digital slides") .get("dev-tools", 0) == 0
+    assert "knowledge-memory" not in scores("acme", "Average storage fragments")
+    assert classify("slideshot", "Slide carousels as images and video") == "media-design"
+    assert classify("sleep-guide", "Provides sleep and nutrition advice") == "health"
+
+
+def test_the_best_supported_category_wins():
+    from connectors.taxonomy import classify, scores
+    assert classify("stripe-payments") == classify("stripe-payments") == "finance-payments"
     # a postgres vector-search server lands in one place, not three
-    got = classify("pg-vector-search", "Postgres vector search for agents")
-    assert got == "data-stores", got
+    assert classify("pg-vector-search", "Postgres vector search for agents") == "data-stores"
+    # its own name says more than a list of what it works with
+    assert classify("strava-mcp", "Works with GitHub Copilot and Cursor") == "health"
+    assert classify("GoogleTasks") == "productivity"
+    # what everybody mentions decides only when there is nothing else
+    assert classify("acme", "For AI agents using Claude") == "ai-agents"
+    assert classify("acme", "Weather for AI agents using Claude, LLM prompts") == "location-weather"
+    # and nothing is made up
+    assert classify("acme", "MCP server for Acme") == "other"
+    assert scores("acme", "MCP server for Acme") == {}
 
 
-def test_unclassified_residue_stays_honest():
-    """`other` is honest residue. If it dominates, the taxonomy has stopped working."""
+def test_a_publishers_own_keywords_place_an_entry_that_says_nothing():
+    from connectors.taxonomy import classify, CATEGORIES, PUBLISHER_TAGS
+    assert classify("acme", "MCP server for Acme", ["hotel", "booking"]) == "travel-transport"
+    assert classify("acme", "Public API for acme.com.", ["transport"]) == "travel-transport"
+    assert set(PUBLISHER_TAGS.values()) <= set(CATEGORIES)
+
+
+def test_every_category_is_used_and_other_is_only_what_nobody_can_place():
+    from collections import Counter
     from connectors import GlobalCatalog
+    from connectors.taxonomy import CATEGORIES
     c = GlobalCatalog(); c.load_curated(); c.load_snapshot()
     cats = c.categories()
+    assert set(cats) == set(CATEGORIES)
     total = sum(v["total"] for v in cats.values())
-    assert cats.get("other", {}).get("total", 0) / total < 0.25
+    assert cats["other"]["total"] / total < 0.02
+    for v in cats.values():
+        assert v["total"] == v["routable"] + v["wrappable"] + v["installable"]
+    assert Counter(e.category for e in c.curated)["other"] == 0
+
+
+def test_the_snapshot_and_the_tables_follow_the_rules():
+    """A change to the rules has to reach the catalog and the pages that count it."""
+    import pathlib, subprocess
+    root = pathlib.Path(__file__).resolve().parent.parent
+    r = subprocess.run([sys.executable, str(root / "scripts" / "classify-catalog.py"),
+                        "--check"], capture_output=True, text=True, cwd=root)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_page_names_the_category_of_each_curated_service():
+    import pathlib, re
+    from connectors import load_catalog
+    page = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "connectors.md").read_text()
+    for e in load_catalog():
+        row = re.search(rf"^\| \[{re.escape(e.name)}\]\([^|]*\) \| `([\w-]+)`", page, re.M)
+        assert row and row[1] == e.category, (e.name, row and row[1], e.category)
 
 
 def test_category_is_not_a_trust_signal():

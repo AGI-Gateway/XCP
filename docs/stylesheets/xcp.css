@@ -111,3 +111,9 @@
 /* lattice grid used on the trust page */
 .xcp-lattice td:first-child { font-family: 'Space Mono', monospace; color: var(--xcp-violet); }
 .xcp-lattice td strong { color: #eef2ff; }
+
+/* Names in tables break at their hyphens, never in the middle of a word. */
+.md-typeset table:not([class]) td code {
+  word-break: normal;
+  overflow-wrap: normal;
+}

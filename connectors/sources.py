@@ -451,7 +451,7 @@ class GlobalCatalog:
         from .taxonomy import classify
         for e in norm(doc, source):
             if e.category == "other":
-                e.category = classify(e.id, e.description, e.tags)
+                e.category = classify(f"{e.id} {e.name}", e.description, e.tags)
             if e.kind == EndpointKind.ROUTABLE:
                 if not e.endpoint_url.startswith("https://") or not e.host:
                     continue
@@ -557,13 +557,14 @@ class GlobalCatalog:
         """Counts per category, split by what is actually reachable today."""
         from collections import defaultdict
         agg: dict[str, dict[str, int]] = defaultdict(
-            lambda: {"total": 0, "routable": 0, "installable": 0, "curated": 0})
+            lambda: {"total": 0, "routable": 0, "wrappable": 0, "installable": 0,
+                     "curated": 0})
         for c in self.curated:
             cat = getattr(c, "category", "other")
             agg[cat]["total"] += 1; agg[cat]["routable"] += 1; agg[cat]["curated"] += 1
         for e in self.ingested.values():
             agg[e.category]["total"] += 1
-            agg[e.category]["routable" if e.routable else "installable"] += 1
+            agg[e.category]["routable" if e.routable else e.kind.value] += 1
         return dict(sorted(agg.items(), key=lambda kv: -kv[1]["total"]))
 
     def export(self) -> dict[str, Any]:

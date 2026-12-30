@@ -1,0 +1,144 @@
+# Changelog
+
+Format follows [Keep a Changelog](https://keepachangelog.com/). Until 1.0, minor versions
+may break.
+
+## [Unreleased]
+
+### Added
+
+- **A third Internet-Draft: addresses for running agents** that show who answers for them. A fixed
+  number of bits is used again in each epoch, so there is no end to them. With a reference and
+  tests. For IPv6 as it is, and for the proposed IPv8. [Drafts](https://github.com/AGI-Gateway/XCP/blob/main/rfc/README.md)
+- **Sixteen new catalog categories**, 35 in all, among them health, education, government and law,
+  networking, business operations, and tools for MCP itself. [Connectors](https://github.com/AGI-Gateway/XCP/blob/main/connectors/README.md)
+- `scripts/classify-catalog.py` puts entries in their category and writes the tables in the docs.
+  A test fails when either is out of date.
+- `xcp catalog --categories` counts wrappable APIs on their own.
+
+### Changed
+
+- **`other` went from 1,591 catalog entries to 68.** Two categories have new names:
+  `iot-hardware` is `iot-industry`, and travel has left `location-weather` for
+  `travel-transport`.
+- **`xcp catalog --reach` holds more servers at Hearth.** Besides money, cloud and security, it
+  now keeps business systems, networks, machine control, health, public records, and servers
+  with no category out of reach of penitent agents. `--open-sensitive` still opens them.
+
+### Fixed
+
+- **Categories were matched inside other words.** "ide" matched "provide" and "git" matched
+  "digital", so 731 servers stood in `dev-tools` for that reason alone. More than half of all
+  entries have moved. A category was never a sign of trust, and no server's trust changed.
+
+## [0.3.0] — 2026-12-30
+
+The protocol and the SDKs are unchanged. SDK 0.2.2 and gateway 0.3.0 work together.
+
+### Added
+
+- **Calls over QUIC** (HTTP/3) to the compiled gateway, with `XCP_QUIC_PORT`. Off by default.
+  For agents on poor networks: the slowest calls take 25–60% less time, and a change
+  of network does not interrupt them. In a data centre there is no gain. [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/quic.md)
+- **Safeguards that come with it:** no early data, a client certificate for every connection,
+  an address that has to answer first, each call counted as a connection, and an end to
+  connections that keep dropping calls.
+- **The Internet-Draft says how XCP runs over QUIC** (Section 9.2), with a reference and tests
+  that attack it. No new version of QUIC is needed.
+- `sudo make bench-quic` compares the two on networks with delay and loss.
+- The compiled gateway reports `xcp_fast_connections`.
+
+### Changed
+
+- Both Internet-Drafts forbid early data, and cite RFC 9846, which has replaced RFC 8446.
+- The Python gateway refuses to start with `XCP_QUIC_PORT`, which it cannot do.
+- The container image no longer holds the sources of the compiled gateway, only the program and
+  the licences of the libraries in it.
+- The release starts the compiled gateway from the published image and calls it over TCP and QUIC.
+  Before, it started the other three roles only.
+
+### Fixed
+
+- `python tests/test_fastpath.py` without Go says that it was skipped, and does not fail.
+
+## [0.2.2] — 2026-12-28
+
+No change to the gateway or the protocol.
+
+### Changed
+
+- New npm versions are staged by the release workflow and wait for a maintainer's approval on
+  npm. The workflow can no longer publish one by itself.
+
+### Fixed
+
+- The release workflow installs Redis, which its tests need. Without it 0.2.1 was tagged and
+  never published.
+
+## [0.2.0] — 2026-12-28
+
+### Added
+
+- **A compiled gateway** (`ROLE=fast`), in Go. About 7 times the calls per second of the Python
+  one on one core, on every core it is given, and several share the agents between them. It
+  refuses to start with settings it cannot enforce. [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/compiled-gateway.md)
+- **Ordinary MCP** at `/mcp` and `/mcp/{server}`, for clients and servers of the 2026-07-28
+  revision and the older ones.
+- **Post-quantum signatures, TLS and sealed credentials**, each together with the classical
+  scheme. `XCP_PQ=require` refuses anything less. [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/post-quantum.md)
+- **Purposes and the three tiers** Hell, Hearth and Heaven, and Heaven's proof on every call
+  with Entra or another OAuth provider. [Purpose](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md), [Heaven](https://github.com/AGI-Gateway/XCP/blob/main/docs/heaven.md)
+- **Brakes:** approval of one exact call, running budgets, safe retries and a loop breaker.
+  [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/brakes.md)
+- **A tamper-evident journal** with one trace per workflow, alerts, and export to a security
+  tool. [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md)
+- **Approved tools** (`XCP_TOOL_PINS`), and one production template with every control on.
+  [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/production.md)
+- **Several gateways as one** through `XCP_SHARED_STATE`. [Guide](https://github.com/AGI-Gateway/XCP/blob/main/docs/scaling.md)
+- **Private federation:** declared address ranges, your own CA, clusters by signed charter, a
+  node record that does not publish your topology, delegation between datacentres, data
+  residency, and one gateway that holds a vendor's credential for the rest.
+  [Runbook](https://github.com/AGI-Gateway/XCP/blob/main/docs/runbook.md)
+- **Signed statements:** the other node signs what became of a delegated task or a relayed call.
+- **Registrars:** a certificate authority or an identity provider can vouch for agents. No chain
+  is needed.
+- `XCP_SEALED_CREDENTIALS_ONLY` and `XCP_REQUIRE_RETRY_KEY`. Both are off by default.
+- Two Internet-Drafts, and a codec with test vectors for the second. [rfc/](https://github.com/AGI-Gateway/XCP/blob/main/rfc/README.md)
+
+### Changed
+
+- **XCP stands for eXtended Control Protocol.** Settings, headers, packages, signed messages and
+  `xcp` commands keep their names.
+- **A mandate must be signed** by a delegator the operator lists in `XCP_MANDATE_SIGNERS`, and
+  must name its agent. Sign older ones again.
+- **Policy applies to every path that acts:** calls, relayed calls, delegations and tool chains.
+  A `[costly]` rule needs a person's approval unless it names an `undo`.
+- **Delegation tickets and request credentials work once.**
+- **The production profile requires** `XCP_JOURNAL`, `XCP_MANDATE_SIGNERS`, and `XCP_BRAKES_DB`
+  with a policy.
+- **Administrative endpoints need `XCP_ADMIN_TOKEN`**, on the gateway and the verifier.
+- **The libraries need to be told whose key is whose:**
+
+  | Call | Now needs |
+  |---|---|
+  | `trustfirewall.verify` | `expected_signer=` |
+  | `TrustFirewall.decide` | `trust_agent(…)` first, and `peer_footprint=` |
+  | `verify_chain` | `keys={"sponsor": …}` |
+  | `open_escrow` | `payee_address=` and `payer_address=`; the payer signs with `accept_receipt` |
+
+- **Wrappers made with `xcp wrap` must be generated again.**
+
+### Security
+
+- Without a policy, or without the signature library, the answer is no.
+- Peers are reached at the address that was checked, whatever their name says a moment later.
+- Request bodies, slow requests, open connections and calls in flight are capped.
+- A revocation survives restarts and every spelling of the footprint.
+- Errors do not name internal hosts to callers.
+- The JavaScript client does not repeat a tool call whose answer was lost.
+
+## [0.1.0] — 2026-10-11
+
+First signed release: the Python gateway, verifier and server, the trust lattice, the Trust
+Firewall and receipts libraries, federation between nodes, the conformance suite, the Node
+gateways, the connector catalogue, the `xcp` command and the SDK contract.

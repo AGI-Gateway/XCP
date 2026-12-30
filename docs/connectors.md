@@ -4,8 +4,8 @@ Two halves, because a global catalog cannot be a folder of hand-written YAML:
 
 | | what it is | size |
 |---|---|---|
-| `https://github.com/AGI-Gateway/XCP/tree/main/connectors/catalog/*.yaml` | curated, verified, promotable | dozens |
-| `snapshot/servers.json` | long tail: awesome-lists, npm **and public API specs** | **7,027** |
+| `catalog/*.yaml` | curated, verified, promotable | dozens |
+| `snapshot/servers.json` | long tail: awesome-lists, npm **and public API specs** | **9,555** |
 | `sources.py` | live crawl of upstreams and peer nodes | unbounded |
 
 ## Promotion is always local
@@ -136,40 +136,114 @@ server claims to do. Only verification tells you whether to believe it.**
 
 ### By category
 
-| category | total | routable | installable | covers |
-|---|---:|---:|---:|---|
-| `dev-tools` | 1,611 | 35 | 1,576 | Coding, version control, CI and IDE integration |
-| `other` | 1,591 | 12 | 1,579 | Everything not yet classified |
-| `cloud-infra` | 1,269 | 9 | 1,260 | Cloud platforms, containers, IaC and deployment |
-| `finance-payments` | 757 | 33 | 724 | Payments, trading, accounting and crypto |
-| `ai-agents` | 695 | 10 | 685 | Agent frameworks, orchestration, LLM and prompt tooling |
-| `data-stores` | 648 | 11 | 637 | Databases, warehouses and vector stores |
-| `security` | 436 | 11 | 425 | Security, compliance, secrets and vulnerability work |
-| `science-research` | 342 | 2 | 340 | Papers, bio, chem, maths and scientific computing |
-| `media-design` | 334 | 5 | 329 | Images, audio, video, 3D and design tools |
-| `communication` | 259 | 5 | 254 | Chat, email, calendar and meetings |
-| `productivity` | 248 | 4 | 244 | Docs, tasks, projects and knowledge workspaces |
-| `observability` | 228 | 7 | 221 | Monitoring, logging, tracing and incident response |
-| `browsing-scraping` | 227 | 7 | 220 | Browsers, crawlers, scrapers and web fetch |
-| `knowledge-memory` | 218 | 6 | 212 | RAG, embeddings, knowledge graphs and agent memory |
-| `location-weather` | 201 | 6 | 195 | Maps, geospatial, weather and travel |
-| `search-web` | 199 | 8 | 191 | Search engines, news and general web lookup |
-| `crm-sales` | 116 | 6 | 110 | CRM, marketing and customer support |
-| `ecommerce` | 97 | 0 | 97 | Storefronts, orders, inventory and marketplaces |
-| `iot-hardware` | 56 | 1 | 55 | Devices, sensors, robotics and embedded systems |
-| `gaming` | 44 | 1 | 43 | Games, engines and virtual worlds |
+<!-- categories:start -->
+| category | covers | total | routable | wrappable | installable |
+|---|---|---:|---:|---:|---:|
+| `cloud-infra` | Cloud platforms, containers, IaC and deployment | 1,378 | 7 | 1,051 | 320 |
+| `dev-tools` | Coding, version control, CI, testing and developer documentation | 1,055 | 7 | 114 | 934 |
+| `finance-payments` | Payments, banking, markets, accounting and crypto | 790 | 32 | 125 | 633 |
+| `media-design` | Images, audio, video, 3D, PDF and design tools | 442 | 10 | 51 | 381 |
+| `ai-agents` | Models, prompts, agent frameworks and orchestration | 435 | 7 | 10 | 418 |
+| `communication` | Chat, email, telephony and meetings | 428 | 4 | 123 | 301 |
+| `productivity` | Notes, documents, tasks, projects and office files | 405 | 7 | 34 | 364 |
+| `government-law` | Legislation, courts, public records and official statistics | 398 | 8 | 310 | 80 |
+| `data-stores` | Databases, warehouses, vector stores and data pipelines | 387 | 6 | 38 | 343 |
+| `security` | Security testing, compliance, secrets and identity | 356 | 7 | 51 | 298 |
+| `knowledge-memory` | RAG, embeddings, knowledge graphs and agent memory | 263 | 5 | 4 | 254 |
+| `mcp-tooling` | Gateways, proxies, frameworks, registries and tests for MCP itself | 250 | 8 | 11 | 231 |
+| `browsing-scraping` | Browsers, crawlers, scrapers and web fetch | 229 | 3 | 11 | 215 |
+| `system-control` | Shells, SSH, files, desktops and mobile devices | 216 | 6 | 10 | 200 |
+| `social-media` | Social networks, publishing and creators | 205 | 9 | 20 | 176 |
+| `search-web` | Search engines, news and general lookup | 189 | 3 | 30 | 156 |
+| `crm-sales` | CRM, marketing, advertising and customer support | 183 | 8 | 37 | 138 |
+| `entertainment-sport` | Music, film, books, streaming, sport and events | 172 | 3 | 78 | 91 |
+| `ecommerce` | Storefronts, orders, inventory and marketplaces | 170 | 3 | 101 | 66 |
+| `observability` | Monitoring, logging, tracing and incident response | 160 | 5 | 8 | 147 |
+| `travel-transport` | Flights, hotels, trips, transit and shipping | 136 | 9 | 72 | 55 |
+| `science-research` | Papers, biology, chemistry, mathematics and scientific computing | 130 | 1 | 7 | 122 |
+| `websites-cms` | Content management, site builders and SEO | 127 | 1 | 15 | 111 |
+| `location-weather` | Maps, geospatial data and weather | 119 | 7 | 46 | 66 |
+| `business-operations` | ERP, HR, procurement, contracts and back-office systems | 117 | 3 | 9 | 105 |
+| `analytics-bi` | Product analytics, dashboards and business intelligence | 111 | 1 | 17 | 93 |
+| `iot-industry` | Smart home, devices, robotics, energy and industry | 100 | 1 | 21 | 78 |
+| `gaming` | Games, engines and virtual worlds | 91 | 1 | 10 | 80 |
+| `automation-integration` | Workflow automation, event streams and app integration | 87 | 0 | 24 | 63 |
+| `health` | Medicine, clinical data, fitness and wearables | 87 | 2 | 6 | 79 |
+| `networking` | DNS, domains, VPNs, routers and network equipment | 86 | 1 | 24 | 61 |
+| `utilities` | Time, calculators, converters, short links and random values | 61 | 1 | 10 | 50 |
+| `language` | Translation, dictionaries and language analysis | 56 | 0 | 36 | 20 |
+| `lifestyle` | Food, home, family, faith and astrology | 51 | 3 | 2 | 46 |
+| `education` | Courses, classrooms and study tools | 38 | 0 | 7 | 31 |
+| `other` | Everything not yet classified | 68 | 0 | 5 | 63 |
+<!-- categories:end -->
 
-Categories were derived from the corpus vocabulary rather than invented and
-forced onto it. Each entry gets exactly one primary category, first-match-wins,
-so a "Postgres vector search" server lands in one place rather than three. About
-12% fall to `other` — that is honest residue, not a gap being papered over.
+Routable includes the 21 curated services. Each entry gets one category.
+
+**How an entry is placed.** Product names and the words of a field add to a
+category's score, and the highest score wins. Whole words only. The entry's own name
+counts for more than its description. Entries that say no more than "MCP server for
+X" are placed by the keywords X's publisher gave in the npm registry or its
+repository. The rules are in
+[`connectors/taxonomy.py`](https://github.com/AGI-Gateway/XCP/blob/main/connectors/taxonomy.py), and
+`python scripts/classify-catalog.py` applies them.
+
+**How often it is right.** About nine times in ten. We read 394 entries drawn at
+random and found 38 in the wrong place. The authors of the rules did the reading, so
+take it as an estimate. If you find a mistake, the fix is usually one word in the
+rules.
+
+What is still in `other` says too little about itself for anyone to place it.
+
+### Services with the most connectors
+
+<!-- services:start -->
+| category | services, and how many connectors name them |
+|---|---|
+| `cloud-infra` | Azure 672 · AWS 280 · Kubernetes 12 · Docker 11 · VMware 9 · Aliyun 8 · Google Cloud 7 · Harness 7 |
+| `dev-tools` | GitHub 39 · Jira 24 · GitLab 15 · Bitbucket 11 · Caffeine AI 8 · GraphQL 8 · npm 7 · Redmine 6 |
+| `finance-payments` | Kukapay 55 · Adyen 25 · x402 16 · Mastercard 15 · Xero 10 · Binance 7 · Solana 6 · Open Banking 5 |
+| `media-design` | Figma 12 · Mermaid 8 · ElevenLabs 5 · Unsplash 5 · Blender 3 · Canvas 3 · FFmpeg 3 · LottieFiles 3 |
+| `ai-agents` | Gemini 10 · DeepSeek 8 · Ollama 6 · OpenAI 6 · Kimi 5 · OpenRouter 5 · OpenClaw 3 · AIGNE 2 |
+| `communication` | Twilio 46 · Nexmo 19 · Slack 14 · Gmail 10 · WhatsApp 10 · Telegram 9 · Google Calendar 8 · Discord 6 |
+| `productivity` | Notion 13 · Obsidian 13 · Google Workspace 9 · Todoist 8 · Trello 8 · Apple Notes 7 · Confluence 7 · TickTick 6 |
+| `government-law` | API Setu (India) 181 · Interzoid 18 · Parliament 11 · US EPA 8 · FEC 2 · GOV.UK 2 · KRS 2 · World Bank 2 |
+| `data-stores` | MySQL 15 · Postgres 12 · Firebase 11 · SQLite 11 · BigQuery 7 · MSSQL 7 · Supabase 7 · Airflow 6 |
+| `security` | Transcend 11 · Keycloak 4 · Okta 3 · Thales 3 · 1Password 2 · OSV 2 · Semgrep 2 · Shodan 2 |
+| `knowledge-memory` | Engram 8 · Graphlit 2 · Inkeep 2 · LlamaCloud 2 · LlamaIndex 2 · Mem0 2 · Memvid 2 · NotebookLM 2 |
+| `mcp-tooling` | Postman 5 · Glama 2 · Plugged.in 2 · Toolhive 2 |
+| `browsing-scraping` | Playwright 10 · Puppeteer 8 · Import.io 5 · Selenium 4 · Apify 3 · Browser Use 3 · Firecrawl 3 · Bright Data 2 |
+| `system-control` | SSH 21 · Android 11 · Apple Shortcuts 5 · Screenpipe 3 · tmux 3 · ADB 2 · Bash 2 · Desktopcommander 2 |
+| `social-media` | YouTube 16 · Reddit 8 · LinkedIn 6 · Luminarylane 6 · Twitter 5 · Bluesky 4 · Instagram 4 · Bilibili 3 |
+| `search-web` | NYTimes 11 · SearXNG 11 · Yandex 9 · DuckDuckGo 7 · Tavily 4 · Wikipedia 4 · Exa 3 · Perplexity 3 |
+| `crm-sales` | HubSpot 15 · Salesforce 14 · Zendesk 5 · Facebook Ads 3 · Freshdesk 3 · Meta Ads 3 · AdMob 2 · AdSense 2 |
+| `entertainment-sport` | SportsDataIO 35 · Spotify 10 · NBA 8 · MLB 7 · NFL 6 · NPR 5 · BBC 4 · NHL 4 |
+| `ecommerce` | VTEX 33 · eBay 26 · Shopify 6 · Walmart 4 · WooCommerce 3 · Commercetools 2 · Content API for Shopping 2 |
+| `observability` | Datadog 7 · Sentry 6 · Langfuse 5 · VictoriaMetrics 5 · Grafana 4 · Axiom 3 · Dynatrace 3 · Prometheus 3 |
+| `travel-transport` | Amadeus 32 · Deutsche Bahn 6 · Airbnb 2 · Hetras 2 · Lufthansa 2 · Variflight 2 |
+| `science-research` | arXiv 5 · Wolfram Alpha 4 · PubMed 3 · Google Scholar 2 · Kaggle 2 · LaTeX 2 · MATLAB 2 · NASA 2 |
+| `websites-cms` | Google Search Console 7 · WordPress 6 · Substack 4 · Contentful 3 · PageSpeed 3 · Umbraco 3 · Webflow 3 · AEM 2 |
+| `location-weather` | TomTom 5 · IP2Location 3 · ArcGIS 2 |
+| `business-operations` | Odoo 4 · SAP 3 · Toggl 3 · Personio 2 · ServiceNow 2 |
+| `analytics-bi` | Power BI 6 · Google Analytics 5 · Amplitude 2 · GrowthBook 2 · JMeter 2 · LaunchDarkly 2 · Metabase 2 · Redash 2 |
+| `iot-industry` | Siemens 3 · Node-RED 2 · OPC UA 2 · Opto 22 2 · Plugwise 2 · ioBroker 2 |
+| `gaming` | Godot 9 · Unity 8 · Steam 3 · Unreal 3 · Chess 2 · Roblox 2 · TapTap 2 |
+| `health` | Strava 6 · WHOOP 5 · Garmin 4 · Apple Health 3 · Oura 3 · DICOM 2 · FHIR 2 · Fitbit 2 |
+| `automation-integration` | Apideck 15 · n8n 10 · Kafka 4 · RabbitMQ 3 · Flowcore 2 · Pub/Sub 2 |
+| `networking` | GoDaddy 9 · NetBox 3 · Cisco 2 · OPNsense 2 · Tailscale 2 · UniFi 2 · WHOIS 2 |
+| `utilities` | QRCode 2 |
+| `language` | DeepL 2 |
+| `lifestyle` | Bazi 4 · Mealie 3 |
+| `education` | Anki 7 · Brightspace 2 · Classroom 2 · LeetCode 2 |
+<!-- services:end -->
+
+Counted by name, so forks of a connector and rivals to it each count, and an API with
+several parts counts once for each part.
 
 ### Where the routable ones actually are
 
-Only **158 of 9,576** entries are reachable endpoints, and they cluster in
-`dev-tools`, `finance-payments` and `data-stores`. That is the real shape of the
-ecosystem today: a handful of hosted services and a very long tail of packages.
-`ecommerce` has none at all.
+<!-- routable:start -->
+Only **158 of the 9,555** harvested entries are endpoints an agent can connect to today. With the curated services, the most are in `finance-payments` (32), `media-design` (10), `social-media` (9). There are none in `education`, `automation-integration`, `language`. That is the real shape of the ecosystem: a handful of hosted services and a very long tail of packages.
+<!-- routable:end -->
 
 ## Tiers by authentication
 
@@ -205,8 +279,8 @@ xcp catalog --reach github,notion,stripe=payments > reach.json   # then XCP_REAC
 
 **A tier grades the credential, not the danger.** Hell is the tier penitent agents
 *can* reach, so an API-key server placed there is open to the least trusted callers.
-`--reach` therefore keeps money, cloud and security servers in Hearth even when their
-credential is weak. `--open-sensitive` turns that off.
+`--reach` therefore keeps servers that touch money, machines or people's records in
+Hearth even when their credential is weak, and those in `other` too. `--open-sensitive` turns that off.
 
 ## The curated core — 21 verified services
 
@@ -227,11 +301,11 @@ the scopes each connector declares; a live probe fills in the full list.
 | [Atlassian (Jira, Confluence, JSM, Bitbucket)](https://support.atlassian.com/rovo/docs/getting-started-with-the-atlassian-remote-mcp-server/) | `dev-tools` | **confirmed** | `https://mcp.atlassian.com/v2/mcp` | oauth2_auth_code | `jira.search_issues`, `jira.create_issue`, `confluence.search`, `confluence.create_page` |
 | [GitHub](https://docs.github.com/en/copilot/customizing-copilot/extending-copilot-chat-with-mcp) | `dev-tools` | **confirmed** | `https://api.githubcopilot.com/mcp/` | oauth2_auth_code | `github.search`, `github.read_file`, `github.create_issue`, `github.create_pull_request` |
 | [Linear](https://linear.app/docs/mcp) | `dev-tools` | unconfirmed | `https://mcp.linear.app/mcp` | oauth2_auth_code | `linear.search_issues`, `linear.create_issue` |
-| [Shopify](https://shopify.dev/docs/apps/build/storefront-mcp) | `finance-payments` | unconfirmed | `https://mcp.shopify.com/mcp` | oauth2_auth_code | `shopify.search_products`, `shopify.create_order` |
+| [Shopify](https://shopify.dev/docs/apps/build/storefront-mcp) | `ecommerce` | unconfirmed | `https://mcp.shopify.com/mcp` | oauth2_auth_code | `shopify.search_products`, `shopify.create_order` |
 | [Square](https://developer.squareup.com/docs) | `finance-payments` | unconfirmed | `https://mcp.squareup.com/mcp` | oauth2_auth_code | `square.list_payments`, `square.create_refund` |
 | [Stripe](https://docs.stripe.com/mcp) | `finance-payments` | **confirmed** | `https://mcp.stripe.com` | api_key | `stripe.list_customers`, `stripe.create_refund` |
-| [Dropbox](https://www.dropbox.com/developers/documentation) | `knowledge-memory` | unconfirmed | `https://mcp.dropbox.com/mcp` | oauth2_auth_code | `dropbox.search`, `dropbox.get_file` |
-| [Google Workspace](https://developers.google.com/workspace) | `knowledge-memory` | self-hosted | _you host it_ | oauth2_auth_code | `gworkspace.drive_search`, `gworkspace.calendar_create` |
+| [Dropbox](https://www.dropbox.com/developers/documentation) | `productivity` | unconfirmed | `https://mcp.dropbox.com/mcp` | oauth2_auth_code | `dropbox.search`, `dropbox.get_file` |
+| [Google Workspace](https://developers.google.com/workspace) | `productivity` | self-hosted | _you host it_ | oauth2_auth_code | `gworkspace.drive_search`, `gworkspace.calendar_create` |
 | [Figma](https://help.figma.com/hc/en-us/articles/32132100833559) | `media-design` | unconfirmed | `https://mcp.figma.com/mcp` | oauth2_auth_code | `figma.get_file`, `figma.list_components` |
 | [Sentry](https://docs.sentry.io/product/sentry-mcp/) | `observability` | unconfirmed | `https://mcp.sentry.dev/mcp` | oauth2_auth_code | `sentry.search_issues`, `sentry.get_event` |
 | [Asana](https://developers.asana.com/docs/using-asanas-mcp-server) | `productivity` | unconfirmed | `https://mcp.asana.com/mcp` | oauth2_auth_code | `asana.search_tasks`, `asana.create_task` |
@@ -264,7 +338,7 @@ python scripts/validate-catalog.py --routable       # probe live MCP endpoints
 
 # Per-service entries
 
-Each external service gets a declarative file in [`https://github.com/AGI-Gateway/XCP/tree/main/connectors/catalog/`](https://github.com/AGI-Gateway/XCP/tree/main/connectors/catalog/). The file
+Each external service gets a declarative file in [`catalog/`](https://github.com/AGI-Gateway/XCP/blob/main/connectors/catalog/). The file
 says where the MCP endpoint is, how to authenticate, which trust class it sits
 in, and which scopes it exposes.
 
@@ -277,7 +351,7 @@ resolved at runtime — enforced at load time and by a build-breaking test.
 connectors/
 ├── README.md
 ├── loader.py              parse · validate · register
-└── https://github.com/AGI-Gateway/XCP/tree/main/connectors/catalog/
+└── catalog/
     ├── _template.yaml     copy this to add a SaaS
     ├── github.yaml
     ├── google-workspace.yaml
@@ -344,7 +418,7 @@ required_secrets()                # what an operator must provision
 
 ## Adding a SaaS
 
-1. Copy `https://github.com/AGI-Gateway/XCP/tree/main/connectors/catalog/_template.yaml`.
+1. Copy `catalog/_template.yaml`.
 2. Fill in the endpoint, auth method and exposed scopes.
 3. Put secrets in **your** backend and reference them with `vault://`.
 4. Start at `trust.class: unknown` — reachable in observe mode, sandboxed, output

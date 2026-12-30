@@ -11,6 +11,9 @@ not destinations — see connectors/README.md.
 
     python scripts/build-snapshot.py            # from bundled/ cached sources
     python scripts/build-snapshot.py --fetch    # re-fetch upstream first
+
+Afterwards run `python scripts/classify-catalog.py --tags`, which asks where each
+entry was published for its keywords and brings the tables in the docs up to date.
 """
 import json, pathlib, sys, time, urllib.request
 
@@ -54,7 +57,7 @@ def main() -> int:
                 "id": e.id, "name": e.name, "endpoint": e.endpoint_url,
                 "install": e.install_ref, "kind": e.kind.value,
                 "description": e.description, "vendor": e.vendor, "source": name,
-                "category": classify(e.id, e.description),
+                "category": classify(f"{e.id} {e.name}", e.description),
             })
         print(f"  {name:<10} {len(entries):>5} entries")
 

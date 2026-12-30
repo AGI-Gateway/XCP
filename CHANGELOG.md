@@ -10,6 +10,26 @@ may break.
 - **A third Internet-Draft: addresses for running agents** that show who answers for them. A fixed
   number of bits is used again in each epoch, so there is no end to them. With a reference and
   tests. For IPv6 as it is, and for the proposed IPv8. [Drafts](rfc/README.md)
+- **Sixteen new catalog categories**, 35 in all, among them health, education, government and law,
+  networking, business operations, and tools for MCP itself. [Connectors](connectors/README.md)
+- `scripts/classify-catalog.py` puts entries in their category and writes the tables in the docs.
+  A test fails when either is out of date.
+- `xcp catalog --categories` counts wrappable APIs on their own.
+
+### Changed
+
+- **`other` went from 1,591 catalog entries to 68.** Two categories have new names:
+  `iot-hardware` is `iot-industry`, and travel has left `location-weather` for
+  `travel-transport`.
+- **`xcp catalog --reach` holds more servers at Hearth.** Besides money, cloud and security, it
+  now keeps business systems, networks, machine control, health, public records, and servers
+  with no category out of reach of penitent agents. `--open-sensitive` still opens them.
+
+### Fixed
+
+- **Categories were matched inside other words.** "ide" matched "provide" and "git" matched
+  "digital", so 731 servers stood in `dev-tools` for that reason alone. More than half of all
+  entries have moved. A category was never a sign of trust, and no server's trust changed.
 
 ## [0.3.0] — 2026-12-30
 

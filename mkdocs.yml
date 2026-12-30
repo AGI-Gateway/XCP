@@ -83,7 +83,7 @@ nav:
       - Receipts & settlement: receipts.md
       - Discovery & publishing: discovery.md
       - Providers — extend XCP: providers.md
-      - SaaS connectors: connectors.md
+      - SaaS connectors by category: connectors.md
       - Vault & authentication: vault.md
   - Operate:
       - Security model: security.md
@@ -103,6 +103,8 @@ nav:
       - Contributing: contributing.md
       - Governance: governance.md
       - Roadmap: roadmap.md
+      - Changelog: changelog.md
+      - Internet-Drafts: drafts.md
 
 extra:
   social:
