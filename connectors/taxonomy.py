@@ -356,6 +356,9 @@ CATEGORY_RULES: list[tuple[str, str, str, str]] = [
 
 FALLBACK = ("other", "Everything not yet classified")
 
+#: Old names that scripts and saved snapshots may still use.
+RENAMED = {"iot-hardware": "iot-industry"}
+
 CATEGORIES: dict[str, str] = {cid: desc for cid, desc, _, _ in CATEGORY_RULES}
 CATEGORIES[FALLBACK[0]] = FALLBACK[1]
 
@@ -484,9 +487,14 @@ def product_names(category: str) -> list[tuple[str, re.Pattern[str]]]:
             if w not in _WEAK or w in _CLEAR_IN_A_NAME]
 
 
+def current(category: str) -> str:
+    """The name a category has now, if it had another before."""
+    return RENAMED.get(category, category)
+
+
 def describe(category: str) -> str:
-    return CATEGORIES.get(category, FALLBACK[1])
+    return CATEGORIES.get(current(category), FALLBACK[1])
 
 
-__all__ = ["classify", "scores", "describe", "product_names", "CATEGORIES", "CATEGORY_RULES",
+__all__ = ["classify", "scores", "current", "describe", "product_names", "CATEGORIES", "CATEGORY_RULES",
            "PUBLISHER_TAGS", "FALLBACK"]
