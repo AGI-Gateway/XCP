@@ -1,0 +1,178 @@
+name: rehearse-release
+'on':
+  push:
+    branches:
+    - trial/rehearse-0.3.1
+permissions:
+  contents: read
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ${{ github.repository_owner }}/xcp
+jobs:
+  test:
+    name: Tests must pass before anything is published
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.27'
+        cache-dependency-path: core/fastpath/go.sum
+    - run: |
+        pip install -r requirements.txt pytest "aioquic>=1.10,<2"
+        npm ci --ignore-scripts --prefix core/gateway-ts
+        # Used by the shared-state tests, which fail in CI without it.
+        command -v redis-server || { sudo apt-get update -q && sudo apt-get install -yq redis-server; }
+    - run: make test
+  ports:
+    name: SDK ports must reproduce the vectors
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.22'
+        cache: false
+    - run: pip install -r requirements.txt
+    - name: The contract must match its sources
+      run: python scripts/generate-sdk-contract.py --check
+    - name: Python port
+      run: python -m sdk
+    - name: TypeScript port
+      run: node sdk/typescript/vectors.mjs && node sdk/typescript/client.test.mjs
+    - name: Go port
+      working-directory: sdk/go
+      run: go test ./...
+  image:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Resolve the image reference in lowercase
+      id: img
+      run: |
+        echo "image=${REGISTRY}/$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+    - uses: docker/setup-qemu-action@v3
+    - uses: docker/setup-buildx-action@v3
+    - name: Build both platforms, push nothing
+      id: build
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: false
+        cache-to: type=gha,mode=max
+        cache-from: type=gha
+    - uses: docker/build-push-action@v6
+      with:
+        context: .
+        load: true
+        tags: rehearse:x
+        cache-from: type=gha
+    - name: Every role must actually start
+      run: |
+        for role in gateway server verifier; do
+          port=$([ "$role" = gateway ] && echo 8080 || { [ "$role" = server ] && echo 9001 || echo 8500; })
+          docker run -d --name "xcp-$role" -e ROLE=$role -p $port:$port \
+            "rehearse:x"
+          for i in $(seq 1 30); do
+            curl -fsS "http://127.0.0.1:$port/health" && break || sleep 2
+          done
+          curl -fsS "http://127.0.0.1:$port/health" | tee /dev/stderr | grep -q '"ok": *true'
+          docker rm -f "xcp-$role"
+        done
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: The compiled gateway must answer by TCP and by QUIC
+      run: |
+        pip install -r requirements.txt "aioquic>=1.10,<2"
+        python scripts/check-fast-image.py rehearse:x
+    - name: What of the sources is left, and how large it is
+      run: |
+        docker run --rm --entrypoint sh rehearse:x -c 'find /app/core/fastpath -type f; du -sh /app/core'
+        docker image ls rehearse:x
+    - name: The program for the other processor is there too
+      run: |
+        docker buildx build --platform linux/arm64 --load -t rehearse:arm -q .
+        docker run --rm --platform linux/arm64 --entrypoint sh rehearse:arm -c 'head -c 20 /app/core/fastpath/xcp-fast | od -An -tx1; XCP_X=1 /app/core/fastpath/xcp-fast /nonexistent; echo "ran, exit $?"'
+    - name: The gateway must START with its security controls ON
+      run: |
+        docker run -d --name xcp-sec -e ROLE=gateway -e XCP_SECURITY=1 -p 8080:8080 \
+          "rehearse:x"
+        for i in $(seq 1 30); do
+          curl -fsS "http://127.0.0.1:8080/health" && break || sleep 2
+        done
+        curl -fsS "http://127.0.0.1:8080/health" | tee /dev/stderr | grep -q '"ok": *true'
+        docker rm -f xcp-sec
+    - name: The gateway must refuse to start without its abuse controls
+      run: "if docker run --rm -e ROLE=gateway -e XCP_RATE_LIMIT=1 \\\n     --entrypoint python \"rehearse:x\" \\\n     -c \"import sys;sys.modules['trustfirewall']=None;import core.gateway.xcp_gateway\"; then\n  echo \"gateway started without abuse controls \u2014 refusing to release\" >&2\n  exit 1\nfi\n"
+  pypi:
+    name: Publish to PyPI
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install build
+    - name: Build the sdist and wheel
+      run: python -m build
+    - name: The wheel must install with no dependencies and run
+      run: |
+        python -m venv /tmp/v
+        /tmp/v/bin/pip install --quiet dist/*.whl
+        installed=$(/tmp/v/bin/pip list --format=freeze | grep -vc '^pip==')
+        if [ "$installed" != "1" ]; then
+          echo "base install pulled dependencies:" >&2
+          /tmp/v/bin/pip list --format=freeze >&2
+          exit 1
+        fi
+        /tmp/v/bin/xcp tier --table > /dev/null
+        /tmp/v/bin/xcp catalog --categories
+        /tmp/v/bin/xcp catalog --reach github,stripe
+        /tmp/v/bin/python -m sdk
+    - run: pip install -q twine && twine check --strict dist/* && ls -l dist
+  npm:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        registry-url: https://registry.npmjs.org
+    - name: The published version must match the tag
+      run: |
+        tag="0.3.1"
+        pkg=$(node -p "require('./package.json').version")
+        if [ "$tag" != "$pkg" ]; then
+          echo "tag $tag != package.json $pkg" >&2
+          exit 1
+        fi
+      env:
+        GITHUB_REF_NAME_X: v0.3.1
+    - name: The port must reproduce the vectors from the package itself
+      run: npm test
+    - name: Stage it with provenance, for a person to approve
+      run: |
+        npm --version
+        node -e 'const [a,b]=process.argv[1].split(".").map(Number);
+          if (a<11||(a===11&&b<15)) {console.error("npm "+process.argv[1]+" cannot stage; 11.15 or later is needed");process.exit(1)}' "$(npm --version)"
+        npm stage publish --dry-run --access public
