@@ -510,6 +510,63 @@ def test_the_release_job_has_what_the_tests_need():
         assert need in ci and need in job, f"the release job lacks {need}"
 
 
+def _without_yaml(code: str, *argv: str):
+    """Run as the base install does, which brings no PyYAML."""
+    import subprocess
+    return subprocess.run([sys.executable, "-c", "import sys; sys.modules['yaml'] = None\n" + code,
+                           *argv], capture_output=True, text=True, cwd=ROOT)
+
+
+def test_the_catalog_opens_in_an_install_without_dependencies():
+    """`xcp catalog` ended in a traceback after a plain pip install, up to 0.3.0."""
+    cli = "from cli.xcp.main import main; sys.exit(main(sys.argv[1:]))"
+    for args in ([], ["--categories"], ["--category", "health"], ["--search", "stripe"],
+                 ["--auth-tiers"], ["--reach", "github,stripe"]):
+        r = _without_yaml(cli, "catalog", *args)
+        assert r.returncode == 0 and r.stdout.strip(), (args, r.stderr[-300:])
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+    wheel = release.split("The wheel must install with no dependencies and run")[1].split("- name:")[0]
+    assert "xcp catalog" in wheel, "the release does not try the catalog from the wheel"
+
+
+def test_the_copy_says_what_the_files_say():
+    import json
+    from connectors import authtier, load_catalog
+    show = ("import json; from connectors import load_catalog, authtier\n"
+            "p = authtier.placements()\n"
+            "print(json.dumps([[e.to_dict(), e.category, p[e.id]] for e in load_catalog()]))")
+    r = _without_yaml(show)
+    assert r.returncode == 0, r.stderr[-300:]
+    places = authtier.placements()
+    assert json.loads(r.stdout) == json.loads(json.dumps(
+        [[e.to_dict(), e.category, places[e.id]] for e in load_catalog()]))
+
+
+def test_a_changed_file_is_never_answered_from_the_copy():
+    """Somebody who raises a connector's floor must not get the old one back in silence."""
+    code = """
+import pathlib, shutil, tempfile
+from connectors import loader
+d = pathlib.Path(tempfile.mkdtemp()).resolve()
+for f in loader.CATALOG_DIR.glob("*.yaml"):
+    shutil.copy(f, d)
+loader.CATALOG_DIR = d
+assert len(loader.load_catalog()) == 21
+for change in (lambda: (d / "own.yaml").write_text("id: own"),
+               lambda: (d / "stripe.yaml").write_text(
+                   (d / "stripe.yaml").read_text().replace("A2xH2", "A0xH0"))):
+    change()
+    try:
+        loader.load_catalog(d)
+        sys.exit("read a file it cannot know")
+    except loader.CatalogError as e:
+        assert "pip install pyyaml" in str(e), e
+    (d / "own.yaml").unlink(missing_ok=True)
+"""
+    r = _without_yaml(code)
+    assert r.returncode == 0, r.stderr[-400:]
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

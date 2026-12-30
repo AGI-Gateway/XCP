@@ -1,0 +1,949 @@
+{
+ "airtable.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://airtable.com/developers/web/api/oauth-reference",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/airtable#client_id",
+     "client_secret": "vault://env/connectors/airtable#client_secret"
+    },
+    "token_lifetime": 3600
+   },
+   "description": "Airtable via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.airtable.com/mcp"
+   },
+   "id": "airtable",
+   "maintainer": "anonymous",
+   "name": "Airtable",
+   "scopes_exposed": [
+    "mcp:tools/airtable.list_records",
+    "mcp:tools/airtable.create_record"
+   ],
+   "tags": [
+    "database",
+    "productivity"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Formagrid, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "b2c127a601d979944164d150b02f59f165993696aa7058a04a04605c2c28b308"
+ },
+ "asana.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/asana#client_id",
+     "client_secret": "vault://env/connectors/asana#client_secret"
+    },
+    "token_lifetime": 3600
+   },
+   "description": "Asana via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.asana.com/mcp"
+   },
+   "id": "asana",
+   "maintainer": "anonymous",
+   "name": "Asana",
+   "scopes_exposed": [
+    "mcp:tools/asana.search_tasks",
+    "mcp:tools/asana.create_task"
+   ],
+   "tags": [
+    "project",
+    "productivity"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Asana, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "b4c200b35d86bbff28e95975e4cd8a8c19d38ec9a8612f7bdbd55a1953b9ee60"
+ },
+ "atlassian.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://community.developer.atlassian.com/t/oauth-3lo-refresh-tokens/91140",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/atlassian#client_id",
+     "client_secret": "vault://env/connectors/atlassian#client_secret"
+    },
+    "token_lifetime": 3600
+   },
+   "description": "Atlassian (Jira, Confluence, JSM, Bitbucket) via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.atlassian.com/v2/mcp"
+   },
+   "id": "atlassian",
+   "maintainer": "anonymous",
+   "name": "Atlassian (Jira, Confluence, JSM, Bitbucket)",
+   "notes": "OAuth 2.1 or API token. The legacy SSE endpoint (/v1/sse) stopped working on 30 June 2026 \u2014 Streamable HTTP only. API-token auth needs an org admin to enable it, and is required for Jira Service Management tools. Access is limited to what the user can already see.\n",
+   "scopes_exposed": [
+    "mcp:tools/jira.search_issues",
+    "mcp:tools/jira.create_issue",
+    "mcp:tools/confluence.search",
+    "mcp:tools/confluence.create_page"
+   ],
+   "tags": [
+    "devtools",
+    "itsm",
+    "knowledge"
+   ],
+   "trust": {
+    "class": "probed",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH2"
+   },
+   "vendor": "Atlassian",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://github.com/atlassian/atlassian-mcp-server",
+    "status": "confirmed"
+   }
+  },
+  "sha256": "f1d68648f980e97bbfff47cc2402eb754c75a262f8c0ebb369df9e2ec77e405e"
+ },
+ "aws.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://aws.amazon.com/blogs/security/introducing-oauth-support-for-aws-mcp-server/",
+    "method": "oauth2_client_creds",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/aws#client_id",
+     "client_secret": "vault://env/connectors/aws#client_secret"
+    },
+    "token_lifetime": "short"
+   },
+   "description": "Amazon Web Services via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.aws.amazon.com/mcp"
+   },
+   "id": "aws",
+   "maintainer": "anonymous",
+   "name": "Amazon Web Services",
+   "notes": "The managed server went GA on 6 May 2026 fronting 15,000+ AWS API operations. That is an enormous blast radius: scope the IAM role hard and require A2xH2 for anything mutating.\n",
+   "scopes_exposed": [
+    "mcp:tools/aws.describe_resources",
+    "mcp:tools/aws.invoke_operation"
+   ],
+   "tags": [
+    "cloud",
+    "infrastructure"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Amazon.com, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "261ddd6e0a5943da1b719cd3b396e3d4ac849678ad6ef319f22dad8e291055f7"
+ },
+ "cloudflare.yaml": {
+  "data": {
+   "auth": {
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/cloudflare#client_id",
+     "client_secret": "vault://env/connectors/cloudflare#client_secret"
+    }
+   },
+   "description": "Cloudflare via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.cloudflare.com/mcp"
+   },
+   "id": "cloudflare",
+   "maintainer": "anonymous",
+   "name": "Cloudflare",
+   "notes": "Infrastructure control plane \u2014 a mutating call can take a site offline.\n",
+   "scopes_exposed": [
+    "mcp:tools/cloudflare.list_zones",
+    "mcp:tools/cloudflare.purge_cache"
+   ],
+   "tags": [
+    "cloud",
+    "infrastructure"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Cloudflare, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "fe22404695662915b5271c2590b237601b74508db3fc7d203d69566c7b6c7ba0"
+ },
+ "databricks.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m",
+    "method": "oauth2_client_creds",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/databricks#client_id",
+     "client_secret": "vault://env/connectors/databricks#client_secret"
+    },
+    "token_lifetime": 3600
+   },
+   "description": "Databricks via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://<your-workspace>.cloud.databricks.com/mcp"
+   },
+   "id": "databricks",
+   "maintainer": "anonymous",
+   "name": "Databricks",
+   "notes": "No vendor-hosted public endpoint confirmed. Run it against your own workspace and replace the placeholder host.\n",
+   "scopes_exposed": [
+    "mcp:tools/databricks.run_query",
+    "mcp:tools/databricks.list_catalogs"
+   ],
+   "tags": [
+    "data",
+    "analytics"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Databricks, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "",
+    "status": "self_hosted"
+   }
+  },
+  "sha256": "43765f35494efb7f1a0a146957dec07ba617c884c81499e49f754ab87e22d0a9"
+ },
+ "dropbox.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://community.dropbox.com/en/discussion/554402/is-dropbox-access-tokenwill-expire-after-some-time",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/dropbox#client_id",
+     "client_secret": "vault://env/connectors/dropbox#client_secret"
+    },
+    "token_lifetime": 14400
+   },
+   "description": "Dropbox via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.dropbox.com/mcp"
+   },
+   "id": "dropbox",
+   "maintainer": "anonymous",
+   "name": "Dropbox",
+   "scopes_exposed": [
+    "mcp:tools/dropbox.search",
+    "mcp:tools/dropbox.get_file"
+   ],
+   "tags": [
+    "storage"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Dropbox, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "48c55f5c96292aa125a7876be408ddc02b0f0f2efc28472f91e9f5cd27b51098"
+ },
+ "figma.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developers.figma.com/docs/rest-api/oauth-apps/",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/figma#client_id",
+     "client_secret": "vault://env/connectors/figma#client_secret"
+    },
+    "token_lifetime": 7776000
+   },
+   "description": "Figma via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.figma.com/mcp"
+   },
+   "id": "figma",
+   "maintainer": "anonymous",
+   "name": "Figma",
+   "scopes_exposed": [
+    "mcp:tools/figma.get_file",
+    "mcp:tools/figma.list_components"
+   ],
+   "tags": [
+    "design"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Figma, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "ad5253f470fc0f7278f3cf3dce6bf7bb23b4a49906f48cc4c8504a2d9f0c0193"
+ },
+ "github.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types",
+    "method": "oauth2_auth_code",
+    "scopes": [
+     "repo",
+     "read:org",
+     "workflow"
+    ],
+    "secrets": {
+     "client_id": "vault://env/connectors/github#client_id",
+     "client_secret": "vault://env/connectors/github#client_secret"
+    },
+    "token_lifetime": "never"
+   },
+   "description": "GitHub via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://api.githubcopilot.com/mcp/"
+   },
+   "id": "github",
+   "maintainer": "anonymous",
+   "name": "GitHub",
+   "notes": "Prefer a GitHub App with short-lived installation tokens over a classic PAT with broad scopes. OAuth tokens do not expire by default.\n",
+   "scopes_exposed": [
+    "mcp:tools/github.search",
+    "mcp:tools/github.read_file",
+    "mcp:tools/github.create_issue",
+    "mcp:tools/github.create_pull_request"
+   ],
+   "tags": [
+    "devtools",
+    "scm"
+   ],
+   "trust": {
+    "class": "probed",
+    "min_tier": "A0xH0",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "GitHub, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "status": "confirmed"
+   }
+  },
+  "sha256": "7a51d767541cb709c0f33f82ff79b0d4c155b74b6932a370805433b68ed63cfd"
+ },
+ "google-workspace.yaml": {
+  "data": {
+   "auth": {
+    "method": "oauth2_auth_code",
+    "scopes": [
+     "https://www.googleapis.com/auth/drive.readonly"
+    ],
+    "secrets": {
+     "client_id": "vault://env/connectors/google-workspace#client_id",
+     "client_secret": "vault://env/connectors/google-workspace#client_secret"
+    }
+   },
+   "description": "Google Workspace via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://<your-operator-host>/google-workspace/mcp"
+   },
+   "id": "google-workspace",
+   "maintainer": "anonymous",
+   "name": "Google Workspace",
+   "notes": "No single vendor-hosted MCP endpoint for Workspace as a whole. Domain-wide delegation grants access to every user in the tenant \u2014 prefer per-user consent and readonly scopes.\n",
+   "scopes_exposed": [
+    "mcp:tools/gworkspace.drive_search",
+    "mcp:tools/gworkspace.calendar_create"
+   ],
+   "tags": [
+    "productivity",
+    "storage",
+    "email"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH2"
+   },
+   "vendor": "Google LLC",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "",
+    "status": "self_hosted"
+   }
+  },
+  "sha256": "78f5b69465438bc48601f91225b3316e3396fc96a76ffc0db5163af31b2d7d1f"
+ },
+ "hubspot.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developers.hubspot.com/docs/api-reference/latest/authentication/manage-oauth-tokens",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/hubspot#client_id",
+     "client_secret": "vault://env/connectors/hubspot#client_secret"
+    },
+    "token_lifetime": 1800
+   },
+   "description": "HubSpot via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.hubspot.com"
+   },
+   "id": "hubspot",
+   "maintainer": "anonymous",
+   "name": "HubSpot",
+   "notes": "Public beta at the time of writing. OAuth 2.0. A read-only mode is available \u2014 prefer it unless the task genuinely needs writes.\n",
+   "scopes_exposed": [
+    "mcp:tools/hubspot.search_crm",
+    "mcp:tools/hubspot.get_contact",
+    "mcp:tools/hubspot.update_deal"
+   ],
+   "tags": [
+    "crm",
+    "sales"
+   ],
+   "trust": {
+    "class": "probed",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH2"
+   },
+   "vendor": "HubSpot, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.servicenow.com/docs/r/t2jQMKLZFp9AGt3V12O7mQ/HGYvUIRpTf9W5Ir9DiYpfg",
+    "status": "confirmed"
+   }
+  },
+  "sha256": "07367c1da29b7067d9c6ab936ea4e1f40d13acdb2d90a363e2d07097f8f13a2e"
+ },
+ "linear.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://linear.app/developers/oauth-2-0-authentication",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/linear#client_id",
+     "client_secret": "vault://env/connectors/linear#client_secret"
+    },
+    "token_lifetime": 86400
+   },
+   "description": "Linear via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.linear.app/mcp"
+   },
+   "id": "linear",
+   "maintainer": "anonymous",
+   "name": "Linear",
+   "scopes_exposed": [
+    "mcp:tools/linear.search_issues",
+    "mcp:tools/linear.create_issue"
+   ],
+   "tags": [
+    "devtools",
+    "project"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Linear Orbit, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "7d3563b5ca321cb7711383428b2f4c59ae1fa4733eeebe76534422bd3ad8f5d8"
+ },
+ "notion.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developers.notion.com/guides/mcp/build-mcp-client",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/notion#client_id",
+     "client_secret": "vault://env/connectors/notion#client_secret"
+    },
+    "token_lifetime": 28800
+   },
+   "description": "Notion via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.notion.com/mcp"
+   },
+   "id": "notion",
+   "maintainer": "anonymous",
+   "name": "Notion",
+   "notes": "Official remote server. OAuth 2.1. Point at mcp.notion.com rather than a third-party wrapper of the Notion API.\n",
+   "scopes_exposed": [
+    "mcp:tools/notion.search",
+    "mcp:tools/notion.fetch",
+    "mcp:tools/notion.create_pages",
+    "mcp:tools/notion.update_page"
+   ],
+   "tags": [
+    "productivity",
+    "knowledge"
+   ],
+   "trust": {
+    "class": "probed",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Notion Labs",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://docs.stacklok.com/toolhive/guides-mcp/notion-remote",
+    "status": "confirmed"
+   }
+  },
+  "sha256": "e902b79ea7e210878921a100423a6d3fdd6a9a79fb2cdc2aebebbf41747993e0"
+ },
+ "salesforce.yaml": {
+  "data": {
+   "auth": {
+    "method": "oauth2_auth_code",
+    "scopes": [
+     "api",
+     "refresh_token"
+    ],
+    "secrets": {
+     "client_id": "vault://env/connectors/salesforce#client_id",
+     "client_secret": "vault://env/connectors/salesforce#client_secret"
+    }
+   },
+   "description": "Salesforce via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.salesforce.com/mcp"
+   },
+   "id": "salesforce",
+   "maintainer": "anonymous",
+   "name": "Salesforce",
+   "notes": "If you use the JWT bearer flow instead, the signing key is high-value \u2014 managed secret backend only, never the env backend.\n",
+   "scopes_exposed": [
+    "mcp:tools/salesforce.soql",
+    "mcp:tools/salesforce.update_record"
+   ],
+   "tags": [
+    "crm",
+    "enterprise"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Salesforce, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "0b095d92c8e5a7cb601902850b0760411f1639e2d37c1d7ecbe07a2a715f8b28"
+ },
+ "sentry.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.sentry.io/api/auth/",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/sentry#client_id",
+     "client_secret": "vault://env/connectors/sentry#client_secret"
+    },
+    "token_lifetime": 2592000
+   },
+   "description": "Sentry via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.sentry.dev/mcp"
+   },
+   "id": "sentry",
+   "maintainer": "anonymous",
+   "name": "Sentry",
+   "scopes_exposed": [
+    "mcp:tools/sentry.search_issues",
+    "mcp:tools/sentry.get_event"
+   ],
+   "tags": [
+    "monitoring",
+    "devtools"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Functional Software, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "80944cccf8cd8fa1a8f07299256976fc79e95db0606db80c04684ec5f945d1c0"
+ },
+ "shopify.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://shopify.dev/docs/apps/build/security/credentials-and-data/use-expiring-offline-access-tokens",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/shopify#client_id",
+     "client_secret": "vault://env/connectors/shopify#client_secret"
+    },
+    "token_lifetime": 3600
+   },
+   "description": "Shopify via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.shopify.com/mcp"
+   },
+   "id": "shopify",
+   "maintainer": "anonymous",
+   "name": "Shopify",
+   "notes": "Order and refund tools move money \u2014 treat writes as financial.\n",
+   "scopes_exposed": [
+    "mcp:tools/shopify.search_products",
+    "mcp:tools/shopify.create_order"
+   ],
+   "tags": [
+    "ecommerce",
+    "financial"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH1",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Shopify Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "22bd1471454e498e799a9a3ca791883d3e339b3b55069c32d4da76a90ea96f9a"
+ },
+ "slack.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.slack.dev/authentication/using-token-rotation/",
+    "method": "oauth2_auth_code",
+    "scopes": [
+     "channels:read",
+     "chat:write",
+     "search:read"
+    ],
+    "secrets": {
+     "client_id": "vault://env/connectors/slack#client_id",
+     "client_secret": "vault://env/connectors/slack#client_secret"
+    },
+    "token_lifetime": "never"
+   },
+   "description": "Slack via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.slack.com/mcp"
+   },
+   "id": "slack",
+   "maintainer": "anonymous",
+   "name": "Slack",
+   "notes": "Verify inbound webhooks with the signing secret (HMAC over timestamp + body) and reject anything older than five minutes.\n",
+   "scopes_exposed": [
+    "mcp:tools/slack.search",
+    "mcp:tools/slack.post_message"
+   ],
+   "tags": [
+    "communication"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH1"
+   },
+   "vendor": "Slack Technologies",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "5471b2b852690f69a29e8930d2d414376862c03702be330b17b8cb1e6969882f"
+ },
+ "snowflake.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.snowflake.com/en/user-guide/oauth-custom",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/snowflake#client_id",
+     "client_secret": "vault://env/connectors/snowflake#client_secret"
+    },
+    "token_lifetime": 600
+   },
+   "description": "Snowflake via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.snowflake.com/mcp"
+   },
+   "id": "snowflake",
+   "maintainer": "anonymous",
+   "name": "Snowflake",
+   "notes": "Endpoint is per-account and warehouse-managed; substitute your account URL.\n",
+   "scopes_exposed": [
+    "mcp:tools/snowflake.query",
+    "mcp:tools/snowflake.list_tables"
+   ],
+   "tags": [
+    "data",
+    "warehouse"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A1xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Snowflake Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "6e42fa9aac88f17dcbcadaf840ec921e07ecf8ec9cfa0c620a37c2c45031ab26"
+ },
+ "square.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developer.squareup.com/docs/oauth-api/overview",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/square#client_id",
+     "client_secret": "vault://env/connectors/square#client_secret"
+    },
+    "token_lifetime": 2592000
+   },
+   "description": "Square via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.squareup.com/mcp"
+   },
+   "id": "square",
+   "maintainer": "anonymous",
+   "name": "Square",
+   "notes": "Money-moving: A2xH2 for every call.\n",
+   "scopes_exposed": [
+    "mcp:tools/square.list_payments",
+    "mcp:tools/square.create_refund"
+   ],
+   "tags": [
+    "payments",
+    "financial"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A2xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Block, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
+    "status": "unconfirmed"
+   }
+  },
+  "sha256": "9b9b6f7e0d0ef516e3eacb39647c5eff075e5c6c1c8de2c80ba9e736e1038cc3"
+ },
+ "stripe.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://docs.stripe.com/mcp",
+    "method": "api_key",
+    "scopes": [],
+    "secrets": {
+     "api_key": "vault://hashicorp/connectors/stripe#api_key"
+    }
+   },
+   "description": "Stripe via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://mcp.stripe.com"
+   },
+   "id": "stripe",
+   "maintainer": "anonymous",
+   "name": "Stripe",
+   "notes": "Money-moving. Use a restricted key scoped to the minimum resources, require A2xH2 for every call, and pair with a receipt obligation.\n",
+   "scopes_exposed": [
+    "mcp:tools/stripe.list_customers",
+    "mcp:tools/stripe.create_refund"
+   ],
+   "tags": [
+    "payments",
+    "financial"
+   ],
+   "trust": {
+    "class": "probed",
+    "min_tier": "A2xH2",
+    "min_write_tier": "A2xH2"
+   },
+   "vendor": "Stripe, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "status": "confirmed"
+   }
+  },
+  "sha256": "78dff57cd84fbbbef8a77c1ce9222365d0894a9e3beac09240f130fe05c3b133"
+ },
+ "zendesk.yaml": {
+  "data": {
+   "auth": {
+    "lifetime_checked": "2026-12-26",
+    "lifetime_source": "https://developer.zendesk.com/documentation/authentication/refresh-token/",
+    "method": "oauth2_auth_code",
+    "scopes": [],
+    "secrets": {
+     "client_id": "vault://env/connectors/zendesk#client_id",
+     "client_secret": "vault://env/connectors/zendesk#client_secret"
+    },
+    "token_lifetime": 1800
+   },
+   "description": "Zendesk via its Model Context Protocol endpoint.",
+   "endpoint": {
+    "mcp_spec": "2026-07-28",
+    "transport": "streamable_http",
+    "url": "https://<your-subdomain>.zendesk.com/mcp"
+   },
+   "id": "zendesk",
+   "maintainer": "anonymous",
+   "name": "Zendesk",
+   "notes": "No vendor-hosted public endpoint confirmed. Substitute your subdomain.\n",
+   "scopes_exposed": [
+    "mcp:tools/zendesk.search_tickets",
+    "mcp:tools/zendesk.update_ticket"
+   ],
+   "tags": [
+    "support",
+    "itsm"
+   ],
+   "trust": {
+    "class": "unknown",
+    "min_tier": "A0xH1",
+    "min_write_tier": "A1xH2"
+   },
+   "vendor": "Zendesk, Inc.",
+   "verification": {
+    "checked": "2026-09-08",
+    "source": "",
+    "status": "self_hosted"
+   }
+  },
+  "sha256": "b0c5a7cb6f4e242b27a2e73c0a6e2041ff1193e8a7a129d78607cb0639d8dfdd"
+ }
+}
