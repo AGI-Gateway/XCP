@@ -68,7 +68,9 @@ def test_the_front_page_states_the_catalogue_as_it_is():
     assert m and int(m[1].replace(",", "")) == _snapshot()["counts"]["total"] + curated
     assert int(m[2]) == len(CATEGORY_RULES)
     version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
-    assert set(re.findall(r"(?:==|@v?|xcp:|Version )(\d+\.\d+\.\d+)", home)) == {version}
+    # The site is published before the packages are, so it names no exact version.
+    assert not re.findall(r"(?:==|@v?|xcp:)\d+\.\d+\.\d+", home)
+    assert re.findall(r"xcp:(\d+\.\d+)", home) == [version.rsplit(".", 1)[0]]
 
 
 def test_the_readme_kind_counts_match_the_snapshot():

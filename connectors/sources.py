@@ -400,6 +400,7 @@ class GlobalCatalog:
         f = pathlib.Path(path) if path else self.SNAPSHOT
         if not f.is_file():
             return 0
+        from .taxonomy import current
         doc = json.loads(f.read_text())
         now = int(time.time())
         curated_hosts = {_host(c.endpoint_url) for c in self.curated}
@@ -417,7 +418,7 @@ class GlobalCatalog:
                 endpoint_url=url, install_ref=str(s.get("install", "")),
                 kind=kind, description=str(s.get("description", ""))[:300],
                 vendor=str(s.get("vendor", "")), source_id="snapshot",
-                category=str(s.get("category", "other")),
+                category=current(str(s.get("category", "other"))),
                 docs=str(s.get("docs", "")),
                 validated=str(s.get("validated", "unchecked")),
                 tools=list(s.get("tools") or []),
@@ -526,8 +527,10 @@ class GlobalCatalog:
     def by_category(self, category: str, kind: Optional[str] = None,
                     limit: int = 100) -> list[dict[str, Any]]:
         """Browse one slice of the catalog."""
+        from .taxonomy import current
+        category = current(category)
         out = []
-        for c in self.curated:
+        for c in self.curated if kind in (None, "routable") else ():
             if getattr(c, "category", "") == category:
                 out.append({"id": c.id, "endpoint": c.endpoint_url,
                             "curated": True, "kind": "routable",

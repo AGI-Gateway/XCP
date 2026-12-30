@@ -5,6 +5,11 @@ may break.
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-30
+
+A better catalog. The gateways, the protocol and the SDKs are unchanged: the npm package and
+the Go module differ from 0.3.0 in their version only.
+
 ### Added
 
 - **A third Internet-Draft: addresses for running agents** that show who answers for them. A fixed
@@ -18,18 +23,19 @@ may break.
 
 ### Changed
 
-- **`other` went from 1,591 catalog entries to 68.** Two categories have new names:
-  `iot-hardware` is `iot-industry`, and travel has left `location-weather` for
-  `travel-transport`.
+- **`other` went from 1,591 catalog entries to 68.** `iot-hardware` is now `iot-industry`, and
+  still answers to its old name. Travel has left `location-weather` for `travel-transport`.
 - **`xcp catalog --reach` holds more servers at Hearth.** Besides money, cloud and security, it
   now keeps business systems, networks, machine control, health, public records, and servers
-  with no category out of reach of penitent agents. `--open-sensitive` still opens them.
+  with no category out of reach of penitent agents. `--open-sensitive` still opens them. A
+  list you have already written does not change.
 
 ### Fixed
 
 - **Categories were matched inside other words.** "ide" matched "provide" and "git" matched
   "digital", so 731 servers stood in `dev-tools` for that reason alone. More than half of all
   entries have moved. A category was never a sign of trust, and no server's trust changed.
+- `xcp catalog --category X --kind installable` listed curated services, which are routable.
 
 ## [0.3.0] — 2026-12-30
 

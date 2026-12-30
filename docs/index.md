@@ -16,7 +16,7 @@ standards tell an agent *where* a capability lives and verify a domain once,
 when a catalog is published. XCP verifies **the call happening right now** — who
 the agent is, whose authority it carries, what it may reach, and what it may spend.
 
-**Version 0.3.0** is on [PyPI](https://pypi.org/project/agi-gateway-xcp/), on
+Releases are on [PyPI](https://pypi.org/project/agi-gateway-xcp/), on
 [npm](https://www.npmjs.com/package/@agi-gateway/xcp), and in a signed container image. See
 [what changed](changelog.md).
 
@@ -30,25 +30,25 @@ the agent is, whose authority it carries, what it may reach, and what it may spe
 === "Python"
 
     ```bash
-    pip install agi-gateway-xcp==0.3.0
+    pip install agi-gateway-xcp
     ```
 
 === "JavaScript"
 
     ```bash
-    npm install @agi-gateway/xcp@0.3.0
+    npm install @agi-gateway/xcp
     ```
 
 === "Go"
 
     ```bash
-    go get github.com/AGI-Gateway/XCP/sdk/go@v0.3.0
+    go get github.com/AGI-Gateway/XCP/sdk/go@latest
     ```
 
 === "Container"
 
     ```bash
-    docker pull ghcr.io/agi-gateway/xcp:0.3.0
+    docker pull ghcr.io/agi-gateway/xcp:0.3
     ```
 
 !!! tip "Open infrastructure — extend it freely"

@@ -589,6 +589,37 @@ def test_the_best_supported_category_wins():
     assert scores("acme", "MCP server for Acme") == {}
 
 
+def test_a_renamed_category_still_answers_to_its_old_name():
+    """0.3.1 is not a version that may break a script."""
+    import json, tempfile, pathlib
+    from connectors import GlobalCatalog
+    from connectors.taxonomy import CATEGORIES, RENAMED, describe
+    was = {"finance-payments", "security", "cloud-infra", "observability", "data-stores",
+           "dev-tools", "browsing-scraping", "knowledge-memory", "crm-sales", "ecommerce",
+           "communication", "productivity", "media-design", "science-research",
+           "location-weather", "iot-hardware", "gaming", "ai-agents", "search-web", "other"}
+    assert was <= set(CATEGORIES) | set(RENAMED), "a category of 0.3.0 is gone"
+    c = GlobalCatalog(); c.load_curated(); c.load_snapshot()
+    for old, new in RENAMED.items():
+        assert old not in CATEGORIES and describe(old) == describe(new)
+        assert c.by_category(old) == c.by_category(new) != []
+    # and a snapshot saved by an older version
+    with tempfile.TemporaryDirectory() as d:
+        f = pathlib.Path(d) / "s.json"
+        f.write_text(json.dumps({"servers": [{"id": "x", "name": "x", "install": "npx x",
+                                              "category": "iot-hardware"}]}))
+        saved = GlobalCatalog(); saved.load_snapshot(f)
+        assert [e.category for e in saved.ingested.values()] == ["iot-industry"]
+
+
+def test_a_kind_filter_applies_to_curated_services_too():
+    from connectors import GlobalCatalog
+    c = GlobalCatalog(); c.load_curated(); c.load_snapshot()
+    got = c.by_category("dev-tools", kind="installable", limit=5000)
+    assert got and all(r["kind"] == "installable" for r in got)
+    assert any(r["curated"] for r in c.by_category("dev-tools", kind="routable"))
+
+
 def test_a_publishers_own_keywords_place_an_entry_that_says_nothing():
     from connectors.taxonomy import classify, CATEGORIES, PUBLISHER_TAGS
     assert classify("acme", "MCP server for Acme", ["hotel", "booking"]) == "travel-transport"
