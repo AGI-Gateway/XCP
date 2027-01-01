@@ -142,7 +142,10 @@ class Tools(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def gateway(pki, tmp_path_factory):
-    d = tmp_path_factory.mktemp("gw")
+    yield from open_gateway(pki, tmp_path_factory.mktemp("gw"))
+
+
+def open_gateway(pki, d):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Tools)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     (d / "reach.json").write_text('{"tool:low.*": "hell", "tool:mid.*": "hearth"}')

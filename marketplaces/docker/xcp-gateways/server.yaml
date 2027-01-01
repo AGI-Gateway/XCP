@@ -1,0 +1,17 @@
+name: xcp-gateways
+type: remote
+dynamic:
+  tools: true
+meta:
+  category: security
+  tags:
+    - security
+    - agent-gateway
+    - remote
+about:
+  title: XCP Gateways
+  description: "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list."
+  icon: https://raw.githubusercontent.com/AGI-Gateway/XCP/main/plugins/xcp-gateways/assets/icon.png
+remote:
+  transport_type: streamable-http
+  url: https://xcp.one/mcp

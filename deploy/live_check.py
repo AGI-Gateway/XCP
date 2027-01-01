@@ -2,8 +2,10 @@
 Check public gateways from outside, as an agent that GitHub Actions vouches for.
 
     python deploy/live_check.py https://directory.example gw1.example gw2.example
+    python deploy/live_check.py --connector https://directory.example
 
-Only for a workflow with `id-token: write`. It changes nothing and sends no vendor a key.
+The first is only for a workflow with `id-token: write`. The second asks the directory's MCP
+server what a marketplace's reviewer would. Neither changes anything or sends a vendor a key.
 """
 from __future__ import annotations
 
@@ -64,7 +66,34 @@ def check(gateway: str, where: Path) -> None:
         "the call did not reach Notion"
 
 
+def connector(directory: str) -> None:
+    """The MCP server of a directory, as marketplaces/listing.json describes it."""
+    listing = json.loads((Path(__file__).parents[1] / "marketplaces/listing.json").read_text())
+
+    def mcp(method: str, **params) -> dict:
+        status, text = ask(f"{directory}/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                           {"MCP-Protocol-Version": "2025-11-25"})
+        assert status == 200, f"{method} answered {status}. Does the directory run 0.6.0 or later?"
+        return json.loads(text)["result"]
+    hello = mcp("initialize", protocolVersion="2025-11-25", capabilities={},
+                clientInfo={"name": "xcp-live-check", "version": "1"})
+    print(f"{directory}/mcp: {hello['serverInfo']}")
+    tools = {t["name"]: t for t in mcp("tools/list")["tools"]}
+    assert set(tools) == set(listing["tools"]), f"it has {sorted(tools)}"
+    for case in listing["positive"]:
+        marks = tools[case["tool"]]["annotations"]
+        assert marks["readOnlyHint"] is not marks["destructiveHint"], f"{case['tool']} has the labels of 0.6.0"
+        got = mcp("tools/call", name=case["tool"], arguments=case["arguments"])
+        said = got["content"][0]["text"]
+        assert not got.get("isError") and said, f"{case['prompt']}: {said}"
+        print(f"{case['tool']}: {said[:100]!r}")
+    status, page = ask(directory, headers={"Accept": "text/html"})
+    assert status == 200 and "Privacy notice" in page, "the page does not link to a privacy notice"
+
+
 def main(directory: str, *gateways: str) -> None:
+    if directory == "--connector":
+        return connector(*gateways)
     failed = []
     status, text = ask(f"{directory}/v1/nodes")
     print(f"{directory}: {status} {text[:1500]}")

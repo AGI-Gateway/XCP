@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "xcp": {
+      "url": "https://xcp.one/mcp"
+    }
+  }
+}

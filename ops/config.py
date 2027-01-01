@@ -541,6 +541,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_DIRECTORY_NAME_CERTS", R.DIRECTORY, "",
             "ROLE=directory: folder with <name>/cert.pem and key.pem for each of those names, "
             "where TLS ends in the directory."),
+    Setting("XCP_DIRECTORY_PROOFS", R.DIRECTORY, "",
+            "ROLE=directory: JSON object of plain-text files to show under /.well-known/, by "
+            "which a marketplace sees that its publisher runs this domain, e.g. "
+            '{"openai-apps-challenge": "token"}. Everyone can read them.'),
     Setting("XCP_DIRECTORY_URL", R.DIRECTORY, "",
             "ROLE=directory: its public address, as written in what it tells agents. Unset, the "
             "address each request came to."),

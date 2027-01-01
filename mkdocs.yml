@@ -6,7 +6,8 @@ repo_name: AGI-Gateway/XCP
 edit_uri: edit/main/docs/
 copyright: >-
   MIT · XCP and ERC-8004x are draft proposals ·
-  <a href="https://agi-gateway.github.io/XCP/privacy-notice.html">Privacy notice</a> for the gateways and xcp.one
+  <a href="https://agi-gateway.github.io/XCP/privacy-notice.html">Privacy notice</a> and
+  <a href="https://agi-gateway.github.io/XCP/terms.html">terms</a> for the gateways and xcp.one
 
 # Pages are served as /page.html rather than /page/.
 #
@@ -69,7 +70,9 @@ markdown_extensions:
 nav:
   - Home: index.md
   - The federation: federation.md
+  - Connect your agent: connect.md
   - Privacy notice: privacy-notice.md
+  - Terms of use: terms.md
   - Start here:
       - Self-serve guide: self-serve.md
       - Trust lattice: trust-lattice.md

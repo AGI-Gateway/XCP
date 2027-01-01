@@ -9,7 +9,8 @@ import { mkdtempSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { plan } from "./bin/xcp.mjs";
+import { Bridge, Told, headersFor, refusal } from "./bin/bridge.mjs";
+import { options, plan } from "./bin/xcp.mjs";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 const host = { home: "/home/a", uid: 501, gid: 20, real: (p) => `/real/${p}` };
@@ -40,4 +41,17 @@ symlinkSync(fileURLToPath(new URL("./bin/xcp.mjs", import.meta.url)), at);
 const cert = fileURLToPath(import.meta.url);
 assert.match(execFileSync(process.execPath, [at, "gateway", "--domain", "gw.example.org", "--cert", cert,
   "--key", cert, "--dry-run"], { encoding: "utf8" }), /^docker run /);
+
+// ── mcp ── (tests/test_bridge.py runs it against a real gateway)
+assert.deepEqual(options(["https://a.example", "--upstream=github"]), { gateway: "https://a.example", upstream: "github" });
+for (const bad of [[], ["a", "b"], ["a", "--upstream"], ["a", "--upstream", "--x"], ["a", "--key", "v"]]) assert.throws(() => options(bad));
+for (const bad of [{ gateway: "http://a.example" }, { gateway: "https://u:p@a.example" }, { gateway: "a.example", upstream: "../x" },
+  { gateway: "a.example", credential: "k" }, { gateway: "a.example", upstream: "x", credential: "a\nb" }]) {
+  assert.throws(() => new Bridge(bad), Told);
+}
+const call = { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "é", _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } };
+assert.deepEqual(headersFor(call), { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "=?base64?w6k=?=" });
+assert.deepEqual(headersFor({ method: "tools/list" }, "2025-11-25"), { "MCP-Protocol-Version": "2025-11-25" });
+assert.equal(refusal(call, "no").result.isError, true);
+assert.equal(refusal({ id: 1, method: "tools/list" }, "no").error.message, "no");
 console.log("bin: ok");
