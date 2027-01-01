@@ -5,6 +5,15 @@ may break.
 
 ## [Unreleased]
 
+### Changed
+
+- **A caller the vendor turns away is told what to send.** It saw only "answered 401" or an
+  empty list. A list of several servers' tools names the ones missing in `xcp/unread`.
+
+### Fixed
+
+- A gateway with an open door no longer warns that every call will be in Hell.
+
 ## [0.5.0] — 2027-01-01
 
 A gateway can be public for real: anyone may come in, and how far depends on what they prove.

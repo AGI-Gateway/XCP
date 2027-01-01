@@ -208,7 +208,7 @@ from protocol.http_limits import BodyLimit
 # reads XCP-Upstream-Credential. A vendor's own MCP server has never heard of XCP and
 # reads `Authorization: Bearer`, so without this nobody could sign in to one.
 from protocol.upstream_auth import (UpstreamAuthError, credential_headers as _cred_headers,
-                                    from_env as _upstream_auth)
+                                    from_env as _upstream_auth, sign_in_help as _sign_in_help)
 try:
     UPSTREAM_AUTH = _upstream_auth(UPSTREAMS)         # {server: "bearer"}
 except UpstreamAuthError as _e:
@@ -888,7 +888,7 @@ except Exception as _e:
 if _STANDING is not None and _STANDING.judges and _OAUTH is None:
     print("[gateway] WARNING: judges are configured but OAuth is not, so no "
           "caller can prove itself and nobody will reach Heaven.", flush=True)
-if _STANDING is not None and not MANDATES_SIGNED:
+if _STANDING is not None and not MANDATES_SIGNED and DOOR is None:
     print("[gateway] WARNING: XCP_PURPOSES is set and XCP_MANDATE_SIGNERS is not. "
           "Hearth and Heaven need a signed mandate, so every call will be in Hell.",
           flush=True)
@@ -2238,7 +2238,7 @@ async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
     if limited is not None:
         return limited
     cred = request.headers.get(H_UPSTREAM_CREDENTIAL, "")
-    many, tools = not server and len(UPSTREAMS) > 1, []
+    many, tools, unread = not server and len(UPSTREAMS) > 1, [], {}
     for s in [server] if server else sorted(UPSTREAMS):
         if cred and _check_upstream_credential(request, s) is not None:
             continue
@@ -2252,10 +2252,11 @@ async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
                     **_cred_headers(UPSTREAM_AUTH, s, cred)},
                     mcp=_MCP, who=_session_of(ctx, cred))
             except _ToolsUnavailable as e:
+                unread[s] = (_sign_in_help(UPSTREAM_AUTH, s, e.status, cred)
+                             or f"{s} cannot be read")
                 if not many:
                     _why(f"tools of {s} not available", e)
-                    return _front.failure(_front.Refused(
-                        -32603, f"{s} cannot be read", 502, msg.id))
+                    return _front.failure(_front.Refused(-32603, unread[s], 502, msg.id))
                 audit(ctx, "tools", f"{s} left out of a list: {e}")
                 continue
         for t in found:
@@ -2263,7 +2264,8 @@ async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
             if isinstance(name, str) and _front.may_see(
                     request.headers.get("xcp-mandate", ""), f"mcp:tools/{name}", _scope_covers):
                 tools.append({**t, "name": f"{s}__{name}"} if many else t)
-    return _front.result(msg, {"tools": tools})
+    return _front.result(msg, {"tools": tools, **({"_meta": {_front.UNREAD: unread}}
+                                                  if unread else {})})
 
 
 @app.post("/v1/a2a/delegate")
@@ -2962,6 +2964,9 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
     finally:
         if _PROM:
             M_UP.labels(server=server).observe(time.time() - t0)
+    why = _sign_in_help(UPSTREAM_AUTH, server, r.status_code, upstream_credential)
+    if why:
+        return JSONResponse({"error": why}, 401)
     return Response(content=r.content, media_type="application/json",
                     status_code=r.status_code)
 

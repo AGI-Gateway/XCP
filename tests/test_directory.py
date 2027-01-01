@@ -444,6 +444,14 @@ def test_a_caller_signs_in_to_a_vendor_with_its_own_key(pki, tmp_path):
         sealed = base64.urlsafe_b64encode(json.dumps(
             {"v": 1, "epk": "a", "n": "b", "ct": "c"}).encode()).decode()
         assert call(**{"XCP-Upstream-Credential": sealed}).status_code == 400
+        # Turned away by the vendor, a caller is told what to do about it.
+        mcp = lambda at, method, **p: c.post(at, headers=h, json={   # noqa: E731
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": p})
+        for r in (mcp("/mcp/vendor", "tools/call", name="hi", arguments={}),
+                  mcp("/mcp/vendor", "tools/list"), call()):
+            assert "needs a key of your own" in r.text, r.text
+        r = call(**{"XCP-Upstream-Credential": "a-wrong-key"})
+        assert "did not accept the key" in r.text and "a-wrong-key" not in r.text
         assert "caller-key" not in n.log.read_text()
     finally:
         n.stop()

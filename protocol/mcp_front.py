@@ -28,6 +28,7 @@ from .mcp_client import (HEADER_MISMATCH, INFO, LEGACY, MODERN, NAMED,
 #: In the range the specification leaves to implementations.
 NOT_VERIFIED = -32010
 RETRY_KEY, REFUSAL = "xcp/idempotency-key", "xcp/refusal"
+UNREAD = "xcp/unread"            # servers missing from a list of tools, and why
 _ONCE = ("mcp-protocol-version", "mcp-method", "mcp-name")
 
 
