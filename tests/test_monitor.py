@@ -354,6 +354,8 @@ def test_each_agent_reads_its_own_key_and_no_others():
     t = T.template("bucket", "agents/x.zip", DIR, "a.example", 900)["Resources"]
     kinds = [r["Type"] for r in t.values()]
     assert kinds.count("AWS::BedrockAgentCore::Runtime") == 17 == kinds.count("AWS::Scheduler::Schedule")
+    # AgentCore makes the log groups with the runtimes, and a stack that makes them too fails.
+    assert "AWS::Logs::LogGroup" not in kinds
     for name in P.AGENTS:
         n = "".join(p.capitalize() for p in name.split("-"))
         own = json.dumps(t[f"{n}Role"]["Properties"]["Policies"])

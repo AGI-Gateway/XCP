@@ -79,10 +79,8 @@ def template(bucket: str, key: str, directory: str, gateways: str, every: int) -
             # The shortest there is: it is billed until it ends.
             "LifecycleConfiguration": {"IdleRuntimeSessionTimeout": 60, "MaxLifetime": 300},
             "EnvironmentVariables": env, "Tags": {"xcp": "monitor"}}}
-        out[f"{n}Logs"] = {"Type": "AWS::Logs::LogGroup", "Properties": {
-            "LogGroupName": _sub(f"/aws/bedrock-agentcore/runtimes/${{{n}Agent.AgentRuntimeId}}-DEFAULT"),
-            "RetentionInDays": 30}}
-        out[f"{n}Schedule"] = {"Type": "AWS::Scheduler::Schedule", "DependsOn": f"{n}Logs", "Properties": {
+        # No log group here: AgentCore makes it with the runtime. deploy.sh says how long it keeps.
+        out[f"{n}Schedule"] = {"Type": "AWS::Scheduler::Schedule", "Properties": {
             "Description": f"Checks {name}", "State": "ENABLED",
             "ScheduleExpression": f"rate({every // 60} minutes)",
             # Spread out, so that they don't all ask at once.
