@@ -25,7 +25,7 @@ XCP_UPSTREAMS='{"research":"http://localhost:9001/mcp"}' \
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/v1/session/open` | bind a certificate footprint to an agent |
-| POST | `/v1/session/close` | end a session |
+| POST | `/v1/session/close` | end your own session; the next call needs a new one |
 | POST | `/v1/a2t/call` | Agent → Tool (verify + mandate + route to MCP) |
 | POST | `/v1/a2a/delegate` | Agent ↔ Agent (both sessions verified) |
 | POST | `/v1/t2t/pipe` | Tool ↔ Tool (mandate carried on the hop) |

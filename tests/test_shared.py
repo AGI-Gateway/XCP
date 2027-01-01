@@ -279,6 +279,14 @@ def test_revoked_agents_are_brought_along(url, tmp_path):
     assert other.is_revoked(A.upper().replace("0X", "0x")) and not other.is_revoked(B)
 
 
+def test_a_registry_session_closed_on_one_gateway_is_closed_on_the_other(url):
+    one, two = Sessions(Store(url)), Sessions(Store(url))
+    one.close(A, 60)
+    assert two.is_closed(A) and not two.is_closed(B)
+    two.reopen(A)
+    assert not one.is_closed(A)
+
+
 def test_limits_are_one_count_for_the_fleet(url):
     one, two = (SharedLimiter(Store(url)) for _ in range(2))
     ask = lambda l, k="k": l.check(agent_key=k, tier="A0xH0", method="tools/call")  # noqa: E731
@@ -561,6 +569,17 @@ def test_two_gateways_are_one_to_an_agent(url, server, tmp_path):
             assert go(one, "pay", {"cents": 60}).status_code == 200
             r = go(two, "pay", {"cents": 60, "x": 1})
             assert r.status_code == 403 and "60 is spent" in r.text, r.text
+            # Closed on one, over on both, until it is opened again.
+            assert httpx.post(one + "/v1/session/close", headers=head(A)).status_code == 200
+            import redis
+            db = redis.Redis(port=server.port)
+            for base in (one, two):
+                db.delete("-", *db.keys("{xcp}:rate:*"))     # without one it is a stranger
+                assert go(base).status_code == 401
+            db.delete("-", *db.keys("{xcp}:rate:*"))
+            assert httpx.post(two + "/v1/session/open", json={
+                "footprint": A, "agentId": 7, "tier": "A1xH1"}).status_code == 200
+            assert go(one).status_code == 200
             # One kill switch, in any spelling, and no way back in.
             # Strangers here use up their allowance first. It must not stop this.
             while httpx.post(one + "/v1/session/close").status_code != 429:
@@ -570,8 +589,6 @@ def test_two_gateways_are_one_to_an_agent(url, server, tmp_path):
             r = httpx.post(one + "/admin/revoke", json={"footprint": A[2:].upper()},
                            headers={"authorization": "Bearer t"})
             assert r.json()["permanent"] is True
-            import redis
-            db = redis.Redis(port=server.port)
             db.delete("-", *db.keys("{xcp}:rate:*"))
             assert go(two).status_code == 401
             assert httpx.post(two + "/v1/session/open", json={

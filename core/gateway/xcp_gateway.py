@@ -1415,6 +1415,9 @@ class LocalRegistry:
         # Held apart from the bindings so the kill switch also works for sessions
         # an external verifier vouches for, which this node never bound.
         self._revoked: set[str] = set()
+        # Sessions an external verifier vouches for that the agent closed here, and
+        # until when. No binding outlives seven days, so nor does an entry.
+        self._closed: dict[str, int] = {}
         self._shared = None
         if _SHARED is not None:
             from trust.shared import Sessions
@@ -1441,6 +1444,38 @@ class LocalRegistry:
             d = self._shared.get(footprint)
             return Binding(**d) if d else None
         return self._b.get(footprint)
+
+    def close(self, footprint: str) -> None:
+        """
+        End a session at the agent's own request. Unlike revoke, the agent may
+        open another.
+        """
+        if VERIFY_URL:
+            # The binding is in the registry, which only its controller can change, so
+            # this gateway remembers not to honour it.
+            key, now = revocation_key(footprint), int(time.time())
+            if self._shared is not None:
+                self._shared.close(key, 7 * 86400)
+            else:
+                self._closed = {k: t for k, t in self._closed.items() if t > now}
+                self._closed[key] = now + 7 * 86400
+        elif self._shared is not None:
+            self._shared.drop(footprint)
+        else:
+            self._b.pop(footprint, None)
+
+    def reopen(self, footprint: str) -> None:
+        key = revocation_key(footprint)
+        if self._shared is not None:
+            self._shared.reopen(key)
+        else:
+            self._closed.pop(key, None)
+
+    def is_closed(self, footprint: str) -> bool:
+        key = revocation_key(footprint)
+        if self._shared is not None:
+            return self._shared.is_closed(key)
+        return self._closed.get(key, 0) > int(time.time())
 
     def revoke(self, footprint: str) -> bool:
         if not footprint:
@@ -1482,6 +1517,8 @@ def verify_session(footprint: str, agent_id: int) -> tuple[bool, str, Binding | 
     if registry.is_revoked(footprint):
         return False, "session revoked", None
     if VERIFY_URL:
+        if registry.is_closed(footprint):
+            return False, "session closed by the agent", None
         try:
             with httpx.Client(timeout=5) as hc:
                 r = hc.post(f"{VERIFY_URL}/verify", json={"footprint": footprint})
@@ -1884,6 +1921,7 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
                             "mandateRoot": b.mandate_root, "rails": b.rails,
                             "tier": b.tier, "notAfter": b.not_after})
     # external verifier: the binding must already exist on-chain
+    registry.reopen(footprint)
     ok, reason, b = verify_session(footprint, agent_id)
     _m(M_SESS, result="ok" if ok else "reject")
     if not ok:
@@ -1984,11 +2022,19 @@ async def admin_bar(request: Request) -> JSONResponse:
 
 @app.post("/v1/session/close")
 async def session_close(request: Request) -> JSONResponse:
+    """
+    End the caller's own session, so its next call is refused until it opens another.
+
+    Not a kill switch: the agent still holds its certificate. That is /admin/revoke.
+    """
     limited = await _off(lambda: _limit(Ctx(), "tools/list", request=request))
     if limited is not None:
         return limited
     ctx = await _off(parse_ctx, request)
     audit(ctx, "session/close")
+    if not ctx.verified:
+        return _reject(ctx)             # no session was shown, so none was closed
+    await _off(registry.close, ctx.footprint)
     return JSONResponse({"closed": True})
 
 

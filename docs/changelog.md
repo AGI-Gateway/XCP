@@ -5,6 +5,13 @@ may break.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Closing a session ends it.** The Python gateway answered `closed: true` and went on
+  honouring the session, and so did the Node gateway when called by our own clients. The next
+  call is now refused until the agent opens another. A caller with no session gets a 401.
+  The Node gateway reads `XCP-Agent-Identity` here, and no longer a footprint in the body.
+
 ### Added
 
 - **The Safe Agentic Internet Federation** has a page, with the gateways at
