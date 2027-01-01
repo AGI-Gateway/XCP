@@ -31,6 +31,7 @@ from federation.peering import hostname
 from protocol import mcp_front as M
 from protocol.http_limits import BodyLimit
 from protocol.http_timeouts import address_of
+from protocol.notice import privacy_notice
 
 from . import agents as G
 from .book import LIVE, Book, Entry, Refused
@@ -45,6 +46,7 @@ FOUNDING = [hostname(d) for d in os.getenv("XCP_DIRECTORY_NODES", "").split(",")
 DOMAIN = hostname(os.environ["XCP_DIRECTORY_DOMAIN"]) if os.getenv("XCP_DIRECTORY_DOMAIN") else ""
 BOOK = Book(by_domain, FOUNDING, os.getenv("XCP_DIRECTORY_FILE", ""), base=DOMAIN)
 URL = os.getenv("XCP_DIRECTORY_URL", "").rstrip("/")
+PRIVACY = privacy_notice()
 
 #: Each join makes this service visit an address a stranger chose.
 EACH, ALL, WINDOW = 5, 60, 60.0
@@ -164,7 +166,7 @@ OPEN = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=30
 
 
 def _markdown(request: Request) -> Response:
-    return Response(G.markdown(NAME, BOOK, EVERY, _url(request)),
+    return Response(G.markdown(NAME, BOOK, EVERY, _url(request), PRIVACY),
                     media_type="text/markdown; charset=utf-8", headers={**OPEN, "Vary": "Accept"})
 
 
@@ -177,7 +179,7 @@ async def page(request: Request) -> Response:
             return _markdown(request)
         if "application/json" in accept:
             return JSONResponse(_listing(), headers={**OPEN, "Vary": "Accept"})
-    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, url=url, base=BOOK.base), headers={
+    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, url=url, base=BOOK.base, privacy=PRIVACY), headers={
         "Vary": "Accept", "Link": ", ".join((
             f'<{url}/.well-known/api-catalog>; rel="api-catalog"',
             f'<{url}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"',
@@ -192,7 +194,7 @@ async def page_join(request: Request) -> HTMLResponse:
     words = said.get("error") or (f"{said['node']['domain']} "
                                   + ("is now listed." if said["new"] else "was already listed."))
     return HTMLResponse(render(NAME, BOOK.listed(), EVERY, words, status < 300,
-                               url=_url(request), base=BOOK.base), status)
+                               url=_url(request), base=BOOK.base, privacy=PRIVACY), status)
 
 
 @app.get("/index.md")
@@ -202,7 +204,7 @@ async def as_markdown(request: Request) -> Response:
 
 @app.get("/llms.txt")
 async def llms(request: Request) -> Response:
-    return Response(G.llms(NAME, BOOK, _url(request)), media_type="text/plain; charset=utf-8",
+    return Response(G.llms(NAME, BOOK, _url(request), PRIVACY), media_type="text/plain; charset=utf-8",
                     headers=OPEN)
 
 

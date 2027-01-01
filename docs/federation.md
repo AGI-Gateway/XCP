@@ -55,7 +55,8 @@ pip install "agi-gateway-xcp[client]"
 xcp join https://GATEWAY
 ```
 
-How far your agent gets depends on [what it proves](purpose.md).
+How far your agent gets depends on [what it proves](purpose.md). What the gateways keep about you
+is in the [privacy notice](privacy-notice.md).
 
 ## Add yours
 
@@ -78,6 +79,9 @@ How far your agent gets depends on [what it proves](purpose.md).
 It is checked at once and listed if it passes. A gateway that fails for seven days drops off,
 and can join again.
 
+Tell callers what you keep about them and how to reach you: put the address of your own notice in
+`XCP_PRIVACY_NOTICE`.
+
 ## What "safe" means here, and what it doesn't
 
 Every call is checked before it runs: who the agent is, whose authority it carries, what it may
@@ -89,7 +93,8 @@ reach, and what it may spend. That holds on each gateway for its own calls.
 - **XCP has had no independent audit.** It is a draft proposal. The
   [review pack](review-pack.md) is where one can start.
 - **No promise of uptime.** Each gateway is one server.
-- **Each operator decides what it logs.** The AWS setup in this repository keeps callers'
-  addresses for 30 days.
+- **Each operator decides what it logs.** The three gateways above and xcp.one keep callers'
+  addresses for 30 days. Their [privacy notice](privacy-notice.md) says what else they keep and
+  how to object.
 
 This page asks xcp.one for the list when you open it.

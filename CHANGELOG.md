@@ -5,6 +5,13 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- **A privacy notice for the public gateways and xcp.one**: what they keep, for how long, who gets
+  it and how to object. [Notice](docs/privacy-notice.md)
+- `XCP_PRIVACY_NOTICE`, the address of an operator's own notice. A gateway gives it in `/health`
+  and to whoever joins, `xcp join` prints it, and a directory links to it.
+
 ### Fixed
 
 - **Closing a session ends it.** The Python gateway answered `closed: true` and went on

@@ -68,7 +68,7 @@ def run_text(url: str, how: str = "") -> str:
             + f"\nOn AWS: {G.SOURCE}/blob/main/deploy/aws/README.md\n")
 
 
-def markdown(name: str, book: Book, every: int, url: str) -> str:
+def markdown(name: str, book: Book, every: int, url: str, privacy: str = "") -> str:
     entries, now = book.listed(), int(time.time())
     rows = []
     for e in entries:
@@ -98,7 +98,11 @@ As of {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(now))}.
 {run_text(url)}
 ## For programs
 
-{links(url)}"""
+{links(url)}{_notice(privacy)}"""
+
+
+def _notice(privacy: str) -> str:
+    return f"\nPrivacy notice, with what is kept about callers: {privacy}\n" if privacy else ""
 
 
 def links(url: str) -> str:
@@ -111,7 +115,7 @@ def links(url: str) -> str:
         f"Source: {G.SOURCE}"))
 
 
-def llms(name: str, book: Book, url: str) -> str:
+def llms(name: str, book: Book, url: str, privacy: str = "") -> str:
     return f"""# {_md(name)}
 
 > A public list of XCP gateways. An XCP gateway stands between AI agents and tools, and decides
@@ -135,7 +139,7 @@ To start: get a certificate from a gateway that is live, then use its MCP endpoi
 - [The open door: joining, and how to enter Hearth]({G.DOCS}open-door.md)
 - [The three tiers]({G.DOCS}purpose.md)
 - [Source]({G.SOURCE})
-"""
+{_notice(privacy)}"""
 
 
 # ── discovery files ──

@@ -80,12 +80,15 @@ def _card(e: Entry, now: int, base: str = "") -> str:
 
 
 def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good: bool = False,
-           now: Optional[int] = None, url: str = "", base: str = "") -> str:
+           now: Optional[int] = None, url: str = "", base: str = "",
+           privacy: str = "") -> str:
     entries, now = list(entries), now or int(time.time())
     live = sum(e.state == "live" for e in entries)
     told = f'<p class="said{" good" * good}" role="status">{_e(said)}</p>' if said else ""
     gateway = next((e.domain for e in entries if e.state == LIVE), "GATEWAY")
     run = G.run_commands(url)
+    notice = (f'<p><a href="{_e(privacy)}">Privacy notice</a>: what is kept about you, and how to object.</p>'
+              if privacy else "")
     forward = (f"<p>It also gets a name under {_e(base)}, made from its own, that leads straight to "
                "it while it passes its checks.</p>") if base else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -121,5 +124,5 @@ placeholder="gateway.example.org" aria-label="Gateway domain"><button>Check and 
 <dt>API description</dt><dd><a href="/openapi.json"><code>/openapi.json</code></a></dd>
 <dt>For language models</dt><dd><a href="/llms.txt"><code>/llms.txt</code></a></dd></dl>
 <p class="dim" style="margin-top:14px">Verify a gateway yourself before you trust it:
-this list can be wrong, and nothing in XCP depends on it.</p>
+this list can be wrong, and nothing in XCP depends on it.</p>{notice}
 </main></body></html>"""

@@ -802,6 +802,15 @@
       },
       {
         "default": "",
+        "description": "https:// address of your privacy notice. A gateway gives it in /health and to whoever joins; ROLE=directory links to it on its page.",
+        "name": "XCP_PRIVACY_NOTICE",
+        "required": false,
+        "role": "node",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "Comma-separated internal ranges that may hold federation peers, e.g. \"10.40.0.0/16,fd00:dc1::/48\". Without this a peer on a private address is unreachable, which made a private federation across datacentres impossible to run under the production profile. Narrower than XCP_ALLOW_INSECURE_PEERS in two ways: a host that resolves outside every declared range is still refused, and loopback, link-local and cloud-metadata addresses stay refused even when a declaration contains them. TLS is still required. Declarations broader than /8 (IPv4) or /7 (IPv6) are refused as a disguised bypass, and a malformed entry stops the node starting rather than silently narrowing what you declared.",
         "name": "XCP_PRIVATE_PEER_CIDRS",
         "required": false,

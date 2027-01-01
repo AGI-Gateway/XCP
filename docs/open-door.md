@@ -69,6 +69,11 @@ XCP_REGISTRAR=mtls XCP_TLS_CERT=… XCP_TLS_KEY=…
 needed otherwise. [On AWS](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md)
 start from `examples/public-gateway`.
 
+A public gateway learns things about strangers: their addresses at least, and who they are if they
+prove it. Say what you keep and how to reach you, and put that page's address in
+`XCP_PRIVACY_NOTICE`. `/health` shows it, and so does `xcp join`.
+[Ours](privacy-notice.md) says what the three public gateways keep.
+
 To shut the door to someone, name a domain, a provider or one account. A domain covers
 everything under it, and the certificates already given out stop at once:
 
