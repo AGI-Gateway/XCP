@@ -12,6 +12,14 @@ may break.
 - `XCP_PRIVACY_NOTICE`, the address of an operator's own notice. A gateway gives it in `/health`
   and to whoever joins, `xcp join` prints it, and a directory links to it.
 
+### Changed
+
+- **`xcp join` with a directory's forwarding name says which address to use.** It said only
+  "said no (307)".
+- The directory says that a new name needs a few minutes for its certificate, and says plainly when
+  no gateway answers at an address. `/llms.txt` lists the live gateways.
+- `www.` and the directory's domain gets a certificate too, on AWS with `give-names`.
+
 ## [0.6.0] — 2027-01-01
 
 One command runs a public gateway, and the public directory speaks to agents.

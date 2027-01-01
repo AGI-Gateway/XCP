@@ -39,6 +39,10 @@ RUN_NOTES = (
 )
 
 
+#: A name is given before it has a certificate.
+NAME_SOON = "That second address needs a few minutes before it works, for its certificate."
+
+
 def join_commands(gateway: str) -> str:
     return ('pip install "agi-gateway-xcp[client]"\n'
             f"xcp join https://{gateway}")

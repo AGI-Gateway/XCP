@@ -36,6 +36,7 @@ from protocol.notice import privacy_notice
 from . import agents as G
 from .book import LIVE, Book, Entry, Refused
 from .check import by_domain
+from .guide import NAME_SOON
 from .page import render
 
 NAME = os.getenv("XCP_DIRECTORY_NAME", "XCP gateway directory")
@@ -193,6 +194,8 @@ async def page_join(request: Request) -> HTMLResponse:
     status, said = await _join(request, text)
     words = said.get("error") or (f"{said['node']['domain']} "
                                   + ("is now listed." if said["new"] else "was already listed."))
+    if said.get("new") and said["node"].get("address"):
+        words += f" It can also be reached at {said['node']['address']}. {NAME_SOON}"
     return HTMLResponse(render(NAME, BOOK.listed(), EVERY, words, status < 300,
                                url=_url(request), base=BOOK.base, privacy=PRIVACY), status)
 
