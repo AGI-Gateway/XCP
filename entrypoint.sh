@@ -24,6 +24,11 @@ case "${ROLE:-gateway}" in
       # Terminate TLS here and pass each caller's certificate to the gateway.
       # An unset key or CA stops the start: TLS that cannot check callers would
       # look like a control and not be one.
+      if [ -n "${XCP_OPEN_DOOR:-}" ]; then
+        # Its own authority for strangers, beside the operator's for everyone else.
+        XCP_CLIENT_CA_BUNDLE=$(python -m trust.door)
+        export XCP_CLIENT_CA_BUNDLE
+      fi
       set -- "$@" --http core.gateway.tls:PeerCertProtocol --loop core.gateway.tls:new_loop \
            --ssl-certfile "$XCP_TLS_CERT" \
            --ssl-keyfile "${XCP_TLS_KEY:?XCP_TLS_CERT needs XCP_TLS_KEY}" \

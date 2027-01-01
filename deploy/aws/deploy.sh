@@ -28,8 +28,10 @@ up() {
   [ -f "$files/node.env" ] || die "$files/node.env is missing; start from config.example"
   [ "$role" = directory ] && type=t4g.micro
   if [ "$role" = gateway ]; then
-    [ -f "$files/agents-ca.pem" ] || die "$files/agents-ca.pem is missing: who vouches for agents?"
-    grep -q '^XCP_MANDATE_SIGNERS=0x' "$files/node.env" || die "node.env must set XCP_MANDATE_SIGNERS"
+    if [ ! -f "$files/open-to-anyone" ]; then
+      [ -f "$files/agents-ca.pem" ] || die "add $files/agents-ca.pem, which vouches for your agents, or $files/open-to-anyone, which lets anyone into Hell"
+      grep -q '^XCP_MANDATE_SIGNERS=0x' "$files/node.env" || die "node.env must set XCP_MANDATE_SIGNERS"
+    fi
   fi
   if grep -rlE -e '-----BEGIN [A-Z ]*PRIVATE KEY' "$files" >&2; then die "that file is a private key; it must not leave your machine"; fi
   if grep -E '^(XCP_NODE_KEY|XCP_ADMIN_TOKEN|[A-Z_]*(SECRET|PASSWORD)[A-Z_]*)=' "$files/node.env" >&2; then die "node.env is for settings, not secrets"; fi

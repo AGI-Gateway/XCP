@@ -194,6 +194,11 @@ class Standing:
         self._clock, self._path = clock, path
         self._s: dict[str, Any] = {"killed": {}, "downgraded": {}, "heaven": {},
                                    "suspended": {}, "changed": {}, "conflicts": {}}
+        # Set by a gateway with an open door (trust.door): whether a footprint is a
+        # certificate for a day. Its kill is held in memory and never written. Strangers
+        # can make any number, and one that is stopped can ask for another anyway.
+        self.passing: Callable[[str], bool] = lambda fp: False
+        self._gone: dict[str, str] = {}
         if path and os.path.exists(path):
             try:
                 with open(path, encoding="utf-8") as f:
@@ -273,8 +278,9 @@ class Standing:
             tier, why = Tier.HELL, "the mandate is not signed by anyone this gateway trusts"
         if stop:
             return Outcome(tier, f"purpose suspended by a person: {stop}")
-        if tier is Tier.HELL and fp in self._s["killed"]:
-            return Outcome(tier, "killed after a conflict: " + self._s["killed"][fp])
+        killed = self._s["killed"].get(fp) or self._gone.get(fp)
+        if tier is Tier.HELL and killed:
+            return Outcome(tier, "killed after a conflict: " + killed)
         cite = self.register.forbidden(fp, pid, scope)
         if cite:
             reason = f"{scope} is forbidden under {cite}"
@@ -300,8 +306,13 @@ class Standing:
         tier, _ = self.tier_of(fp, pid, scope, proven)
         now = int(self._clock())
         if tier is Tier.HELL:
-            if fp in self._s["killed"]:
+            if fp in self._s["killed"] or fp in self._gone:
                 return ""
+            if self.passing(fp):
+                if len(self._gone) >= 10_000:
+                    self._gone = {f: w for f, w in self._gone.items() if self.passing(f)}
+                self._gone[fp] = reason
+                return "killed"
             self._s["killed"][fp] = reason
             self._changed(self._key(fp, ""))
             return "killed"
@@ -361,7 +372,7 @@ class Standing:
                                 f"judges; {len(voted)} signed")
 
         if verdict == "release":
-            if pid or fp not in self._s["killed"]:
+            if pid or not (fp in self._s["killed"] or fp in self._gone):
                 raise StandingError("release names a killed agent and no purpose")
         else:
             e = self.register.entries.get(pid)
@@ -373,7 +384,8 @@ class Standing:
             raise StandingError("case is older than the workflow's last change")
 
         if verdict == "release":
-            del self._s["killed"][fp]
+            self._s["killed"].pop(fp, None)
+            self._gone.pop(fp, None)
         elif verdict == "hell":
             self._s["heaven"].pop(k, None)
             self._s["downgraded"][k] = case["reason"]
@@ -398,7 +410,7 @@ class Standing:
                 flows.append({"agent": fp, "purpose": pid, "tier": tier.value,
                               "why": why, "calls": e.calls,
                               "conflicts": self._s["conflicts"].get(k, [])})
-        return {"workflows": flows, "killed": dict(self._s["killed"]),
+        return {"workflows": flows, "killed": {**self._gone, **self._s["killed"]},
                 "reach": self.reach.to_dict(),
                 "judges": len(self.judges), "saved": bool(self._path)}
 

@@ -684,6 +684,15 @@
         "unsafe": false
       },
       {
+        "default": "",
+        "description": "Directory for the gateway's own authority. Setting it lets anyone in: POST /v1/enrol, or `xcp join`, gives a certificate for a day with no approval. Its holder stands in Hell at tier A0, reaches only what XCP_REACH places in Hell, and is metered by address. Needs XCP_TLS_CERT.",
+        "name": "XCP_OPEN_DOOR",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
         "default": "0",
         "description": "Enable OpenTelemetry. Off by default; without it every instrumentation call is a no-op and the node behaves identically, so enabling it is a deliberate act rather than a default.",
         "name": "XCP_OTEL",
@@ -1365,6 +1374,12 @@
       "handler": "approvals_decide",
       "method": "POST",
       "path": "/v1/approvals"
+    },
+    {
+      "group": "discovery",
+      "handler": "enrol",
+      "method": "POST",
+      "path": "/v1/enrol"
     },
     {
       "group": "discovery",

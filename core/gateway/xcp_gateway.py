@@ -803,6 +803,24 @@ def _ended(ctx: "Ctx", scope: str, target: str, call_id: str, *, t0: float,
               flush=True)
 
 
+# ── the open door ──────────────────────────────────────────────────────────
+# XCP_OPEN_DOOR lets in agents nobody vouches for, and only into Hell. trust/door.py
+# says how. entrypoint.sh makes its authority before TLS starts.
+DOOR = None
+if os.getenv("XCP_OPEN_DOOR", ""):
+    try:
+        from trust.door import Door as _Door
+        if not os.getenv("XCP_TLS_CERT", ""):
+            raise ValueError("TLS must end here (XCP_TLS_CERT), or nobody's certificate is seen")
+        if VERIFY_URL:
+            raise ValueError("XCP_VERIFY_URL decides who has a session, so nobody else can")
+        if _SHARED is not None:
+            raise ValueError("XCP_SHARED_STATE does not carry it yet; run one replica")
+        DOOR = _Door(os.environ["XCP_OPEN_DOOR"])
+    except Exception as _e:
+        raise RuntimeError(f"XCP_OPEN_DOOR is unusable: {_e}\nRefusing to start.")
+
+
 # ── purpose and standing ───────────────────────────────────────────────────
 # A mandate says what an agent may do; a purpose says what the work is for, who
 # stands behind it and which laws it cites. The register is held by the operator
@@ -813,7 +831,7 @@ def _ended(ctx: "Ctx", scope: str, target: str, call_id: str, *, t0: float,
 # own tier or any below it. Reach narrows what a mandate allows; it adds nothing.
 _STANDING = None
 _purposes_path = os.getenv("XCP_PURPOSES", "")
-if _purposes_path:
+if _purposes_path or DOOR is not None:
     try:
         import sys as _pus, pathlib as _pup
         _pus.path.insert(0, str(_pup.Path(__file__).resolve().parents[2]))
@@ -829,7 +847,8 @@ if _purposes_path:
         if _dotted:
             raise ValueError(f"server names may not contain '.': {_dotted}")
         _STANDING = _Standing(
-            _PurposeRegister.load(
+            # An open door alone needs the tiers and no purposes: everyone is in Hell.
+            _PurposeRegister() if not _purposes_path else _PurposeRegister.load(
                 json.loads(_pup.Path(_purposes_path).read_text(encoding="utf-8")),
                 os.getenv("XCP_PURPOSE_SIGNERS", "").split(",")),
             judges=os.getenv("XCP_JUDGES", "").split(","), audience=GATEWAY_ID,
@@ -841,9 +860,12 @@ if _purposes_path:
                   "judgments will be forgotten on restart.", flush=True)
     except Exception as _e:
         raise RuntimeError(
-            f"XCP_PURPOSES is set but its tiers could not be set up ({_e}). "
+            f"the tiers could not be set up ({_e}). "
             "Refusing to start: agents would act with no standing while you "
             "believed they had one.")
+
+if DOOR is not None:
+    _STANDING.passing = DOOR.holds
 
 
 # ── certificate-bound OAuth ────────────────────────────────────────────────
@@ -951,7 +973,7 @@ if _PROFILE == "production":
             _missing.append(_refusal)
     except Exception as _re:
         _missing.append(f"the registrar could not be resolved: {_re}")
-    if not MANDATES_SIGNED:
+    if not MANDATES_SIGNED and DOOR is None:        # with a door, they are all in Hell
         _missing.append("XCP_MANDATE_SIGNERS must list who may sign mandates "
                         "(or set XCP_VERIFY_URL)")
     if os.getenv("XCP_SECURITY", "0") != "1":
@@ -1318,7 +1340,8 @@ def _limit(ctx: "Ctx", method: str, scope: str = "", body: bytes = b"",
         return None
     if ctx.verified and ctx.binding is not None:
         tier = getattr(ctx.binding, "tier", "")
-        key = ctx.subject
+        # A stranger can have many certificates. It is counted as one caller.
+        key = f"open:{ctx.stranger}" if ctx.stranger else ctx.subject
     else:
         tier = ""                       # the austere anonymous allowance
         key = (getattr(getattr(request, "client", None), "host", "") or
@@ -1374,6 +1397,7 @@ class LocalRegistry:
 
     def __init__(self) -> None:
         self._b: dict[str, Binding] = {}
+        self._tidy_at = 10_000          # lapsed ones are dropped when there are this many
         # Held apart from the bindings so the kill switch also works for sessions
         # an external verifier vouches for, which this node never bound.
         self._revoked: set[str] = set()
@@ -1391,6 +1415,10 @@ class LocalRegistry:
         if self._shared is not None:
             self._shared.put(footprint, vars(b), b.not_after - int(time.time()))
         else:
+            if len(self._b) >= self._tidy_at:
+                now = int(time.time())
+                self._b = {k: v for k, v in self._b.items() if v.not_after > now}
+                self._tidy_at = max(10_000, 2 * len(self._b))
             self._b[footprint] = b
         return b
 
@@ -1529,6 +1557,30 @@ def check_mandate(mandate_hdr: str, binding: Binding | None,
     return True, ""
 
 
+def _permission(ctx: "Ctx", mandate_hdr: str, scope: str) -> tuple[bool, str]:
+    """
+    check_mandate, and who it makes the caller. With an open door a mandate from someone
+    this gateway does not trust, or none at all, is no reason to refuse: it is the reason
+    the call stands in Hell. One that is shown still has to be sound, so that an agent's
+    own principal can hold it to less.
+    """
+    ok, why = check_mandate(mandate_hdr, ctx.binding, scope)
+    # Observe posture lets a call without a good mandate through, with a reason.
+    ctx.signed = MANDATES_SIGNED and ok and not why
+    if ok or DOOR is None:
+        return ok, why
+    if not mandate_hdr:
+        return True, ""
+    try:
+        proof = json.loads(mandate_hdr)
+        own = [str(proof["delegator"]).lower()]
+    except Exception:                                   # noqa: BLE001
+        return False, why
+    why = _mandate_refusal(proof, footprint=ctx.footprint, scope=scope, signers=own,
+                           chain_id=_CHAIN_ID)
+    return not why, why
+
+
 # ==========================================================================
 # Request context
 # ==========================================================================
@@ -1553,6 +1605,7 @@ class Ctx:
     needs_approval: bool = False
     undo: str = ""
     key: str = ""             # Idempotency-Key to send on, scoped to the agent
+    stranger: str = ""        # the address of a caller who came by the open door
 
     @property
     def subject(self) -> str:
@@ -1604,7 +1657,14 @@ def _parse_ctx(request: Request) -> Ctx:
     ok, reason, binding = verify_session(ident.footprint, ident.agent_id)
     return Ctx(agent_id=ident.agent_id, chain_id=ident.chain_id,
                footprint=ident.footprint, on_wire=on_wire, grant=grant,
-               verified=ok, reason=reason, binding=binding)
+               verified=ok, reason=reason, binding=binding,
+               stranger=(_address(request) if DOOR is not None
+                         and DOOR.holds(ident.footprint) else ""))
+
+
+def _address(request: Request) -> str:
+    from protocol.http_timeouts import address_of
+    return address_of(request.client) or "unknown"
 
 
 def _on_wire(request: Request, footprint: str) -> tuple[bool, str]:
@@ -1667,6 +1727,8 @@ def _vouched(request: Request, footprint: str) -> str:
     if not on_wire:
         return ("this gateway does not terminate TLS, so it cannot see the "
                 "caller's certificate; set XCP_TLS_CERT, or XCP_VERIFY_URL")
+    if DOOR is not None and DOOR.holds(footprint):
+        return ""                       # for being the same caller as before, no more
     if REGISTRAR.kind is Registrar.OIDC:
         if _OAUTH is None:
             return "the oidc registrar needs XCP_OAUTH_AUDIENCE and signing keys"
@@ -1736,6 +1798,8 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
     if why:
         _m(M_SESS, result="reject")
         return JSONResponse({"error": why}, 403)
+    stranger = (DOOR is not None
+                and DOOR.signed((request.scope.get("xcp.tls") or {}).get("der")))
     if registry.is_revoked(footprint):
         # A kill switch the killed can reset is not one.
         _m(M_SESS, result="reject")
@@ -1773,18 +1837,21 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
         from federation.delegation import narrow_tier as _narrow
         if not PRODUCTION:
             human = 2
+        # The door vouches for nobody, whatever the registrar is worth.
+        cap = 0 if stranger else int(REGISTRAR.ceiling)
         try:
-            granted = _narrow(claimed, f"A{int(REGISTRAR.ceiling)}xH{human}")
+            granted = _narrow(claimed, f"A{cap}xH{human}")
         except Exception:
             granted = "A0xH0"
         if granted != claimed:
             audit(Ctx(), "session/open",
                   f"tier {claimed} -> {granted} (registrar "
-                  f"{REGISTRAR.kind.value} justifies at most "
-                  f"A{int(REGISTRAR.ceiling)})")
+                  f"{'open door' if stranger else REGISTRAR.kind.value} justifies at most "
+                  f"A{cap})")
         b = registry.bind(agent_id, footprint,
                           mandate_root=mandate_root,
                           rails=rails,
+                          ttl=86400 if stranger else 7 * 86400,
                           tier=granted)
         _m(M_SESS, result="ok")
         return JSONResponse({"sessionId": f"sess-{footprint[:10]}",
@@ -1798,6 +1865,27 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
     return JSONResponse({"sessionId": f"sess-{footprint[:10]}",
                         "mandateRoot": b.mandate_root if b else "",
                         "rails": b.rails if b else 0})
+
+
+@app.post("/v1/enrol")
+async def enrol(request: Request) -> JSONResponse:
+    """The open door: a certificate for a day, for anyone, which stands in Hell."""
+    if DOOR is None:
+        return JSONResponse({"error": "this gateway has no open door; its operator decides "
+                                      "who gets a certificate"}, 404)
+    # Cheap to serve, and the door has an allowance of its own.
+    limited = await _off(lambda: _limit(Ctx(), "tools/list", request=request))
+    if limited is not None:
+        return limited
+    from trust.door import DoorError
+    csr = _obj(await request.body()).get("csr")
+    try:
+        out = await _off(DOOR.issue, csr, _address(request))
+    except DoorError as e:
+        return JSONResponse({"error": str(e)}, e.status,
+                            headers={"Retry-After": "600"} if e.status in (429, 503) else None)
+    audit(Ctx(footprint=out["footprint"], verified=True), "enrol", f"{out['footprint'][:18]}…")
+    return JSONResponse(out)
 
 
 @app.post("/v1/session/close")
@@ -1860,10 +1948,7 @@ async def _call_tool(ctx: Ctx, request: Request, raw: bytes, server: str, tool: 
         if limited is not None:
             return limited
         request.state.act = (scope, "", None)
-        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                                ctx.binding, scope)
-        # Observe posture lets a call without a good mandate through, with a reason.
-        ctx.signed = MANDATES_SIGNED and ok and not why
+        ok, why = _permission(ctx, request.headers.get("xcp-mandate", ""), scope)
         if not ok and POSTURE == "enforce":
             _m(M_REQ, stream="a2t", decision="block")
             _m(M_DENY, scope=scope)
@@ -2117,10 +2202,7 @@ async def _a2a(request: Request) -> Response:
         if limited is not None:
             return limited
         request.state.act = (scope, "", None)
-        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                                ctx.binding, scope)
-        # Observe posture lets a call without a good mandate through, with a reason.
-        ctx.signed = MANDATES_SIGNED and ok and not why
+        ok, why = _permission(ctx, request.headers.get("xcp-mandate", ""), scope)
         if not ok and POSTURE == "enforce":
             _m(M_REQ, stream="a2a", decision="block")
             _m(M_DENY, scope=scope)
@@ -2414,10 +2496,7 @@ async def _t2t(request: Request) -> Response:
         if limited is not None:
             return limited
         request.state.act = (scope, "", None)
-        ok, why = check_mandate(request.headers.get("xcp-mandate", ""),
-                                ctx.binding, scope)
-        # Observe posture lets a call without a good mandate through, with a reason.
-        ctx.signed = MANDATES_SIGNED and ok and not why
+        ok, why = _permission(ctx, request.headers.get("xcp-mandate", ""), scope)
         if not ok and POSTURE == "enforce":
             _m(M_REQ, stream="t2t", decision="block")
             _m(M_DENY, scope=scope)
@@ -3593,6 +3672,7 @@ async def health() -> dict:
             # attestations are worth -- particularly `ceilingRaised`, which
             # says the operator asserted more than the registrar's default.
             "registrar": REGISTRAR.to_dict(),
+            "openDoor": ("POST /v1/enrol, then Hell only" if DOOR is not None else False),
             "verifier": "external" if VERIFY_URL else "local",
             "upstreams": list(UPSTREAMS.keys()),
             # What this node will accept as a peer, so an operator can confirm

@@ -85,6 +85,11 @@ SETTINGS: tuple[Setting, ...] = (
             "own CA or IdP issued it), chain A2 (a registry a peer who does "
             "not trust you can check). Empty infers chain when XCP_VERIFY_URL "
             "is set and none otherwise. The production profile refuses 'none'."),
+    Setting("XCP_OPEN_DOOR", R.GATEWAY, "",
+            "Directory for the gateway's own authority. Setting it lets anyone in: "
+            "POST /v1/enrol, or `xcp join`, gives a certificate for a day with no "
+            "approval. Its holder stands in Hell at tier A0, reaches only what "
+            "XCP_REACH places in Hell, and is metered by address. Needs XCP_TLS_CERT."),
     Setting("XCP_REGISTRAR_CEILING", R.GATEWAY, "",
             "Override the maximum agent tier this node's registrar justifies, "
             "e.g. A2. Raising it above the registrar's default is permitted "

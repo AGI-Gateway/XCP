@@ -10,6 +10,7 @@ it discoverable, without talking to anybody:
     xcp tier                 show the trust lattice / resolve your envelope
     xcp certs                generate a local mTLS dev PKI
     xcp up                   run the stack (verifier + gateway + server)
+    xcp join <url>           get a day's certificate from a public gateway
     xcp publish              generate ai-catalog.json + MCP registry manifest
     xcp verify <url>         probe an endpoint's XCP posture before trusting it
     xcp receipt <bundle>     verify a proof-of-delivery evidence bundle
@@ -349,6 +350,59 @@ def cmd_verify(args: argparse.Namespace) -> int:
         ok(f"publishes an ARD catalog ({len(cat.get('entries', []))} entries)")
     else:
         info("no ARD catalog at /.well-known/ai-catalog.json")
+    return 0
+
+
+def cmd_join(args: argparse.Namespace) -> int:
+    """Ask a public gateway for a certificate, and keep it with the key it is for."""
+    import ssl
+    from urllib.parse import urlsplit
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization as s
+        from cryptography.hazmat.primitives.asymmetric import ec
+    except ImportError:
+        bad('this needs: pip install "agi-gateway-xcp[client]"')
+        return 1
+    url = args.url.rstrip("/")
+    u = urlsplit(url if "://" in url else f"https://{url}")
+    if u.scheme != "https" or not u.hostname:
+        bad("a gateway's address starts with https://")
+        return 1
+    url = f"https://{u.netloc}"
+    d = Path(args.dir).expanduser() if args.dir else Path.home() / ".xcp" / u.netloc.replace(":", "_")
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key = d / "agent.key"
+    if key.exists():
+        k = s.load_pem_private_key(key.read_bytes(), None)
+    else:
+        k = ec.generate_private_key(ec.SECP256R1())
+        with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(k.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))
+    csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([])).sign(k, hashes.SHA256())
+    req = urllib.request.Request(
+        f"{url}/v1/enrol", method="POST", headers={"Content-Type": "application/json"},
+        data=json.dumps({"csr": csr.public_bytes(s.Encoding.PEM).decode()}).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context(
+                cafile=args.ca or None)) as r:
+            got = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            why = json.load(e).get("error", "")
+        except ValueError:
+            why = ""
+        bad(f"{u.hostname} said no ({e.code}): {why}")
+        return 1
+    except (OSError, ValueError) as e:
+        bad(f"{u.hostname} could not be asked: {getattr(e, 'reason', e)}")
+        return 1
+    (d / "agent.pem").write_text(got["certificate"])
+    ok(f"you are {got['footprint']} at {u.hostname}, in {got['tier'].capitalize()}, until "
+       f"{time.strftime('%d %b %H:%M UTC', time.gmtime(got['notAfter']))}")
+    info(f"certificate {d / 'agent.pem'}")
+    info(f"key         {key}")
+    info(f"MCP         {url}/mcp, with that certificate. Run this again tomorrow.")
     return 0
 
 
@@ -846,6 +900,12 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("certs", help="generate a local mTLS dev PKI")
     c.add_argument("--agent-id", type=int, default=42001)
     c.set_defaults(fn=cmd_certs)
+
+    j = sub.add_parser("join", help="get a day's certificate from a public gateway")
+    j.add_argument("url")
+    j.add_argument("--dir", help="where to keep it (default ~/.xcp/<gateway>)")
+    j.add_argument("--ca", help="trust this authority for the gateway's own certificate")
+    j.set_defaults(fn=cmd_join)
 
     rc = sub.add_parser("receipt", help="verify a proof-of-delivery evidence bundle")
     rc.add_argument("bundle", help="path to an evidence bundle JSON file")
