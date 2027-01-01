@@ -439,6 +439,12 @@ def cmd_join(args: argparse.Namespace) -> int:
                 cafile=args.ca or None)) as r:
             got = json.load(r)
     except urllib.error.HTTPError as e:
+        to = urlsplit(e.headers.get("Location") or "")
+        if e.code in (307, 308) and to.scheme == "https" and to.hostname:
+            # Not followed: a proof or a token is for the gateway it was made for.
+            bad(f"{u.hostname} only forwards to a gateway. Join that one: "
+                f"xcp join https://{to.netloc}")
+            return 1
         try:
             why = json.load(e).get("error", "")
         except ValueError:

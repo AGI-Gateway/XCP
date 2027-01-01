@@ -52,6 +52,8 @@ async def _inspect(domain: str, url: str, known_sequence: int) -> Seen:
         raise Refused(f"its address may not be visited: {e}") from None
     try:
         got = await fetch_node_record(url)
+        if got.status == 404:
+            raise Refused("no XCP gateway answers there (/.well-known/xcp-node.json is not found)")
         if got.status != 200:
             raise Refused(f"/.well-known/xcp-node.json answered {got.status}")
         doc = json.loads(got.body)

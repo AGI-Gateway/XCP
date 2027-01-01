@@ -476,7 +476,7 @@ def test_a_gateway_gets_a_name_made_from_its_own_and_loses_it_with_its_listing(t
         assert len(n) <= 63 and "-" in n and n[2:4] != "--" and not n.endswith("-")
     assert b.entries["gw.acme.example"].public("dir.example")["address"] == \
         "https://gw-acme-example.dir.example"
-    assert "gw-acme-example\n" in (tmp_path / "n.json.names").read_text()
+    assert "www\ngw-acme-example\n" in (tmp_path / "n.json.names").read_text()
     again = Book(w.check, [], str(tmp_path / "n.json"), clock=lambda: w.now, base="dir.example")
     assert {e.domain: e.name for e in again.listed()} == names
     del w.nodes["gw.acme.example"]
@@ -527,6 +527,7 @@ def test_programs_can_read_it(service):
     assert c.get("/", headers={"accept": "application/json"}).json()["counts"]["live"] == 1
     assert c.get("/v1/nodes").json()["nodes"][0]["tiers"] == ["hell", "hearth"]
     assert "https://dir.example/mcp" in c.get("/llms.txt").text
+    assert "- https://gw.acme.example (tiers: hell, hearth)\n" in c.get("/llms.txt").text
     links = c.get("/.well-known/api-catalog").json()["linkset"][0]
     for kind in ("service-desc", "service-doc", "status"):
         for link in links[kind]:
@@ -602,6 +603,7 @@ def test_the_mcp_server_is_open_and_only_lists_what_passes(service):
     w.nodes["new.example"] = seen("7")
     wrong, text, _ = call("add_gateway", domain="new.example")
     assert not wrong and "new-example.dir.example" in text and "new.example" in b.entries
+    assert "a few minutes" in text and "a few minutes" not in call("add_gateway", domain="new.example")[1]
     assert call("no_such_tool")[0]
     for _ in range(6):
         last = call("add_gateway", domain="new.example")
