@@ -120,8 +120,8 @@ class Book:
             return
         _write(self._path, json.dumps([asdict(e) for e in self.entries.values()]))
         if self.base:
-            # For whatever gets their certificates (deploy/aws/node.sh).
-            _write(self._path + ".names", "".join(
+            # For whatever gets their certificates (deploy/aws/node.sh). People type www.
+            _write(self._path + ".names", "www\n" + "".join(
                 f"{e.name}\n" for e in self.entries.values() if e.name))
 
     def _name(self, e: Entry) -> None:

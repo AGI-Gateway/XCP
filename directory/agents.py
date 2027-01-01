@@ -115,6 +115,13 @@ def links(url: str) -> str:
         f"Source: {G.SOURCE}"))
 
 
+def _live(book: Book, most: int = 20) -> str:
+    live = [e for e in book.listed() if e.state == LIVE]
+    more = [f"{len(live) - most} more are in the list below"] if len(live) > most else []
+    return _bullets([f"https://{e.domain} (tiers: {', '.join(tiers_of(e)) or 'not stated'})"
+                     for e in live[:most]] + more) or "None at the moment.\n"
+
+
 def llms(name: str, book: Book, url: str, privacy: str = "") -> str:
     return f"""# {_md(name)}
 
@@ -124,6 +131,9 @@ def llms(name: str, book: Book, url: str, privacy: str = "") -> str:
 To start: get a certificate from a gateway that is live, then use its MCP endpoint.
 
 {_code(G.join_commands(_example(book)))}
+## Live gateways
+
+{_live(book)}
 ## Pages
 
 - [The list, and how to use and run a gateway]({url}/index.md)
@@ -322,4 +332,6 @@ async def call(book: Book, url: str, name: Any, given: Any, public: Callable[[En
         return f"Not listed: {said['error']}", said, True
     e = said["node"]
     also = f" It can also be reached at {e['address']}." if e.get("address") else ""
+    if also and said["new"]:
+        also += " " + G.NAME_SOON
     return (f"{e['domain']} {'is now' if said['new'] else 'was already'} listed.{also}", said, False)

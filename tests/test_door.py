@@ -251,6 +251,34 @@ def test_xcp_join(gateway, tmp_path):
     assert join("http://localhost").returncode == 1
 
 
+def test_xcp_join_through_a_forwarding_name_says_which_gateway(pki, tmp_path):
+    import http.server
+    import threading
+
+    class Forwards(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(307)
+            self.send_header("Location", "https://gw.acme.example/v1/enrol")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(pki / "server.pem", pki / "server.key")
+    srv = http.server.HTTPServer(("localhost", 0), Forwards)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "xcp"), "join",
+                            f"https://localhost:{srv.server_port}", "--dir", str(tmp_path / "me"),
+                            "--ca", str(pki / "ca.pem")], capture_output=True, text=True,
+                           env={**os.environ, "NO_PROXY": "localhost"})
+    finally:
+        srv.shutdown()
+    assert r.returncode == 1 and "xcp join https://gw.acme.example\n" in r.stdout + r.stderr
+
+
 def test_a_kill_of_a_passing_caller_is_held_in_memory(tmp_path):
     from trust.purpose import Register
     from trust.standing import Reach, Standing

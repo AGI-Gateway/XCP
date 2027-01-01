@@ -29,6 +29,11 @@ Agents can connect from where they already are, and the files are ready for the 
 
 - The directory's `add_gateway` tool is marked as destructive, so that clients ask a person first.
   The entry is public at once.
+- **`xcp join` with a directory's forwarding name says which address to use.** It said only
+  "said no (307)".
+- The directory says that a new name needs a few minutes for its certificate, and says plainly when
+  no gateway answers at an address. `/llms.txt` lists the live gateways.
+- `www.` and the directory's domain gets a certificate too, on AWS with `give-names`.
 
 ## [0.6.0] — 2027-01-01
 
