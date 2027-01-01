@@ -58,7 +58,7 @@ case "${ROLE:-gateway}" in
     ;;
   directory)
     # One process: it owns the list. TLS can end here, and no client certificate is asked for.
-    exec python -m directory.serve
+    exec python -m directory.serve "${HOST:-0.0.0.0}" "${PORT:-8080}"
     ;;
   *)
     echo "unknown ROLE '${ROLE}' — expected gateway, fast, server, verifier, directory or shipper" >&2

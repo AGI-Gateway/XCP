@@ -598,8 +598,8 @@ def test_each_name_shows_its_own_certificate(tmp_path):
             (tmp_path / f"n.{a}").replace(tmp_path / "names/gw-acme-example" / z)
     give("gw-acme-example.dir.example")
     port = free()
-    p = subprocess.Popen([sys.executable, "-m", "directory.serve"], cwd=ROOT, env={
-        **os.environ, "HOST": "127.0.0.1", "PORT": str(port), "XCP_DIRECTORY_DOMAIN": "dir.example",
+    p = subprocess.Popen([sys.executable, "-m", "directory.serve", "127.0.0.1", str(port)], cwd=ROOT, env={
+        **os.environ, "XCP_DIRECTORY_DOMAIN": "dir.example",
         "XCP_DIRECTORY_NODES": "", "XCP_TLS_CERT": str(tmp_path / "own.pem"),
         "XCP_TLS_KEY": str(tmp_path / "own.key"), "XCP_DIRECTORY_NAME_CERTS": str(tmp_path / "names")},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

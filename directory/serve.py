@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import ssl
+import sys
 from pathlib import Path
 
 import uvicorn
@@ -48,15 +49,14 @@ class Names:
             return
 
 
-def main() -> None:
+def main(host: str = "0.0.0.0", port: str = "8080") -> None:
     tls = {}
     if os.getenv("XCP_TLS_CERT"):
         if not os.getenv("XCP_TLS_KEY"):
             raise SystemExit("XCP_TLS_CERT needs XCP_TLS_KEY")
         tls = {"ssl_certfile": os.getenv("XCP_TLS_CERT"), "ssl_keyfile": os.getenv("XCP_TLS_KEY")}
-    c = uvicorn.Config("directory.app:app", host=os.getenv("HOST") or "0.0.0.0",
-                       port=int(os.getenv("PORT") or 8080), http="protocol.http_timeouts:TimedProtocol",
-                       **tls)
+    c = uvicorn.Config("directory.app:app", host=host, port=int(port),
+                       http="protocol.http_timeouts:TimedProtocol", **tls)
     c.load()
     if c.ssl is not None and os.getenv("XCP_DIRECTORY_DOMAIN") and os.getenv("XCP_DIRECTORY_NAME_CERTS"):
         c.ssl.sni_callback = Names(os.getenv("XCP_DIRECTORY_DOMAIN"), os.getenv("XCP_DIRECTORY_NAME_CERTS"))
@@ -64,4 +64,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])
