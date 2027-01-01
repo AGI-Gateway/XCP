@@ -387,11 +387,10 @@ async function handle(req, res) {
   }
 
   if (path === "/v1/session/close" && req.method === "POST") {
-    const body = asObject(await readBody(req, 64 * 1024)) || {};
-    const fp = String(body.footprint || "").toLowerCase();
-    const off = TRUST.offWire(req.socket, fp);
-    if (off) return send(res, 403, { error: off }, vHeaders);
-    if (SHARED) await SHARED.close(fp); else bindings.delete(fp);
+    // The caller's own session, named by the header every client sends.
+    const ident = await parseIdentity(req.headers["xcp-agent-identity"], req.socket);
+    if (!ident.ok) return send(res, 401, { error: `XCP: ${ident.reason}` }, vHeaders);
+    if (SHARED) await SHARED.close(ident.footprint); else bindings.delete(ident.footprint);
     return send(res, 200, { closed: true }, vHeaders);
   }
 

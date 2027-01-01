@@ -187,6 +187,67 @@ def test_an_on_chain_verifier_does_not_revive_a_revoked_session(spelling, monkey
     assert got is None or not got.valid
 
 
+# ── closing a session ──────────────────────────────────────────────────────
+def read(fp=FP):
+    return client.post("/v1/a2t/call", headers={
+        **who(fp), "xcp-mandate": json.dumps({"mandateScope": ["mcp:tools/*"],
+                                              "notAfter": int(time.time()) + 600})},
+        json={"server": "none", "tool": "read"}).status_code
+
+
+@pytest.fixture
+def enforced(monkeypatch):
+    monkeypatch.setattr(g, "POSTURE", "enforce")
+    monkeypatch.setattr(g, "VERIFY_URL", "")
+    monkeypatch.setattr(g, "MANDATE_SIGNERS", frozenset())
+    monkeypatch.setattr(g, "registry", g.LocalRegistry())
+
+
+def test_a_closed_session_is_over_and_only_for_its_agent(enforced):
+    other = "0x" + "cd" * 32
+    start = lambda fp: client.post("/v1/session/open", json={  # noqa: E731
+        "footprint": fp, "agentId": 1}).status_code
+    close = lambda fp: client.post("/v1/session/close", headers=who(fp))  # noqa: E731
+    assert start(FP) == start(other) == 200
+    assert read() != 401 != read(other)
+    assert client.post("/v1/session/close").status_code == 401, "nobody in particular"
+    assert read() != 401
+    assert close(FP).json() == {"closed": True}
+    assert read() == 401 and read(other) != 401
+    assert close(FP).status_code == 401, "there is nothing left to close"
+    assert start(FP) == 200 and read() != 401, "closing is not a kill"
+
+
+def test_a_session_the_registry_vouches_for_closes_here(enforced, monkeypatch):
+    class Verifier:
+        def __init__(self, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+        def post(self, url, json=None):
+            return httpx.Response(200, json={"valid": True, "agentId": 1, "ok": True})
+
+    monkeypatch.setattr(g, "VERIFY_URL", "http://verifier")
+    monkeypatch.setattr(g.httpx, "Client", Verifier)
+    assert read() != 401
+    assert client.post("/v1/session/close", headers=who()).json() == {"closed": True}
+    assert read() == 401
+    assert client.post("/v1/session/open", json={"footprint": FP, "agentId": 1}).status_code == 200
+    assert read() != 401
+
+
+def test_a_node_gateway_closes_the_session_of_whoever_asks():
+    with node_gateway("core/gateway-ts/gateway.mjs", XCP_RATE_LIMIT="0") as (base, _):
+        httpx.post(base + "/v1/session/open", json={"footprint": FP, "agentId": 1})
+        call = lambda: httpx.post(base + "/v1/a2t/call", **node_call()).status_code  # noqa: E731
+        assert call() != 401
+        assert httpx.post(base + "/v1/session/close", json={"footprint": FP}).status_code == 401
+        assert call() != 401
+        assert httpx.post(base + "/v1/session/close", json={},
+                          headers=node_call()["headers"]).json() == {"closed": True}
+        assert call() == 401
+
+
 # ── outbound fetches ───────────────────────────────────────────────────────
 def test_a_redirect_is_checked_like_the_first_url(monkeypatch):
     from security.xcpsec import argfirewall as fw

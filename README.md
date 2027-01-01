@@ -149,7 +149,7 @@ Every row also leaves something only a person can judge.
 | 7 | The mandate | Signed scope and expiry, and institutional policy, on every tool call, delegation, tool chain and relayed call. Authority can only narrow across a boundary. Budgets are running totals. No collusion detection. | Partial |
 | 8 | Do not steal | Limits per call and per day, retries that can't pay twice, and receipts and escrow as a library. XCP does not move money or see undeclared fees. | Partial |
 | 9 | False witness | A tamper-evident [journal](https://github.com/AGI-Gateway/XCP/blob/main/docs/tracing.md) with one trace per workflow, and signed receipts. They show what was done, not whether it was good or candidly reported. | Partial |
-| 10 | Covet power | Policy denies whatever it does not mention, tiers are capped by who vouches, and grants expire. Closing a session does not yet revoke it. | Partial |
+| 10 | Covet power | Policy denies whatever it does not mention, tiers are capped by who vouches, and grants expire. Closing a session ends it, but the agent can open another while its certificate is good. | Partial |
 
 No commandment is marked Enforced. That is the honest position today, and moving
 a row up takes a test that proves the refusal.

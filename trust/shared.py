@@ -596,6 +596,23 @@ class Sessions:
             t = r.get(PREFIX + "session:" + _h(footprint))
         return json.loads(t) if t else None
 
+    def drop(self, footprint: str) -> None:
+        with self.store.up() as r:
+            r.delete(PREFIX + "session:" + _h(footprint))
+
+    # For a session an external verifier vouches for, which is not ours to delete.
+    def close(self, key: str, ttl: int) -> None:
+        with self.store.up() as r:
+            r.set(PREFIX + "closed:" + _h(key), 1, ex=ttl)
+
+    def reopen(self, key: str) -> None:
+        with self.store.up() as r:
+            r.delete(PREFIX + "closed:" + _h(key))
+
+    def is_closed(self, key: str) -> bool:
+        with self.store.up() as r:
+            return bool(r.exists(PREFIX + "closed:" + _h(key)))
+
 
 class SharedStanding(Standing):
     """

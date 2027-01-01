@@ -113,9 +113,19 @@ must already exist on-chain (created by the agent's controller calling
 gateway's in-memory registry records it directly.
 
 ```
-POST /v1/session/close        → ends the session
+POST /v1/session/close        → ends the caller's own session
 POST /admin/revoke            → kill switch (local registry); on-chain uses revokeSession
 ```
+
+Closing takes effect at the next call, which gets a 401 until the agent opens a session
+again. A caller with no session to close also gets a 401. Gateways that share state close it
+together; others have to be told one by one. With an external verifier the binding stays in
+the registry: the gateway stops honouring it, and forgets that on a restart unless it has
+shared state.
+
+Closing is not revoking. The agent still holds its certificate and may open another session,
+and `/mcp` opens one by itself when the certificate or `XCP-Agent-Identity` is shown. To keep
+an agent out, revoke it. The compiled gateway has no sessions, so nothing to close.
 
 A binding's `notAfter` is capped at 7 days from issuance. Revocation is intended
 to terminate live connections within about one block on-chain.
