@@ -3689,20 +3689,50 @@ async def _keep_seeds() -> None:
         wait = min(wait * 2, SEED_INTERVAL) if missing else SEED_RETRY
 
 
-_SEED_TASK = None
+async def _look_again() -> None:
+    """
+    Check the peers that have not been verified lately, the same way as at first. One that
+    has gone stops being counted and used. Before this, it stayed until a restart.
+    """
+    some = asyncio.Semaphore(8)
+
+    async def look(p) -> None:
+        async with some:
+            r = await _peer_with(p.domain, p.gateway_url or f"https://{p.domain}")
+            if p.away and r.status_code == 200:
+                _fed_audit(f"peer {p.domain} is back")
+    before = {d for d, p in _FED.peers.items() if p.away}
+    due = _FED.overdue()
+    for p in due:
+        if p.away and p.domain not in before:
+            _fed_audit(f"peer {p.domain} has gone: not counted or used until it answers")
+    await asyncio.gather(*(look(p) for p in due), return_exceptions=True)
+
+
+async def _keep_looking() -> None:
+    while True:
+        await asyncio.sleep(SEED_INTERVAL)
+        try:
+            await _look_again()
+        except Exception as e:                      # noqa: BLE001
+            _fed_audit(f"looking at peers again failed: {type(e).__name__}")
+
+
+_PEER_TASKS: list = []
 
 
 @app.on_event("startup")
-async def _start_seeds() -> None:
-    global _SEED_TASK
-    if _FED is not None and SEED_PEERS:
-        _SEED_TASK = asyncio.create_task(_keep_seeds())
+async def _start_peer_tasks() -> None:
+    if _FED is not None:
+        _PEER_TASKS.append(asyncio.create_task(_keep_looking()))
+        if SEED_PEERS:
+            _PEER_TASKS.append(asyncio.create_task(_keep_seeds()))
 
 
 @app.on_event("shutdown")
-async def _stop_seeds() -> None:
-    if _SEED_TASK is not None:
-        _SEED_TASK.cancel()
+async def _stop_peer_tasks() -> None:
+    while _PEER_TASKS:
+        _PEER_TASKS.pop().cancel()
 
 
 @app.get("/v1/federation/peers")
