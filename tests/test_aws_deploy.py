@@ -96,8 +96,9 @@ FAKE = {
      [ -z "${FILES:-}" ] || cp "$FILES"/* "$BOX/run/config/";;
 esac''',
     "docker": '''echo "docker $*" >> "$BOX/did"
-case "$*" in *--entrypoint*) echo 0xnew;; *certonly*) mkdir -p "$BOX/data/letsencrypt/live/gw.example"
-  for f in fullchain privkey; do echo one > "$BOX/data/letsencrypt/live/gw.example/$f.pem"; done;;
+case "$*" in *--entrypoint*) echo 0xnew;; *certonly*) [ -z "${REFUSE:-}" ] || exit 1
+  n=$(echo "$*" | sed -n 's/.*--cert-name \\([^ ]*\\).*/\\1/p'); d="$BOX/data/letsencrypt/live/${n:-gw.example}"; mkdir -p "$d"
+  for f in fullchain privkey; do echo one > "$d/$f.pem"; done;;
   *"certbot"*renew*|*" renew "*) [ -n "${NEW:-}" ] && echo two > "$BOX/data/letsencrypt/live/gw.example/fullchain.pem" || true;;
   *"--name xcp"*) echo "key=$XCP_NODE_KEY" >> "$BOX/did";; esac''',
     "mountpoint": '[ -f "$BOX/mounted" ]', "mount": 'touch "$BOX/mounted"',
@@ -172,6 +173,26 @@ def test_only_a_changed_certificate_restarts_the_gateway(server):
     assert r.returncode == 0 and "systemctl" not in did, r.stderr
     r, did = server("renew", NEW="1")
     assert r.returncode == 0 and "restart --no-block xcp.service" in did, r.stderr
+
+
+def test_a_name_gets_a_certificate_while_the_directory_gives_it(server, tmp_path):
+    server()
+    names, out = tmp_path / "data/xcp/nodes.json.names", tmp_path / "data/tls/names"
+    names.write_text("gw-acme-example\n../../etc\nA;b\n")
+    r, did = server("names")
+    assert r.returncode == 0 and did.count("certonly") == 1, r.stderr
+    assert "-d gw-acme-example.gw.example" in did
+    assert (out / "gw-acme-example/cert.pem").read_text() == "one\n"
+    assert "certonly" not in server("names")[1]
+    names.write_text("b-example\n")
+    r, did = server("names", DNS="192.0.2.99")
+    assert r.returncode == 0 and "certonly" not in did, "its name does not point here"
+    assert "delete --non-interactive --cert-name gw-acme-example.gw.example" in did
+    assert not (out / "gw-acme-example").exists()
+    # A refusal is not asked about again today, and a flood of names gets a few.
+    names.write_text("".join(f"n{i}-example\n" for i in range(9)))
+    assert server("names", REFUSE="1")[1].count("certonly") == 4
+    assert "certonly" not in server("names", REFUSE="1")[1]
 
 
 def test_the_public_gateway_really_starts_with_what_the_script_gives_it(server, tmp_path):

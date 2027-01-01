@@ -1,9 +1,10 @@
 """
-directory.app — the public list of gateways, as a page and as JSON.
+directory.app — the public list of gateways, for people and for programs.
 
-    GET  /             the page
+    GET  /             the page; Markdown or JSON if that is what is asked for
     GET  /v1/nodes     the same as JSON, readable from any web page
     POST /v1/nodes     {"domain": "gateway.example.org"}: check it now and list it
+    POST /mcp          the same as an MCP server, open to anyone (directory/agents.py)
     GET  /health
 
     ROLE=directory XCP_DIRECTORY_NODES=use1.example,eun1.example ./entrypoint.sh
@@ -20,16 +21,19 @@ import json
 import os
 import time
 from collections import OrderedDict, deque
+from typing import Optional
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from federation.peering import hostname
+from protocol import mcp_front as M
 from protocol.http_limits import BodyLimit
 from protocol.http_timeouts import address_of
 
-from .book import Book, Refused
+from . import agents as G
+from .book import LIVE, Book, Entry, Refused
 from .check import by_domain
 from .page import render
 
@@ -38,7 +42,9 @@ EVERY = int(os.getenv("XCP_DIRECTORY_INTERVAL", "120"))
 if EVERY < 10:
     raise RuntimeError("XCP_DIRECTORY_INTERVAL must be at least 10 seconds")
 FOUNDING = [hostname(d) for d in os.getenv("XCP_DIRECTORY_NODES", "").split(",") if d.strip()]
-BOOK = Book(by_domain, FOUNDING, os.getenv("XCP_DIRECTORY_FILE", ""))
+DOMAIN = hostname(os.environ["XCP_DIRECTORY_DOMAIN"]) if os.getenv("XCP_DIRECTORY_DOMAIN") else ""
+BOOK = Book(by_domain, FOUNDING, os.getenv("XCP_DIRECTORY_FILE", ""), base=DOMAIN)
+URL = os.getenv("XCP_DIRECTORY_URL", "").rstrip("/")
 
 #: Each join makes this service visit an address a stranger chose.
 EACH, ALL, WINDOW = 5, 60, 60.0
@@ -48,7 +54,7 @@ SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         "Strict-Transport-Security": "max-age=31536000"}
 
-app = FastAPI(title="XCP Directory", version="0.5.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="XCP Directory", version="0.6.0", docs_url=None, redoc_url=None,
               openapi_url=None)
 app.add_middleware(BodyLimit)
 
@@ -92,16 +98,48 @@ async def _stop() -> None:
         _task.cancel()
 
 
+def _forward(request: Request) -> Optional[Response]:
+    """
+    A name this directory gave a gateway leads to that gateway. 307, so that the method and
+    the body go along and nothing remembers it after the name is gone.
+    """
+    host = request.headers.get("host", "").split(":")[0].lower().rstrip(".")
+    if not BOOK.base or not host.endswith("." + BOOK.base):
+        return None
+    label = host[:-len(BOOK.base) - 1]
+    path = request.scope.get("raw_path", b"/").decode("latin-1").split("?")[0]
+    query = request.scope.get("query_string", b"").decode("latin-1")
+    # Always one slash first, so that the path cannot become part of the address.
+    path = "/" + path.lstrip("/") + (f"?{query}" if query else "")
+    if label == "www":
+        return Response(None, 308, {"Location": f"https://{BOOK.base}{path}"})
+    e = BOOK.named(label)
+    if e is None:
+        return JSONResponse({"error": "no gateway has this name"}, 404)
+    if e.state != LIVE:
+        return JSONResponse({"error": "this gateway is not passing its checks"}, 503)
+    return Response(None, 307, {"Location": f"https://{e.domain}{path}", "Cache-Control": "no-store",
+                                "Access-Control-Allow-Origin": "*"})
+
+
 @app.middleware("http")
 async def _headers(request: Request, call_next) -> Response:
-    r = await call_next(request)
+    r = _forward(request) or await call_next(request)
     for k, v in SAFE.items():
         r.headers[k] = v
     return r
 
 
+def _public(e: Entry) -> dict:
+    return {**e.public(BOOK.base), "tiers": G.tiers_of(e)}
+
+
+def _url(request: Request) -> str:
+    return URL or str(request.base_url).rstrip("/")
+
+
 def _listing() -> dict:
-    nodes = [e.public() for e in BOOK.listed()]
+    nodes = [_public(e) for e in BOOK.listed()]
     return {"directory": NAME, "generatedAt": int(time.time()), "checkedEvery": EVERY,
             "note": "listed, not endorsed: verify a gateway yourself before you trust it",
             "counts": {"listed": len(nodes),
@@ -118,12 +156,33 @@ async def _join(request: Request, text: object) -> tuple[int, dict]:
         return 400, {"error": str(e)}
     except Refused as e:
         return e.status, {"error": str(e)}
-    return (201 if new else 200), {"listed": True, "new": new, "node": entry.public()}
+    return (201 if new else 200), {"listed": True, "new": new, "node": _public(entry)}
+
+
+#: Any web page may read these: they are the same for everyone.
+OPEN = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=30"}
+
+
+def _markdown(request: Request) -> Response:
+    return Response(G.markdown(NAME, BOOK, EVERY, _url(request)),
+                    media_type="text/markdown; charset=utf-8", headers={**OPEN, "Vary": "Accept"})
 
 
 @app.get("/")
-async def page() -> HTMLResponse:
-    return HTMLResponse(render(NAME, BOOK.listed(), EVERY))
+async def page(request: Request) -> Response:
+    """The page, or the same as Markdown or JSON for whoever asks for that and not for HTML."""
+    accept, url = request.headers.get("accept", ""), _url(request)
+    if "text/html" not in accept:
+        if "text/markdown" in accept:
+            return _markdown(request)
+        if "application/json" in accept:
+            return JSONResponse(_listing(), headers={**OPEN, "Vary": "Accept"})
+    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, url=url, base=BOOK.base), headers={
+        "Vary": "Accept", "Link": ", ".join((
+            f'<{url}/.well-known/api-catalog>; rel="api-catalog"',
+            f'<{url}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"',
+            f'<{url}/index.md>; rel="alternate"; type="text/markdown"',
+            f'<{url}/llms.txt>; rel="describedby"; type="text/plain"'))})
 
 
 @app.post("/")
@@ -132,13 +191,99 @@ async def page_join(request: Request) -> HTMLResponse:
     status, said = await _join(request, text)
     words = said.get("error") or (f"{said['node']['domain']} "
                                   + ("is now listed." if said["new"] else "was already listed."))
-    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, words, status < 300), status)
+    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, words, status < 300,
+                               url=_url(request), base=BOOK.base), status)
+
+
+@app.get("/index.md")
+async def as_markdown(request: Request) -> Response:
+    return _markdown(request)
+
+
+@app.get("/llms.txt")
+async def llms(request: Request) -> Response:
+    return Response(G.llms(NAME, BOOK, _url(request)), media_type="text/plain; charset=utf-8",
+                    headers=OPEN)
+
+
+@app.get("/robots.txt")
+async def robots() -> Response:
+    return Response("User-agent: *\nAllow: /\n", media_type="text/plain")
+
+
+def _described(kind: str, doc: dict) -> Response:
+    return Response(json.dumps(doc, ensure_ascii=False), media_type=kind, headers=OPEN)
+
+
+@app.get("/openapi.json")
+async def openapi(request: Request) -> Response:
+    return _described("application/vnd.oai.openapi+json", G.openapi(NAME, _url(request)))
+
+
+@app.get("/.well-known/api-catalog")
+async def api_catalog(request: Request) -> Response:
+    return _described('application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+                      G.api_catalog(_url(request)))
+
+
+@app.get("/.well-known/ai-catalog.json")
+@app.get("/.well-known/ard.json")
+async def ai_catalog(request: Request) -> Response:
+    return _described("application/ai-catalog+json", G.ai_catalog(NAME, _url(request)))
+
+
+@app.get("/mcp/server-card")
+async def server_card(request: Request) -> Response:
+    return _described("application/mcp-server-card+json", G.card(NAME, _url(request)))
+
+
+#: The MCP endpoint knows no caller and keeps no secret, so any page may use it too.
+ANY_PAGE = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, "
+                                            "Mcp-Name, Mcp-Session-Id, Last-Event-ID",
+            "Access-Control-Max-Age": "86400"}
+
+
+@app.options("/mcp")
+async def mcp_preflight() -> Response:
+    return Response(None, 204, ANY_PAGE)
+
+
+@app.post("/mcp")
+async def mcp(request: Request) -> Response:
+    r = await _mcp(request)
+    r.headers.update(ANY_PAGE)
+    return r
+
+
+async def _mcp(request: Request) -> Response:
+    url = _url(request)
+    info = {"name": G.server_name(url), "title": NAME, "version": G.VERSION}
+    try:
+        body = json.loads(await request.body())
+    except (ValueError, RecursionError):
+        body = None
+    try:
+        msg = M.read(request.headers.items(), body if isinstance(body, dict) else {})
+        if msg.id is None:
+            return Response(None, 202)
+        if msg.method in ("initialize", "server/discover", "ping"):
+            return M.hello(msg, info)
+        if msg.method == "tools/list":
+            return M.result(msg, {"tools": G.TOOLS}, info)
+        if msg.method != "tools/call":
+            raise M.Refused(-32601, f"method not found: {msg.method}", 404, msg.id)
+    except M.Refused as e:
+        return M.failure(e)
+    text, more, wrong = await G.call(BOOK, url, msg.params.get("name"), msg.params.get("arguments"),
+                                     _public, lambda d: _join(request, d))
+    return M.result(msg, {"content": [{"type": "text", "text": text}], "isError": wrong,
+                          **({"structuredContent": more} if more else {})}, info)
 
 
 @app.get("/v1/nodes")
 async def nodes() -> JSONResponse:
-    return JSONResponse(_listing(), headers={"Access-Control-Allow-Origin": "*",
-                                             "Cache-Control": "public, max-age=30"})
+    return JSONResponse(_listing(), headers=OPEN)
 
 
 @app.post("/v1/nodes")

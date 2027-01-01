@@ -1,0 +1,29 @@
+name: live-network
+# The public gateways at xcp.one, used as a stranger would: signed in by GitHub's own
+# identity service, admitted to Hearth, and no further. No secrets, and no vendor is used.
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/live_check.py', '.github/workflows/live-network.yml']
+  pull_request:
+    paths: ['deploy/live_check.py', '.github/workflows/live-network.yml']
+  schedule: [{cron: '37 6 * * *'}]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # a token that says which workflow this is, made for one gateway
+
+jobs:
+  check:
+    name: Public gateways let a proven agent in
+    # A fork's pull request gets no identity to prove.
+    if: github.repository == 'AGI-Gateway/XCP' && !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install ".[client]"
+      - run: python deploy/live_check.py https://xcp.one use1.xcp.one usw1.xcp.one eun1.xcp.one

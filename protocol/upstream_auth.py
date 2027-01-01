@@ -66,3 +66,13 @@ def credential_headers(auth: Mapping[str, str], server: str, credential: str) ->
         token = rest.strip() if rest and scheme.lower() == BEARER else credential
         return {"Authorization": f"Bearer {token}"}
     return {"XCP-Upstream-Credential": credential}
+
+
+def sign_in_help(auth: Mapping[str, str], server: str, status: int, credential: str) -> str:
+    """What to tell a caller the vendor turned away, or "". Never repeats the credential."""
+    if status != 401 or server not in auth:
+        return ""
+    if credential:
+        return f"{server} did not accept the key in XCP-Upstream-Credential"
+    return (f"{server} needs a key of your own. Send it in XCP-Upstream-Credential, with "
+            f"XCP-Upstream-Audience: {server}. This gateway passes it on and does not keep it")
