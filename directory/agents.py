@@ -25,7 +25,7 @@ from protocol.mcp_client import LEGACY, MODERN
 from . import guide as G
 from .book import LIVE, Book, Entry
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 
 def _md(v: object) -> str:
@@ -247,10 +247,12 @@ def openapi(name: str, url: str) -> dict[str, Any]:
 # ── MCP ──
 
 def _tool(name: str, title: str, what: str, props: dict[str, Any], need=(), writes=False):
+    # What writes here is public at once and its caller cannot take it back, so a client
+    # should ask its person first. That is what destructiveHint makes clients do.
     return {"name": name, "title": title, "description": what,
             "inputSchema": {"type": "object", "properties": props, "required": list(need),
                             "additionalProperties": False},
-            "annotations": {"readOnlyHint": not writes, "destructiveHint": False,
+            "annotations": {"title": title, "readOnlyHint": not writes, "destructiveHint": writes,
                             "idempotentHint": True, "openWorldHint": writes}}
 
 

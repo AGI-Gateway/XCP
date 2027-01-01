@@ -58,6 +58,8 @@ bound to the certificate the domain presents. That is all.
 - Five requests to join a minute from one address, sixty in all, and 1,000 gateways.
   Someone with many domains can still fill it.
 - To remove one, stop the service, take it out of the file and start again.
+- A marketplace may want proof that you run the domain. Put its token in `XCP_DIRECTORY_PROOFS`,
+  such as `{"openai-apps-challenge": "token"}`, and it is at `/.well-known/openai-apps-challenge`.
 - Visitors' addresses are in its logs. Put the address of your privacy notice in
   `XCP_PRIVACY_NOTICE`, and the page links to it.
 - It is one process with one file. It can be down without any gateway noticing.

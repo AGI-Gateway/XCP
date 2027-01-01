@@ -21,6 +21,8 @@ Gateway", which is the same group.
 
 Contact: **xcp@agi-gateway.org**
 
+The [terms of use](terms.md) say what you may do with these services.
+
 Other people's gateways have operators and rules of their own, also when xcp.one lists them.
 This notice is not theirs.
 

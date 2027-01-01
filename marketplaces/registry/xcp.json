@@ -1,0 +1,61 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "version": "0.7.0",
+  "websiteUrl": "https://agi-gateway.github.io/XCP/connect.html",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/AGI-Gateway/XCP/main/plugins/xcp-gateways/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "name": "io.github.AGI-Gateway/xcp",
+  "title": "XCP Gateway Bridge",
+  "description": "Let an agent use the tools behind an XCP gateway, which checks every call.",
+  "repository": {
+    "url": "https://github.com/AGI-Gateway/XCP",
+    "source": "github",
+    "subfolder": "sdk/typescript"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@agi-gateway/xcp",
+      "version": "0.7.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "valueHint": "gateway",
+          "isRequired": true,
+          "default": "https://eun1.xcp.one",
+          "description": "The gateway to use. Public ones are listed at https://xcp.one"
+        },
+        {
+          "type": "named",
+          "name": "--upstream",
+          "valueHint": "server",
+          "description": "Use only this tool server, such as github. Needed with a key"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "XCP_UPSTREAM_CREDENTIAL",
+          "isSecret": true,
+          "isRequired": false,
+          "description": "Your own key for that server. It passes through the gateway"
+        }
+      ]
+    }
+  ]
+}

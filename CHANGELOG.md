@@ -5,8 +5,21 @@ may break.
 
 ## [Unreleased]
 
+## [0.7.0] — 2027-01-01
+
+Agents can connect from where they already are, and the files are ready for the marketplaces.
+
 ### Added
 
+- **`npx @agi-gateway/xcp mcp`** lets any agent that starts local programs use a gateway. It shows
+  the certificate that most MCP clients can't, joins by itself and again each day, and passes on
+  refusals in words. [Connect your agent](docs/connect.md)
+- **A plugin, XCP Gateways**, for Claude, ChatGPT, GitHub Copilot, Cursor, Grok Bot, Antigravity and
+  Gemini CLI, with the directory at xcp.one and a skill. This repository is a marketplace for it.
+- **What each marketplace asks for**, written from one file, with the answers, test cases and steps.
+  Nothing is listed by itself. [Marketplaces](marketplaces/README.md)
+- `XCP_DIRECTORY_PROOFS` shows the tokens by which a marketplace sees who runs a directory.
+- [Terms of use](docs/terms.md) for the public gateways and xcp.one.
 - **A privacy notice for the public gateways and xcp.one**: what they keep, for how long, who gets
   it and how to object. [Notice](docs/privacy-notice.md)
 - `XCP_PRIVACY_NOTICE`, the address of an operator's own notice. A gateway gives it in `/health`
@@ -14,6 +27,8 @@ may break.
 
 ### Changed
 
+- The directory's `add_gateway` tool is marked as destructive, so that clients ask a person first.
+  The entry is public at once.
 - **`xcp join` with a directory's forwarding name says which address to use.** It said only
   "said no (307)".
 - The directory says that a new name needs a few minutes for its certificate, and says plainly when

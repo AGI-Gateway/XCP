@@ -334,6 +334,15 @@
       },
       {
         "default": "",
+        "description": "ROLE=directory: JSON object of plain-text files to show under /.well-known/, by which a marketplace sees that its publisher runs this domain, e.g. {\"openai-apps-challenge\": \"token\"}. Everyone can read them.",
+        "name": "XCP_DIRECTORY_PROOFS",
+        "required": false,
+        "role": "directory",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "ROLE=directory: its public address, as written in what it tells agents. Unset, the address each request came to.",
         "name": "XCP_DIRECTORY_URL",
         "required": false,

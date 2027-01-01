@@ -24,6 +24,20 @@ with `python -m protocol.mandate sign`.
 throws with status 502, it may have run. To ask again safely, pass the same `idempotencyKey` both
 times.
 
+**Let an agent use a gateway.** For Claude Code, Cursor, VS Code and any other client that starts
+MCP servers as local programs:
+
+```json
+{"mcpServers": {"xcp": {
+  "command": "npx",
+  "args": ["-y", "@agi-gateway/xcp", "mcp", "https://eun1.xcp.one", "--upstream", "github"],
+  "env": {"XCP_UPSTREAM_CREDENTIAL": "your own GitHub token"}}}}
+```
+
+It joins the gateway by itself and keeps its key in `~/.xcp`. Your token passes through the
+gateway, which does not store it. Use one with few rights.
+[More](https://github.com/AGI-Gateway/XCP/blob/main/docs/connect.md)
+
 **Run a gateway.** With Docker, a domain that points to the machine and its certificate:
 
 ```bash

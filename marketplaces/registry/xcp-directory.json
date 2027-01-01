@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "version": "0.7.0",
+  "websiteUrl": "https://agi-gateway.github.io/XCP/connect.html",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/AGI-Gateway/XCP/main/plugins/xcp-gateways/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "name": "io.github.AGI-Gateway/xcp-directory",
+  "title": "XCP Gateways",
+  "description": "Find public XCP gateways for AI agents, and learn how to use, run or add one.",
+  "repository": {
+    "url": "https://github.com/AGI-Gateway/XCP",
+    "source": "github",
+    "subfolder": "directory"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://xcp.one/mcp"
+    }
+  ]
+}

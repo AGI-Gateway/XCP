@@ -36,7 +36,8 @@ the agent then connects to the gateway directly, with its own certificate.
 - **It works only while the gateway passes its checks**, and goes when the listing does. Nobody
   else's server holds a certificate for your domain.
 - It needs a wildcard DNS record to the directory, and a certificate for each name.
-  [On AWS](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md) the server gets those, five new ones a day.
+  [On AWS](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md) the server gets those, five new ones a day. A new name
+  works after a few minutes. `www` gets one too, and leads to the directory.
 - A client has to follow redirects, and first sends its request, a vendor key included, to the
   directory. `xcp join` and anything that pins an address should use the gateway's own domain.
 - A browser page on another site can't use these names: browsers don't follow a redirect of a
@@ -57,6 +58,8 @@ bound to the certificate the domain presents. That is all.
 - Five requests to join a minute from one address, sixty in all, and 1,000 gateways.
   Someone with many domains can still fill it.
 - To remove one, stop the service, take it out of the file and start again.
+- A marketplace may want proof that you run the domain. Put its token in `XCP_DIRECTORY_PROOFS`,
+  such as `{"openai-apps-challenge": "token"}`, and it is at `/.well-known/openai-apps-challenge`.
 - Visitors' addresses are in its logs. Put the address of your privacy notice in
   `XCP_PRIVACY_NOTICE`, and the page links to it.
 - It is one process with one file. It can be down without any gateway noticing.

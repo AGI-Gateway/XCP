@@ -1,0 +1,24 @@
+{
+  "name": "xcp-gateways",
+  "description": "Find public XCP gateways for AI agents, and learn how to use, run or add one.",
+  "category": "security",
+  "source": {
+    "source": "url",
+    "url": "https://github.com/AGI-Gateway/XCP.git",
+    "sha": "THE COMMIT OF THE RELEASE",
+    "path": "plugins/xcp-gateways"
+  },
+  "homepage": "https://agi-gateway.github.io/XCP/connect.html",
+  "keywords": [
+    "xcp",
+    "xcp gateway",
+    "xcp.one"
+  ],
+  "domains": [
+    "xcp.one"
+  ],
+  "author": {
+    "name": "Safe Agentic Internet Foundation",
+    "url": "https://xcp.one/"
+  }
+}

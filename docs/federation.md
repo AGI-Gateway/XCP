@@ -55,6 +55,8 @@ pip install "agi-gateway-xcp[client]"
 xcp join https://GATEWAY
 ```
 
+**From Claude, ChatGPT, Copilot, Grok Bot and others:** [connect your agent](connect.md).
+
 How far your agent gets depends on [what it proves](purpose.md). What the gateways keep about you
 is in the [privacy notice](privacy-notice.md).
 
