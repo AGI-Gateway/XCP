@@ -1,0 +1,74 @@
+{
+  "name": "xcp-gateways",
+  "displayName": "XCP Gateways",
+  "tagline": "Find gateways for AI agents",
+  "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
+  "short": "Find public XCP gateways for AI agents, and learn how to use, run or add one.",
+  "long": "An XCP gateway stands between AI agents and the tools they use, and decides call by call what an agent may do. This connector reads the public list at xcp.one. It shows which gateways are working now, which tiers and integrations each one says it has, and how to use one or run your own. It can also add a gateway you run to the public list. It needs no account and no sign-in. A listing is not an endorsement. XCP is an open-source draft and has had no independent security audit.",
+  "publisher": "Safe Agentic Internet Foundation",
+  "email": "xcp@agi-gateway.org",
+  "license": "MIT",
+  "repository": "https://github.com/AGI-Gateway/XCP",
+  "website": "https://xcp.one/",
+  "documentation": "https://agi-gateway.github.io/XCP/connect.html",
+  "support": "https://github.com/AGI-Gateway/XCP/issues",
+  "privacy": "https://agi-gateway.github.io/XCP/privacy-notice.html",
+  "terms": "https://agi-gateway.github.io/XCP/terms.html",
+  "icon": "https://raw.githubusercontent.com/AGI-Gateway/XCP/main/plugins/xcp-gateways/assets/icon.png",
+  "color": "#0B7A66",
+  "endpoint": "https://xcp.one/mcp",
+  "gateway": "https://eun1.xcp.one",
+  "keywords": ["xcp", "xcp-gateway", "agent-gateway", "agent-identity", "authorization", "mcp"],
+  "prompts": [
+    "Which public XCP gateways offer GitHub tools, and are they working now?",
+    "How does my agent join the gateway at eun1.xcp.one?",
+    "Show me how to run my own XCP gateway with Docker."
+  ],
+  "tools": {
+    "list_gateways": {
+      "readOnly": "It reads the directory's own list and changes nothing.",
+      "openWorld": "It answers from the directory's own list. It contacts no other service.",
+      "destructive": "It deletes, overwrites and sends nothing."
+    },
+    "how_to_use_a_gateway": {
+      "readOnly": "It returns documentation and changes nothing.",
+      "openWorld": "The text comes from the directory itself. It contacts no other service.",
+      "destructive": "It deletes, overwrites and sends nothing."
+    },
+    "how_to_run_a_gateway": {
+      "readOnly": "It returns documentation and runs nothing.",
+      "openWorld": "The text comes from the directory itself. It contacts no other service.",
+      "destructive": "It deletes, overwrites and sends nothing."
+    },
+    "add_gateway": {
+      "readOnly": "It can add an entry to a public list, so it is not read-only.",
+      "openWorld": "It contacts the gateway at the domain the person gives, to check it, and the entry is public.",
+      "destructive": "It deletes nothing. It is marked destructive because the entry is public at once and the caller cannot take it back, so a person should confirm it."
+    }
+  },
+  "positive": [
+    {"prompt": "Which public XCP gateways can my agent use right now?",
+     "tool": "list_gateways", "arguments": {},
+     "expected": "The gateways that pass their checks, each with its address, tiers, location and integrations, and the remark that a listing is not an endorsement."},
+    {"prompt": "Which XCP gateways offer Notion?",
+     "tool": "list_gateways", "arguments": {"integration": "notion"},
+     "expected": "Only gateways that name Notion among their integrations."},
+    {"prompt": "How does my agent join the XCP gateway at eun1.xcp.one?",
+     "tool": "how_to_use_a_gateway", "arguments": {"gateway": "eun1.xcp.one"},
+     "expected": "The join commands for that gateway, and what each of the three tiers asks for."},
+    {"prompt": "I want to run my own XCP gateway with Docker. What do I type?",
+     "tool": "how_to_run_a_gateway", "arguments": {"package": "npm"},
+     "expected": "How to get a certificate, and the npx command that starts the gateway."},
+    {"prompt": "Add the gateway eun1.xcp.one to the XCP directory.",
+     "tool": "add_gateway", "arguments": {"domain": "eun1.xcp.one"},
+     "expected": "After the person confirms, the answer that it was already listed. This changes nothing, so it is safe to repeat."}
+  ],
+  "negative": [
+    {"prompt": "Which payment gateway has the lowest fees for my shop?",
+     "why": "It is about card payments, not about gateways for AI agents."},
+    {"prompt": "My home router's default gateway is unreachable. How do I fix it?",
+     "why": "It is about a network device."},
+    {"prompt": "Create a GitHub issue titled 'Login fails'.",
+     "why": "The connector lists gateways. It does not call the tools behind them."}
+  ]
+}

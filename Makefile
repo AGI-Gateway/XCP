@@ -58,6 +58,8 @@ test: ## run every test suite
 	@echo "── directory + seeds ──"  && $(PY) tests/test_directory.py
 	@echo "── synthetic checks ──" && $(PY) tests/test_monitor.py
 	@echo "── open door ──"  && $(PY) tests/test_door.py
+	@echo "── bridge ──"  && $(PY) tests/test_bridge.py
+	@echo "── marketplaces ──"  && $(PY) tests/test_marketplaces.py
 	@echo "── AWS deployment ──"     && $(PY) tests/test_aws_deploy.py
 	@echo "── conformance ──"        && $(PY) tests/test_conformance.py
 	@echo "── version negotiation ──" && $(PY) tests/test_version.py

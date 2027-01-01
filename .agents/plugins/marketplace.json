@@ -1,0 +1,20 @@
+{
+  "name": "xcp",
+  "interface": {
+    "displayName": "XCP"
+  },
+  "plugins": [
+    {
+      "name": "xcp-gateways",
+      "source": {
+        "source": "local",
+        "path": "./plugins/xcp-gateways"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

@@ -119,6 +119,16 @@ jobs:
         run: python tests/test_locality.py
       - name: Triage and runbook
         run: python tests/test_triage.py
+      - name: The way in for agents, and what the marketplaces get
+        # listing.json is the source of a file in every client's format.
+        run: |
+          pip install -q -r requirements.txt pytest
+          python scripts/build-connectors.py --check
+          python tests/test_directory.py
+          python tests/test_monitor.py
+          python tests/test_door.py
+          python tests/test_bridge.py
+          python tests/test_marketplaces.py
       - name: Diagram assets must match their source
         # docs/diagrams.md and docs/diagrams/*.svg are generated from
         # docs/diagrams.html. A figure edited in one place and not the
@@ -232,7 +242,7 @@ jobs:
       - name: Python port
         run: python -m sdk
       - name: TypeScript port
-        run: node sdk/typescript/vectors.mjs && node sdk/typescript/client.test.mjs&& node sdk/typescript/client.test.mjs node sdk/typescript/client.test.mjs && node sdk/typescript/bin.test.mjs
+        run: node sdk/typescript/vectors.mjs && node sdk/typescript/client.test.mjs && node sdk/typescript/bin.test.mjs
       - name: Go port
         # `working-directory`, not `go test ./sdk/go/...` from the root. The
         # repository root is not a Go module and sdk/go is a nested one, so the

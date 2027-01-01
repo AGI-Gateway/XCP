@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from collections import OrderedDict, deque
 from typing import Optional
@@ -57,6 +58,25 @@ _checkers = os.getenv("XCP_DIRECTORY_CHECKERS", "")
 CHECKS = (H.Checks(_checkers, URL, os.environ["XCP_DIRECTORY_FILE"] + ".checks"
                    if os.getenv("XCP_DIRECTORY_FILE") else "") if _checkers else None)
 
+
+def _proofs(text: str) -> dict[str, str]:
+    """
+    {name: text} to show under /.well-known/. A marketplace gives its publisher a token, or
+    the publisher a public key to it, and looks for it here to see that both are the same.
+    """
+    try:
+        said = json.loads(text or "{}")
+    except ValueError:
+        said = None
+    if not isinstance(said, dict) or not all(
+            re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", k) and isinstance(v, str) and 0 < len(v) <= 4096
+            for k, v in said.items()):
+        raise RuntimeError('XCP_DIRECTORY_PROOFS must be JSON such as {"openai-apps-challenge": "token"}')
+    return said
+
+
+PROOFS = _proofs(os.getenv("XCP_DIRECTORY_PROOFS", ""))
+
 #: Each join makes this service visit an address a stranger chose.
 EACH, ALL, WINDOW = 5, 60, 60.0
 
@@ -65,7 +85,7 @@ SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         "Strict-Transport-Security": "max-age=31536000"}
 
-app = FastAPI(title="XCP Directory", version="0.6.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="XCP Directory", version="0.7.0", docs_url=None, redoc_url=None,
               openapi_url=None)
 app.add_middleware(BodyLimit)
 
@@ -255,6 +275,23 @@ async def ai_catalog(request: Request) -> Response:
     return _described("application/ai-catalog+json", G.ai_catalog(NAME, _url(request)))
 
 
+@app.get(KEYS_AT)
+async def agents_keys() -> Response:
+    """Where a gateway reads the key that this directory's own agents sign with."""
+    if CHECKS is None:
+        return JSONResponse({"error": "this directory has no agents"}, 404)
+    return Response(CHECKS.keys, media_type="application/http-message-signatures-directory+json",
+                    headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/.well-known/{name}")
+async def proof(name: str) -> Response:
+    """Last of these, so that it can take no other's place."""
+    if name not in PROOFS:
+        return JSONResponse({"error": "nothing here"}, 404)
+    return Response(PROOFS[name], media_type="text/plain", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/mcp/server-card")
 async def server_card(request: Request) -> Response:
     return _described("application/mcp-server-card+json", G.card(NAME, _url(request)))
@@ -335,15 +372,6 @@ async def report(request: Request) -> JSONResponse:
         return JSONResponse({"error": "this directory makes no synthetic checks"}, 404)
     status, said = await CHECKS.report(request.headers, await request.body(), BOOK.entries)
     return JSONResponse(said, status)
-
-
-@app.get(KEYS_AT)
-async def agents_keys() -> Response:
-    """Where a gateway reads the key that this directory's own agents sign with."""
-    if CHECKS is None:
-        return JSONResponse({"error": "this directory has no agents"}, 404)
-    return Response(CHECKS.keys, media_type="application/http-message-signatures-directory+json",
-                    headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/health")

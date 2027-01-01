@@ -21,6 +21,8 @@ Gateway", which is the same group.
 
 Contact: **xcp@agi-gateway.org**
 
+The [terms of use](terms.md) say what you may do with these services.
+
 Other people's gateways have operators and rules of their own, also when xcp.one lists them.
 This notice is not theirs.
 
@@ -74,9 +76,9 @@ The page sets no cookies, runs no scripts and loads nothing from other sites.
   [standard contractual clauses](https://aws.amazon.com/compliance/gdpr-center/).
 - **The tool your agent calls:** Airtable, Asana, Atlassian, AWS, Cloudflare, Dropbox,
   Figma, GitHub, Google Drive (`google-workspace`), HubSpot, Linear, Notion, Sentry, Slack,
-  Square or Stripe. It gets the call, your key for it, and your agent's number, fingerprint and tier. In Hearth it also gets the
-  identity you proved, and the organisation, country, laws and accountable person in your purpose. Its
-  own privacy terms apply from there.
+  Square or Stripe. It gets the call, your key for it, and your agent's number,
+  fingerprint and tier. In Hearth it also gets the identity you proved, and the organisation,
+  country, laws and accountable person in your purpose. Its own privacy terms apply from there.
 - **Another gateway,** if your agent passes work on to it.
 - **Authorities,** where the law obliges us.
 
