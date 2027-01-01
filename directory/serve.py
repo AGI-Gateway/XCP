@@ -49,17 +49,17 @@ class Names:
 
 
 def main() -> None:
-    env, tls = os.environ.get, {}
-    if env("XCP_TLS_CERT"):
-        if not env("XCP_TLS_KEY"):
+    tls = {}
+    if os.getenv("XCP_TLS_CERT"):
+        if not os.getenv("XCP_TLS_KEY"):
             raise SystemExit("XCP_TLS_CERT needs XCP_TLS_KEY")
-        tls = {"ssl_certfile": env("XCP_TLS_CERT"), "ssl_keyfile": env("XCP_TLS_KEY")}
-    c = uvicorn.Config("directory.app:app", host=env("HOST") or "0.0.0.0",
-                       port=int(env("PORT") or 8080), http="protocol.http_timeouts:TimedProtocol",
+        tls = {"ssl_certfile": os.getenv("XCP_TLS_CERT"), "ssl_keyfile": os.getenv("XCP_TLS_KEY")}
+    c = uvicorn.Config("directory.app:app", host=os.getenv("HOST") or "0.0.0.0",
+                       port=int(os.getenv("PORT") or 8080), http="protocol.http_timeouts:TimedProtocol",
                        **tls)
     c.load()
-    if c.ssl is not None and env("XCP_DIRECTORY_DOMAIN") and env("XCP_DIRECTORY_NAME_CERTS"):
-        c.ssl.sni_callback = Names(env("XCP_DIRECTORY_DOMAIN"), env("XCP_DIRECTORY_NAME_CERTS"))
+    if c.ssl is not None and os.getenv("XCP_DIRECTORY_DOMAIN") and os.getenv("XCP_DIRECTORY_NAME_CERTS"):
+        c.ssl.sni_callback = Names(os.getenv("XCP_DIRECTORY_DOMAIN"), os.getenv("XCP_DIRECTORY_NAME_CERTS"))
     uvicorn.Server(c).run()
 
 

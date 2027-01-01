@@ -195,17 +195,17 @@ def run(a: argparse.Namespace) -> int:
         print(f"cannot start: {e}", file=sys.stderr)
         return 1
     root = str(Path(__file__).resolve().parent.parent)
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
     print(f"[xcp] https://{env['XCP_NODE_DOMAIN']}  state in {Path(env['XCP_JOURNAL']).parent} "
           "(back up node.key: it is this gateway's identity)", flush=True)
     if a.list:
-        code = ("import sys; from ops.run_gateway import announce; "
+        code = ("import sys; sys.path.insert(0, sys.argv[3]); from ops.run_gateway import announce; "
                 "announce(sys.argv[1], sys.argv[2])")
-        subprocess.Popen([sys.executable, "-c", code, env["XCP_NODE_DOMAIN"], a.list.rstrip("/")],
+        subprocess.Popen([sys.executable, "-c", code, env["XCP_NODE_DOMAIN"], a.list.rstrip("/"),
+                          root],
                          env={k: v for k, v in env.items()
                               if k not in ("XCP_NODE_KEY", "XCP_ADMIN_TOKEN")})
     sys.stdout.flush()
-    os.execvpe(sys.executable, command(a, env), env)
+    os.execvpe(sys.executable, [*command(a, env), "--app-dir", root], env)
     return 1                                            # not reached
 
 

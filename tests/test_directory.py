@@ -637,7 +637,7 @@ def test_xcp_gateway_runs_a_public_gateway_and_keeps_its_identity(pki, tmp_path)
             [sys.executable, "-m", "cli.xcp.main", "gateway", "--domain", "gw.example.org", "--cert",
              str(pki / "server.pem"), "--key", str(pki / "server.key"), "--peers", "", "--host", "127.0.0.1",
              "--port", str(port), "--state", str(state), *more], cwd=ROOT, text=True,
-            env={**os.environ, "PYTHONPATH": str(ROOT), "XCP_PROFILE": "development",
+            env={**os.environ, "XCP_PROFILE": "development",
                  "XCP_NODE_OPERATOR": "Acme"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     p = start()
     assert p.wait(30) == 1 and "say who may come in" in p.stdout.read()
