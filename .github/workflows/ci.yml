@@ -122,6 +122,7 @@ jobs:
       - name: The way in for agents, and what the marketplaces get
         # listing.json is the source of a file in every client's format.
         run: |
+          pip install -q -r requirements.txt pytest
           python scripts/build-connectors.py --check
           python tests/test_directory.py
           python tests/test_door.py
