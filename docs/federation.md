@@ -4,9 +4,9 @@ title: The Safe Agentic Internet Federation
 
 # The Safe Agentic Internet Federation
 
-**An open federation of public gateways for agents. It starts with three from AGI Gateway: two
-in the United States and one in the European Union.** Anyone can run another one and join.
-Nobody has to ask.
+**An open federation of public gateways for agents. It opened on 1 January 2027 with three from
+AGI Gateway: two in the United States and one in the European Union.** Anyone can run another
+one and join. Nobody has to ask.
 
 The list is at **[xcp.one](https://xcp.one/)**. It checks every gateway from outside, every two
 minutes.
@@ -16,14 +16,25 @@ minutes.
 <div id="xcp-federation" class="xcp-federation" aria-live="polite">
 <p>The live list is at <a href="https://xcp.one/">xcp.one</a>. It starts with these gateways:</p>
 <ul>
-<li><code>eun1.xcp.one</code>, European Union</li>
-<li><code>use1.xcp.one</code>, United States, east</li>
-<li><code>usw1.xcp.one</code>, United States, west</li>
+<li><code>eun1.xcp.one</code>, European Union (eu-north-1)</li>
+<li><code>use1.xcp.one</code>, United States (us-east-1)</li>
+<li><code>usw1.xcp.one</code>, United States (us-west-1)</li>
 </ul>
 </div>
 
 Listed means one thing: the domain, its certificate and its signed identity belong together.
 **It is not an endorsement.** Location and operator are what each gateway says about itself.
+
+### The first day
+
+On 1 January 2027 at 21:05 UTC the directory saw all three pass its checks. In the
+[same run](https://github.com/AGI-Gateway/XCP/actions/runs/53199471599), an agent that no
+operator had approved proved who it was with GitHub's identity service. Each gateway let it in
+to [Hearth](purpose.md), the middle tier, for one day.
+
+The three say that they reach the MCP servers of Atlassian, GitHub, HubSpot, Notion and Stripe.
+Each caller signs in there with a key of its own, and the gateways keep none. Those companies
+have no part in the federation. Heaven, the highest tier, is not set up on them yet.
 
 ## What the gateways do for each other
 

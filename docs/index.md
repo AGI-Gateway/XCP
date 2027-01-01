@@ -17,8 +17,9 @@ when a catalog is published. XCP verifies **the call happening right now** — w
 the agent is, whose authority it carries, what it may reach, and what it may spend.
 
 !!! success "New: the Safe Agentic Internet Federation"
-    An open federation of public gateways for agents, starting with three from AGI Gateway:
-    two in the United States and one in the European Union. Anyone can add their own.
+    An open federation of public gateways for agents. It opened on 1 January 2027 with three
+    from AGI Gateway: two in the United States and one in the European Union. Anyone can add
+    their own.
     <span id="xcp-federation-live"></span>
 
     **[Meet the federation](federation.md)** · **[See the list at xcp.one](https://xcp.one/)**
