@@ -46,6 +46,7 @@ COPY connectors/      /app/connectors/
 COPY receipts/        /app/receipts/
 COPY providers/       /app/providers/
 COPY discovery/       /app/discovery/
+COPY directory/       /app/directory/
 COPY entrypoint.sh    /app/entrypoint.sh
 
 RUN chmod +x /app/entrypoint.sh \
@@ -61,6 +62,6 @@ ENV PYTHONPATH=/app \
 EXPOSE 8080 9001 8500
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD python -c "import os,ssl,urllib.request as u;e=os.getenv;r=e('ROLE','gateway');p=e('PORT') or {'gateway':8080,'fast':8080,'server':9001,'verifier':8500}[r];t=e('XCP_TLS_CERT') and r in ('gateway','fast');u.urlopen(f'http{\"s\" if t else \"\"}://127.0.0.1:{p}/health',timeout=2,context=ssl._create_unverified_context() if t else None)"
+  CMD python -c "import os,ssl,urllib.request as u;e=os.getenv;r=e('ROLE','gateway');p=e('PORT') or {'gateway':8080,'fast':8080,'directory':8080,'server':9001,'verifier':8500}[r];t=e('XCP_TLS_CERT') and r in ('gateway','fast','directory');u.urlopen(f'http{\"s\" if t else \"\"}://127.0.0.1:{p}/health',timeout=2,context=ssl._create_unverified_context() if t else None)"
 
 ENTRYPOINT ["/app/entrypoint.sh"]

@@ -63,6 +63,11 @@ session store are required**. Scale the gateway horizontally behind a plain
 round-robin load balancer; any instance can serve any request. The XCP request
 credential is self-verifying, so gateway replicas need no shared state either.
 
+## AWS
+
+CloudFormation for public gateways in any regions, one server each, and a public directory:
+[the AWS guide](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md).
+
 ## Certificates
 
 ```bash

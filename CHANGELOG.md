@@ -5,6 +5,26 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- **A public directory of gateways** (`ROLE=directory`): a page and JSON, checked from outside
+  every two minutes, where anyone can add a gateway that proves its identity. Listed is not
+  endorsed, and nothing depends on it. [Directory](directory/README.md)
+- **Seed peers** with `XCP_SEED_PEERS`. Gateways find and verify each other at startup and keep
+  checking. Until now a restart forgot every peer.
+- **Sign-in to vendors' own MCP servers** with `XCP_UPSTREAM_AUTH`. A caller's key could only
+  travel as `XCP-Upstream-Credential`, which a vendor such as GitHub or Notion does not read.
+- **AWS deployment** of gateways and a directory with CloudFormation.
+  [Guide](deploy/aws/README.md)
+
+### Fixed
+
+- **A revoked node could undo its revocation** by introducing itself again. It is now refused.
+- **A renewed certificate had the same number as the old one**, and the old one was not
+  published for the changeover. Set `XCP_NODE_BINDINGS` to keep the count. The footprint is
+  worked out from `XCP_TLS_CERT`, so a renewal cannot leave it behind.
+- A peer's node record is cut off at 256 KB while it is read, not after.
+
 ## [0.3.1] — 2026-12-30
 
 A better catalog. The gateways, the protocol and the SDKs are unchanged: the npm package and

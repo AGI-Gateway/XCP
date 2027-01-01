@@ -412,6 +412,9 @@ class Federation:
                           mutual: bool = False, now: Optional[int] = None,
                           sequence: int = 0, site: str = "",
                           serves: Optional[list] = None) -> Peer:
+        if node_id.lower() in {r.lower() for r in self.revocations}:
+            # Otherwise a revoked node undoes its revocation by introducing itself.
+            raise FederationError("this node identity has been revoked")
         existing = self.peers.get(domain.lower())
         if existing and sequence and sequence < existing.sequence:
             raise FederationError(

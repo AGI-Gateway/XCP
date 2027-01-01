@@ -118,6 +118,14 @@ An unrecognised mode raises rather than picking a default — it fails closed.
 The gateway forwards `XCP-Upstream-Credential` to the upstream and never logs,
 caches or inspects it.
 
+**A vendor's own MCP server** doesn't read that header. Name it in `XCP_UPSTREAM_AUTH`, and
+the gateway sends the caller's key as `Authorization: Bearer` instead:
+
+```bash
+XCP_UPSTREAMS='{"github": "https://api.githubcopilot.com/mcp/"}' \
+XCP_UPSTREAM_AUTH='{"github": "bearer"}'
+```
+
 It emits a readable file rather than proxying, deliberately: a generated wrapper
 you cannot inspect is a supply-chain problem wearing a convenience costume.
 

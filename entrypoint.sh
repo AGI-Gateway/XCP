@@ -51,8 +51,18 @@ case "${ROLE:-gateway}" in
     exec uvicorn core.verifier.xcp_verifier:app --http protocol.http_timeouts:TimedProtocol \
          --host "${HOST:-0.0.0.0}" --port "${PORT:-8500}"
     ;;
+  directory)
+    # One process: it owns the list. TLS can end here, and no client certificate is asked for.
+    set -- directory.app:app --http protocol.http_timeouts:TimedProtocol \
+         --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}"
+    if [ -n "${XCP_TLS_CERT:-}" ]; then
+      set -- "$@" --ssl-certfile "$XCP_TLS_CERT" \
+           --ssl-keyfile "${XCP_TLS_KEY:?XCP_TLS_CERT needs XCP_TLS_KEY}"
+    fi
+    exec uvicorn "$@"
+    ;;
   *)
-    echo "unknown ROLE '${ROLE}' — expected gateway, fast, server, verifier or shipper" >&2
+    echo "unknown ROLE '${ROLE}' — expected gateway, fast, server, verifier, directory or shipper" >&2
     exit 2
     ;;
 esac

@@ -133,7 +133,7 @@ xcp = "cli.xcp.main:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = [
-  "cli*", "compliance*", "conformance*", "connectors*", "core*", "discovery*",
+  "cli*", "compliance*", "conformance*", "connectors*", "core*", "directory*", "discovery*",
   "engine*", "federation*", "ops*", "policy*", "privacy*", "protocol*", "providers*",
   "receipts*", "sdk*", "security*", "telemetry*", "trust*", "trustfirewall*",
   "vault*",
