@@ -21,6 +21,8 @@ A gateway can be public for real: anyone may come in, and how far depends on wha
 ### Fixed
 
 - **The AWS gateway could not start.** Its script did not say what vouches for agents.
+- **AWS refused to create any node:** the backup policy's description had the domain's dots in it.
+  A failed create no longer leaves a log group that blocks the next one.
 
 ## [0.4.0] — 2027-01-01
 

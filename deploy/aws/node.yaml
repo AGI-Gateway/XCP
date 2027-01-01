@@ -99,7 +99,8 @@ Resources:
 
   Logs:
     Type: AWS::Logs::LogGroup
-    DeletionPolicy: Retain
+    # Kept when a node is deleted, but not when creating it failed: a retry needs the name.
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: !Sub /xcp/${Domain}
@@ -174,7 +175,8 @@ Resources:
   Backup:
     Type: AWS::DLM::LifecyclePolicy
     Properties:
-      Description: !Sub XCP data ${Domain}
+      # Letters, digits, spaces, _ and - only: a domain's dots are refused. The tag names the node.
+      Description: XCP daily data backup
       State: ENABLED
       ExecutionRoleArn: !GetAtt BackupRole.Arn
       PolicyDetails:

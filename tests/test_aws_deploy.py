@@ -62,6 +62,14 @@ def test_the_data_outlives_the_stack_and_is_encrypted():
     assert R["Data"]["Properties"]["Encrypted"] is True
 
 
+def test_aws_accepts_the_backup_policy_and_a_failed_create_can_be_retried():
+    """AWS refuses a dot in these, and a log group left behind blocks the next attempt."""
+    backup = T["Resources"]["Backup"]["Properties"]
+    for text in (backup["Description"], backup["PolicyDetails"]["Schedules"][0]["Name"]):
+        assert re.fullmatch(r"[0-9A-Za-z _-]+", text.replace("${Domain}", "use1.example.com"))
+    assert T["Resources"]["Logs"]["DeletionPolicy"] == "RetainExceptOnCreate"
+
+
 def test_the_examples_cannot_weaken_what_the_script_sets():
     sh = (AWS / "node.sh").read_text()
     run = sh[sh.index("local -a run="):]
