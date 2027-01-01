@@ -54,6 +54,11 @@ def certificates(d: Path) -> str:
              .not_valid_after(now + datetime.timedelta(days=1))
              .add_extension(x509.BasicConstraints(n == "ca", None), True)
              .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
+             .add_extension(x509.KeyUsage(n != "ca", False, False, False, False, n == "ca",
+                                          n == "ca", False, False), True)
+             .add_extension(x509.SubjectKeyIdentifier.from_public_key(k.public_key()), False)
+             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                 ck.public_key()), False)
              .sign(ck, hashes.SHA256()))
         made[n] = k, c
         (d / f"{n}.pem").write_bytes(c.public_bytes(s.Encoding.PEM))
