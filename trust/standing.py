@@ -335,6 +335,28 @@ class Standing:
         self._changed()
         return True
 
+    @_one_at_a_time
+    def add_purpose(self, rec: dict[str, Any], who: str, most: int) -> list[dict[str, Any]]:
+        """
+        Hold a purpose that an agent's own organisation stands behind (trust.door). Returns
+        every such purpose still running. Those the operator signed are never touched.
+        """
+        from .purpose import _Entry, digest
+        now = self._clock()
+        old = self.register.entries
+        keep = {k: e for k, e in old.items()
+                if not e.signer.startswith("https://") or e.rec["notAfter"] > now}
+        passing = [e for e in keep.values() if e.signer.startswith("https://")]
+        if len(passing) >= most:
+            raise StandingError("this gateway holds as many purposes as it will; try later")
+        keep[rec["id"]] = _Entry(rec, digest(rec), who)
+        self.register.entries = keep
+        # An expired certificate never comes back, so what it did need not be kept.
+        for k in [k for k in self._s["conflicts"] if (pid := k.partition("|")[2]) in old
+                  and pid not in keep]:
+            del self._s["conflicts"][k]
+        return [*(e.rec for e in passing), rec]
+
     # ── judgment ──
     @_one_at_a_time
     def judge(self, case: Any) -> str:

@@ -5,6 +5,19 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- **An open door, for gateways anyone may use** (`XCP_OPEN_DOOR`, `xcp join`). The gateway
+  signs a certificate for a day for whoever asks, and it opens Hell only.
+- **Hearth without the operator's approval.** An agent proves a domain with a key it publishes
+  (Web Bot Auth), or signs in with a listed OpenID Connect provider, and states its purpose.
+  `xcp identity` makes the key. [Guide](docs/open-door.md)
+- `/admin/door/bar` shuts the door to a domain, a provider or one account.
+
+### Fixed
+
+- **The AWS gateway could not start.** Its script did not say what vouches for agents.
+
 ## [0.4.0] — 2027-01-01
 
 Gateways on public servers that find each other, and a list that anyone running one can join.

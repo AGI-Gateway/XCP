@@ -7,6 +7,7 @@ node.sh runs here against stand-ins for aws, docker and the disk tools.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -67,7 +68,6 @@ def test_the_examples_cannot_weaken_what_the_script_sets():
     for fixed in ("XCP_PROFILE=production", "XCP_POSTURE=enforce", "XCP_SECURITY=1",
                   "XCP_RATE_LIMIT=1", "XCP_ALLOW_INSECURE_PEERS=0"):
         assert run.index("--env-file") < run.index(fixed)
-    import json
     env = dict(line.split("=", 1) for line in
                (AWS / "examples/gateway/node.env").read_text().splitlines()
                if line and not line.startswith("#"))
@@ -84,7 +84,8 @@ FAKE = {
   *put-parameter*) [ -n "${NOPUT:-}" ] && exit 254; s="$*"; f=${s##*file://}; n=$(grep -o 'node-key\\|admin-token' "$f"); [ -f "$BOX/$n" ] && exit 254
      sed 's/.*"Value":"\\([^"]*\\)".*/\\1/' "$f" > "$BOX/$n"; echo put >> "$BOX/did";;
   *certbot-image*|*image*) echo img;;
-  *"s3 cp"*) mkdir -p "$BOX/run/config"; echo agreed > "$BOX/run/config/acme-terms"; : > "$BOX/run/config/node.env";;
+  *"s3 cp"*) mkdir -p "$BOX/run/config"; echo agreed > "$BOX/run/config/acme-terms"; : > "$BOX/run/config/node.env"
+     [ -z "${FILES:-}" ] || cp "$FILES"/* "$BOX/run/config/";;
 esac''',
     "docker": '''echo "docker $*" >> "$BOX/did"
 case "$*" in *--entrypoint*) echo 0xnew;; *certonly*) mkdir -p "$BOX/data/letsencrypt/live/gw.example"
@@ -163,6 +164,53 @@ def test_only_a_changed_certificate_restarts_the_gateway(server):
     assert r.returncode == 0 and "systemctl" not in did, r.stderr
     r, did = server("renew", NEW="1")
     assert r.returncode == 0 and "restart --no-block xcp.service" in did, r.stderr
+
+
+def test_the_public_gateway_really_starts_with_what_the_script_gives_it(server, tmp_path):
+    """The script's settings and the example's, given to the gateway itself."""
+    import shlex
+    import ssl
+    import urllib.request
+    sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+    import test_directory as D
+    import test_oauth as T
+    example, config = AWS / "examples/public-gateway", tmp_path / "run" / "config"
+    r, did = server(FILES=str(example))
+    assert r.returncode == 0, r.stderr
+    words = shlex.split(next(x for x in did.splitlines() if "--name xcp" in x))
+    env = dict(line.split("=", 1) for line in (example / "node.env").read_text().splitlines()
+               if line and not line.startswith("#"))
+    env.update(w.split("=", 1) for a, w in zip(words, words[1:]) if a == "-e" and "=" in w)
+    (tmp_path / "state").mkdir()
+    T.write(tmp_path, "cert", T.cert("localhost"))
+    port = D.free()
+    env = {k: v.replace("/var/lib/xcp", str(tmp_path / "state")).replace("/config/", f"{config}/")
+           for k, v in env.items()}
+    env.update(XCP_TLS_CERT=str(tmp_path / "cert.pem"), XCP_TLS_KEY=str(tmp_path / "cert.key"),
+               PORT=str(port), HOST="127.0.0.1", XCP_NODE_KEY=D.KEYS[0], XCP_ADMIN_TOKEN="t",
+               XCP_SEED_PEERS="", PYTHONPATH=str(ROOT),
+               PATH=f"{Path(sys.executable).parent}:{os.environ['PATH']}")
+    log = tmp_path / "log"
+    p = subprocess.Popen(["sh", str(ROOT / "entrypoint.sh")], cwd=ROOT, env=env,
+                         stdout=log.open("w"), stderr=subprocess.STDOUT)
+    try:
+        ctx = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                             urllib.request.HTTPSHandler(context=ctx))
+
+        def health():
+            assert p.poll() is None, log.read_text()[-2000:]
+            try:
+                return json.load(opener.open(f"https://localhost:{port}/health", timeout=3))
+            except OSError:
+                return None
+        D.eventually(health, "it did not start", 15)
+        h = health()
+        assert h["posture"] == "enforce" and h["registrar"]["kind"] == "mtls"
+        assert h["openDoor"]["hell"] == "anyone" and len(h["openDoor"]["hearth"]) == 5
+    finally:
+        p.terminate()
+        p.wait(20)
 
 
 def test_a_private_key_or_a_secret_is_not_uploaded(tmp_path):

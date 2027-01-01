@@ -16,14 +16,16 @@ certificate. Anything that ends TLS in front of it hides that, and
 
 - A domain whose DNS you can change, and a default VPC in each region.
 - An image digest of a release that has `ROLE=directory`.
-- `agents-ca.pem`: the certificate authority that vouches for agents. Its private key
-  stays with you; `deploy.sh` refuses to upload one.
-- An address that may sign mandates (`XCP_MANDATE_SIGNERS`), whose key also stays with you.
+- For agents of your own: `agents-ca.pem`, the certificate authority that vouches for them,
+  and an address that may sign mandates (`XCP_MANDATE_SIGNERS`). Both private keys stay with
+  you; `deploy.sh` refuses to upload one.
+- For a gateway anyone may use, neither: start from `examples/public-gateway` and read
+  [the open door](../../docs/open-door.md).
 
 ## Deploy
 
 ```bash
-cp -r deploy/aws/examples/gateway my-gateway      # edit node.env, add agents-ca.pem
+cp -r deploy/aws/examples/gateway my-gateway      # or public-gateway. Edit node.env
 echo agreed > my-gateway/acme-terms               # you accept Let's Encrypt's terms
 export AWS_PROFILE=...
 deploy/aws/deploy.sh up gateway us-east-1 use1.example.org my-gateway ghcr.io/agi-gateway/xcp@sha256:…
@@ -58,7 +60,7 @@ happens if you change them yourself. Stop the server and detach the volume first
 |---|---|
 | `xcp-config-<account>-<region>` bucket | Your files. **Whoever can write here controls the server**: it runs `node.sh` from it as root |
 | `/xcp/<domain>/` in Parameter Store | Node key and admin token, encrypted |
-| The data volume | Journal, spending totals, standing, bindings, certificate. Encrypted, copied daily, seven kept. Deleting the stack leaves a last snapshot |
+| The data volume | The open door's authority and its barred list, journal, spending totals, standing, bindings, certificate. Encrypted, copied daily, seven kept. Deleting the stack leaves a last snapshot |
 | `/xcp/<domain>` in CloudWatch | What XCP prints, callers' addresses included, for 30 days |
 
 ## What it doesn't do

@@ -469,6 +469,24 @@
       },
       {
         "default": "",
+        "description": "Trust these authorities, in place of the public ones, for the sites that agents' identities are checked at. For a private network.",
+        "name": "XCP_IDENTITY_CA_BUNDLE",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
+        "description": "JSON of OpenID Connect issuers whose sign-ins the open door takes as proof of who an agent is, each with the audience its tokens must name: {\"https://*.okta.com\": \"api://xcp\"}. An empty audience is this gateway's own address. Proof by a domain's published key needs no setting.",
+        "name": "XCP_IDENTITY_PROVIDERS",
+        "required": false,
+        "role": "gateway",
+        "secret": false,
+        "unsafe": false
+      },
+      {
+        "default": "",
         "description": "File for the tamper-evident record of every decision and call. A call that cannot be recorded is not made. Required in production. Signed checkpoints need XCP_NODE_KEY.",
         "name": "XCP_JOURNAL",
         "required": false,
@@ -1308,6 +1326,12 @@
       "handler": "admin_brakes",
       "method": "GET",
       "path": "/admin/brakes"
+    },
+    {
+      "group": "admin",
+      "handler": "admin_bar",
+      "method": "POST",
+      "path": "/admin/door/bar"
     },
     {
       "group": "admin",

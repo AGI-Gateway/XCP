@@ -90,6 +90,14 @@ SETTINGS: tuple[Setting, ...] = (
             "POST /v1/enrol, or `xcp join`, gives a certificate for a day with no "
             "approval. Its holder stands in Hell at tier A0, reaches only what "
             "XCP_REACH places in Hell, and is metered by address. Needs XCP_TLS_CERT."),
+    Setting("XCP_IDENTITY_PROVIDERS", R.GATEWAY, "",
+            'JSON of OpenID Connect issuers whose sign-ins the open door takes as proof of '
+            'who an agent is, each with the audience its tokens must name: '
+            '{"https://*.okta.com": "api://xcp"}. An empty audience is this gateway\'s own '
+            "address. Proof by a domain's published key needs no setting."),
+    Setting("XCP_IDENTITY_CA_BUNDLE", R.GATEWAY, "",
+            "Trust these authorities, in place of the public ones, for the sites that "
+            "agents' identities are checked at. For a private network."),
     Setting("XCP_REGISTRAR_CEILING", R.GATEWAY, "",
             "Override the maximum agent tier this node's registrar justifies, "
             "e.g. A2. Raising it above the registrar's default is permitted "

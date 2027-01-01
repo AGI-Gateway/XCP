@@ -5,6 +5,7 @@ The open door: anyone gets a certificate, and it opens Hell and nothing more.
 """
 from __future__ import annotations
 
+import asyncio
 import http.server
 import json
 import os
@@ -23,11 +24,12 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from cryptography import x509                                       # noqa: E402
 from cryptography.hazmat.primitives import hashes, serialization as ser  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import ec, rsa       # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa  # noqa: E402
 
 import test_directory as D                                          # noqa: E402
 from protocol import mandate as M                                   # noqa: E402
 from protocol.hashing import digest                                 # noqa: E402
+from trust import vouch as V                                        # noqa: E402
 from trust.door import Door, DoorError, prepare                     # noqa: E402
 
 pki = D.pki
@@ -121,8 +123,11 @@ def test_it_knows_its_own_after_a_restart_and_no_one_elses(where, tmp_path, pki)
 # ── a real gateway ──
 
 class Tools(http.server.BaseHTTPRequestHandler):
+    seen: dict = {}
+
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        Tools.seen = dict(self.headers)
         out = json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": {
             "content": [{"type": "text", "text": "hello"}]}}).encode()
         self.send_response(200)
@@ -260,6 +265,198 @@ def test_without_it_there_is_no_door(pki, tmp_path):
         assert n.http().get("/health").json()["openDoor"] is False
     finally:
         n.stop()
+
+
+# ── who somebody is ──
+
+SELF = "https://gw.example"
+AGENT = "https://agents.acme.example"
+WHY = {"statement": "Answer questions about public repositories.", "beneficiaries": ["developers"],
+       "scopes": ["mcp:tools/say"], "metrics": [],
+       "background": {"organisation": "Acme", "jurisdiction": "IE", "accountable": "Head of Support",
+                      "humanFallback": "Staff answer by hand.",
+                      "laws": [{"cite": "GDPR Art. 5", "why": "No reuse.", "forbids": []}]},
+       "reviewAfterCalls": 100}
+
+
+def directory(*keys):
+    jwks = [{"kty": "OKP", "crv": "Ed25519", "x": V._u64(k.public_key().public_bytes(
+        ser.Encoding.Raw, ser.PublicFormat.Raw))} for k in keys]
+    return json.dumps({"keys": jwks}).encode()
+
+
+class Web:
+    """What is published where."""
+
+    def __init__(self, **pages):
+        self.pages, self.asked = pages, []
+
+    async def __call__(self, url):
+        self.asked.append(url)
+        if url not in self.pages:
+            raise V.VouchError("not there")
+        return self.pages[url]
+
+
+def lower(h):
+    return {k.lower(): v for k, v in h.items()}
+
+
+def proved(v, headers, body, path="/v1/enrol"):
+    return asyncio.run(v.domain("POST", path, lower(headers), body))
+
+
+def test_a_domain_signs_for_its_agent_and_only_for_that_request():
+    k, other = ed25519.Ed25519PrivateKey.generate(), ed25519.Ed25519PrivateKey.generate()
+    web = Web(**{AGENT + V.DIRECTORY: directory(other, k)})
+    v = V.Voucher(SELF, get=web)
+
+    def signed(key=k, agent=AGENT, body=b"{}", authority="gw.example", **kw):
+        return V.sign_request(key, agent, method="POST", authority=authority,
+                              path="/v1/enrol", body=body, **kw)
+    assert proved(v, signed(), b"{}") == AGENT
+    now = int(time.time())
+    for what, headers, body in (
+            ("another body", signed(), b"{1}"),
+            ("another gateway", signed(authority="other.example"), b"{}"),
+            ("another key", signed(ed25519.Ed25519PrivateKey.generate()), b"{}"),
+            ("old", signed(now=now - 400), b"{}"),
+            ("not yet", signed(now=now + 400), b"{}"),
+            ("somebody else", {**signed(), "Signature-Agent": 'sig1="https://b.example"'}, b"{}"),
+            ("no agent", {**signed(), "Signature-Agent": ""}, b"{}"),
+            ("another tag", {k_: x.replace("web-bot-auth", "other") for k_, x in signed().items()}, b"{}"),
+            ("two", {**signed(), "Signature-Input": signed()["Signature-Input"] + ", b=()"}, b"{}"),
+            ("no digest covered", {**signed(), "Signature-Input": signed()["Signature-Input"].replace(
+                '"content-digest" ', "")}, b"{}")):
+        with pytest.raises(V.VouchError):
+            pytest.fail(what + ": " + proved(v, headers, body))
+    with pytest.raises(V.VouchError):
+        proved(v, signed(), b"{}", path="/v1/other")
+    for bad in ("http://a.example", "https://localhost", "https://10.0.0.1", "https://a.example:8443",
+                "https://u@a.example", "https://[::1]", "nonsense"):
+        with pytest.raises(V.VouchError):
+            V.origin(bad)
+
+
+def test_the_standards_own_example_key_has_the_right_name():
+    # RFC 8037, appendix A.3.
+    assert V.thumbprint({"kty": "OKP", "crv": "Ed25519", "kid": "ignored",
+                         "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}) \
+        == "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k"
+
+
+def test_a_providers_sign_in_is_taken_for_one_key_only():
+    import jwt
+    k = rsa.generate_private_key(65537, 2048)
+    jwk = {**json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(k.public_key())), "kid": "1", "use": "sig"}
+    iss = "https://acme.id.example"
+    tid = "11111111-2222-3333-4444-555555555555"
+    ms = f"https://login.example/{tid}/v2.0"
+    pages = {}
+    for i in (iss, ms, "https://evil.example"):
+        pages[i + "/.well-known/openid-configuration"] = json.dumps(
+            {"issuer": i, "jwks_uri": i + "/keys"}).encode()
+        pages[i + "/keys"] = json.dumps({"keys": [jwk]}).encode()
+    v = V.Voucher(SELF, {"https://*.id.example": "", "https://login.example/{tid}/v2.0": "app"},
+                  get=Web(**pages))
+    now = int(time.time())
+
+    def token(**over):
+        c = {"iss": iss, "aud": SELF, "sub": "bot-1", "iat": now, "exp": now + 600, **over}
+        return jwt.encode({a: b for a, b in c.items() if b is not None}, k, "RS256", {"kid": "1"})
+
+    def ask(t, key=b"k"):
+        return asyncio.run(v.token(t, key))
+    t = token()
+    assert ask(t) == iss + "#bot-1" == ask(t)
+    with pytest.raises(V.VouchError, match="another key"):
+        ask(t, b"other")
+    assert ask(token(iss=ms, aud="app", tid=tid)) == ms + "#bot-1"
+    for bad in (token(aud="https://other.example"), token(exp=now - 100), token(sub=None),
+                token(iss="https://evil.example"), token(iss="https://evil.example/.id.example"),
+                token(iss=ms, aud="app", tid="other"), token(exp=now + 9 * 86400), "x.y.z", "",
+                jwt.encode({"iss": iss, "aud": SELF, "sub": "x", "iat": now, "exp": now + 9}, "s" * 32),
+                token().rpartition(".")[0] + ".AAAA"):
+        with pytest.raises(V.VouchError):
+            pytest.fail(ask(bad))
+    for bad in ({"http://a.example": ""}, {"https://*": ""}, {"https://a.*.example": ""},
+                {"https://*.com": ""}):
+        with pytest.raises(V.VouchError):
+            V.Voucher(SELF, bad)
+
+
+def test_barring_reaches_everything_under_a_name(where):
+    door = Door(where)
+    for name in ("https://acme.example", "https://id.example/t1"):
+        door.bar(name, "abuse")
+    for name, shut in (("https://acme.example", True), ("https://a.acme.example", True),
+                       ("https://notacme.example", False), ("https://id.example/t1#x", True),
+                       ("https://id.example/t2#x", False), ("", False)):
+        assert Door(where)._is_barred(name) is shut, name
+    with pytest.raises(DoorError) as e:
+        door.issue(csr(), "a", "https://x.acme.example")
+    assert e.value.status == 403
+    assert door.unbar("https://acme.example") and not door.unbar("https://acme.example")
+    door.issue(csr(), "a", "https://x.acme.example")
+
+
+def test_a_proven_agent_with_a_purpose_stands_in_hearth(pki, tmp_path):
+    """And still does after a restart, until its identity is barred."""
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Tools)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{srv.server_port}"
+    k = ed25519.Ed25519PrivateKey.generate()
+    (tmp_path / "web.json").write_text(json.dumps({AGENT + V.DIRECTORY: directory(k).decode()}))
+    (tmp_path / "reach.json").write_text('{"tool:low.*": "hell", "tool:top.*": "heaven"}')
+    port = D.free()
+    n = D.Node(pki, tmp_path / "n", 0, port, XCP_OPEN_DOOR=str(tmp_path / "door"),
+               XCP_REACH=str(tmp_path / "reach.json"), XCP_MANDATE_SIGNERS="",
+               XCP_UPSTREAMS=json.dumps({"low": at, "mid": at, "top": at}),
+               XCP_CLIENT_CA_BUNDLE=prepare(str(tmp_path / "door")))
+    # No site on this machine is a public one, so what it would say is read from a file.
+    n.code = ("import json as j, trust.vouch as v\n"
+              "async def get(url):\n"
+              f"    return j.load(open({str(tmp_path / 'web.json')!r}))[url].encode()\n"
+              "v.Voucher.__init__.__kwdefaults__['get'] = get\n") + n.code
+
+    def enrol(s, body, sign=True):
+        raw = json.dumps(body).encode()
+        h = V.sign_request(k, AGENT, method="POST", authority=f"localhost:{port}",
+                           path="/v1/enrol", body=raw) if sign else {}
+        return s.client().post("/v1/enrol", content=raw, headers=h)
+    try:
+        n.start()
+        s = Stranger(n, tmp_path / "s")
+        key = ser.load_pem_private_key((tmp_path / "s" / "agent.key").read_bytes(), None)
+        assert enrol(s, {"csr": csr(key), "purpose": WHY}, sign=False).status_code == 400
+        assert enrol(s, {"csr": csr(key), "purpose": {**WHY, "agents": []}}).status_code == 400
+        assert enrol(s, {"csr": csr(key), "purpose": {**WHY, "scopes": ["*"]}}).status_code == 400
+        r = enrol(s, {"csr": csr(key), "purpose": WHY})
+        assert r.status_code == 200 and r.json()["tier"] == "hearth", r.text
+        assert r.json()["identity"] == AGENT
+        (tmp_path / "s" / "agent.pem").write_text(r.json()["certificate"])
+        s.http = s.client(True)
+        assert "hello" in s.call("mid").text, s.call("mid").text
+        assert "hello" in s.call("low").text
+        assert "hello" not in s.call("top").text, "Heaven is the judges' to give"
+        assert json.loads(Tools.seen["XCP-Agent-Background"])["identity"] == AGENT
+        n.stop()
+        n.start()
+        s.http = s.client(True)
+        assert "hello" in s.call("mid").text, "forgotten by a restart"
+        # Proof without a purpose says who, and not why.
+        r = enrol(s, {"csr": csr(key)})
+        assert r.json()["tier"] == "hell" and r.json()["identity"] == AGENT
+        adm = {"Authorization": "Bearer adm"}
+        bar = {"identity": "https://acme.example", "reason": "abuse"}
+        assert n.http().post("/admin/door/bar", json=bar).status_code == 401
+        assert n.http().post("/admin/door/bar", json=bar, headers=adm).status_code == 200
+        assert "barred" in s.call("low").text
+        assert enrol(s, {"csr": csr(key), "purpose": WHY}).status_code == 403
+        assert n.http().get("/health").json()["openDoor"] == {"hell": "anyone", "hearth": ["domain"]}
+    finally:
+        n.stop()
+        srv.shutdown()
 
 
 if __name__ == "__main__":

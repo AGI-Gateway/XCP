@@ -806,7 +806,7 @@ def _ended(ctx: "Ctx", scope: str, target: str, call_id: str, *, t0: float,
 # ── the open door ──────────────────────────────────────────────────────────
 # XCP_OPEN_DOOR lets in agents nobody vouches for, and only into Hell. trust/door.py
 # says how. entrypoint.sh makes its authority before TLS starts.
-DOOR = None
+DOOR = _VOUCH = None
 if os.getenv("XCP_OPEN_DOOR", ""):
     try:
         from trust.door import Door as _Door
@@ -817,6 +817,10 @@ if os.getenv("XCP_OPEN_DOOR", ""):
         if _SHARED is not None:
             raise ValueError("XCP_SHARED_STATE does not carry it yet; run one replica")
         DOOR = _Door(os.environ["XCP_OPEN_DOOR"])
+        from trust.vouch import from_env as _vouch_from_env
+        _VOUCH = _vouch_from_env(os.environ) if os.getenv("XCP_NODE_URL", "") else None
+        if _VOUCH is None and os.getenv("XCP_IDENTITY_PROVIDERS", ""):
+            raise ValueError("XCP_IDENTITY_PROVIDERS needs XCP_NODE_URL")
     except Exception as _e:
         raise RuntimeError(f"XCP_OPEN_DOOR is unusable: {_e}\nRefusing to start.")
 
@@ -865,7 +869,10 @@ if _purposes_path or DOOR is not None:
             "believed they had one.")
 
 if DOOR is not None:
+    from trust.door import PURPOSES as _MOST_PURPOSES
     _STANDING.passing = DOOR.holds
+    for _rec in DOOR.purposes():
+        _STANDING.add_purpose(_rec, _rec.pop("identity", "https://unknown"), _MOST_PURPOSES)
 
 
 # ── certificate-bound OAuth ────────────────────────────────────────────────
@@ -888,7 +895,14 @@ if _STANDING is not None and not MANDATES_SIGNED:
 
 
 def _purpose_of(request: "Request") -> str:
-    return request.headers.get("xcp-purpose", "").strip()
+    said = request.headers.get("xcp-purpose", "").strip()
+    if not said and DOOR is not None:
+        # An agent that stated one purpose at the door need not name it on every call: a
+        # plain MCP client has no way to.
+        fp = getattr(getattr(request.state, "ctx", None), "footprint", "").lower()
+        if fp and "p-" + fp[2:18] in _STANDING.register.entries:
+            return "p-" + fp[2:18]
+    return said
 
 
 def _conflict(ctx: "Ctx", request: "Request", scope: str, why: str) -> None:
@@ -1567,9 +1581,13 @@ def _permission(ctx: "Ctx", mandate_hdr: str, scope: str) -> tuple[bool, str]:
     ok, why = check_mandate(mandate_hdr, ctx.binding, scope)
     # Observe posture lets a call without a good mandate through, with a reason.
     ctx.signed = MANDATES_SIGNED and ok and not why
-    if ok or DOOR is None:
+    # An agent whose organisation proved who it is and said what its work is for has that
+    # organisation's word, which is what a mandate is. The tiers still ask for the purpose.
+    known = bool(DOOR is not None and DOOR.identity(ctx.footprint))
+    if DOOR is None or ctx.signed or (ok and not known):
         return ok, why
     if not mandate_hdr:
+        ctx.signed = known
         return True, ""
     try:
         proof = json.loads(mandate_hdr)
@@ -1578,6 +1596,7 @@ def _permission(ctx: "Ctx", mandate_hdr: str, scope: str) -> tuple[bool, str]:
         return False, why
     why = _mandate_refusal(proof, footprint=ctx.footprint, scope=scope, signers=own,
                            chain_id=_CHAIN_ID)
+    ctx.signed = known and not why
     return not why, why
 
 
@@ -1654,6 +1673,8 @@ def _parse_ctx(request: Request) -> Ctx:
     grant, why = _grant_of(request)
     if why:
         return Ctx(reason=why)
+    if DOOR is not None and DOOR.barred(ident.footprint):
+        return Ctx(reason="this gateway's operator has barred this identity")
     ok, reason, binding = verify_session(ident.footprint, ident.agent_id)
     return Ctx(agent_id=ident.agent_id, chain_id=ident.chain_id,
                footprint=ident.footprint, on_wire=on_wire, grant=grant,
@@ -1800,6 +1821,9 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
         return JSONResponse({"error": why}, 403)
     stranger = (DOOR is not None
                 and DOOR.signed((request.scope.get("xcp.tls") or {}).get("der")))
+    if stranger and DOOR.barred(footprint):
+        _m(M_SESS, result="reject")
+        return JSONResponse({"error": "this gateway's operator has barred this identity"}, 403)
     if registry.is_revoked(footprint):
         # A kill switch the killed can reset is not one.
         _m(M_SESS, result="reject")
@@ -1838,7 +1862,9 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
         if not PRODUCTION:
             human = 2
         # The door vouches for nobody, whatever the registrar is worth.
-        cap = 0 if stranger else int(REGISTRAR.ceiling)
+        # An identity it proved is worth what a certificate authority's word is.
+        cap = (int(REGISTRAR.ceiling) if not stranger
+               else 1 if DOOR.identity(footprint) else 0)
         try:
             granted = _narrow(claimed, f"A{cap}xH{human}")
         except Exception:
@@ -1869,7 +1895,12 @@ def _open_session(request: Request, footprint: str, agent_id: int, rails: int,
 
 @app.post("/v1/enrol")
 async def enrol(request: Request) -> JSONResponse:
-    """The open door: a certificate for a day, for anyone, which stands in Hell."""
+    """
+    The open door: a certificate for a day, for anyone, which stands in Hell.
+
+    With proof of an identity and a purpose it stands in Hearth. The proof is a signature
+    over this request by a domain's published key, or a provider's token in `token`.
+    """
     if DOOR is None:
         return JSONResponse({"error": "this gateway has no open door; its operator decides "
                                       "who gets a certificate"}, 404)
@@ -1878,14 +1909,77 @@ async def enrol(request: Request) -> JSONResponse:
     if limited is not None:
         return limited
     from trust.door import DoorError
-    csr = _obj(await request.body()).get("csr")
+    from trust.standing import StandingError
+    from trust.vouch import VouchError
+    raw = await request.body()
+    body, name = _obj(raw), ""
+    csr, token, said = body.get("csr"), body.get("token"), body.get("purpose")
     try:
-        out = await _off(DOOR.issue, csr, _address(request))
+        key = DOOR.key_of(csr)
+        if "signature-input" in request.headers or token is not None:
+            if _VOUCH is None:
+                raise VouchError("this gateway cannot check identities; XCP_NODE_URL is not set")
+            if token is not None:
+                name = await _VOUCH.token(token, key)
+            else:
+                name = await _VOUCH.domain("POST", "/v1/enrol", {
+                    k: ", ".join(request.headers.getlist(k)) for k in request.headers}, raw)
+        if said is not None:
+            if not name:
+                raise DoorError("a purpose needs someone who stands behind it: prove a domain "
+                                "or sign in with a provider")
+            DOOR.purpose(said, {"footprint": "0x" + "0" * 64,        # before it costs one
+                                "notAfter": int(time.time()) + 86400})
+        out = await _off(DOOR.issue, csr, _address(request), name)
+        if said is not None:
+            rec = DOOR.purpose(said, out)
+            await _off(_hold_purpose, rec, name)
+            out.update(tier="hearth", purpose=rec["id"])
+    except VouchError as e:
+        return JSONResponse({"error": f"identity not proved: {e}"}, 403)
+    except StandingError as e:
+        return JSONResponse({"error": str(e)}, 503, headers={"Retry-After": "600"})
     except DoorError as e:
         return JSONResponse({"error": str(e)}, e.status,
                             headers={"Retry-After": "600"} if e.status in (429, 503) else None)
-    audit(Ctx(footprint=out["footprint"], verified=True), "enrol", f"{out['footprint'][:18]}…")
+    audit(Ctx(footprint=out["footprint"], verified=True), "enrol",
+          f"{out['footprint'][:18]}… {out['tier']} {name or 'nobody vouched for'!r}")
     return JSONResponse(out)
+
+
+def _hold_purpose(rec: dict, name: str) -> None:
+    _STANDING.add_purpose(rec, name, _MOST_PURPOSES)
+    DOOR.keep_purposes([{**e.rec, "identity": e.signer}
+                        for e in _STANDING.register.entries.values()
+                        if e.signer.startswith("https://")])
+
+
+@app.post("/admin/door/bar")
+async def admin_bar(request: Request) -> JSONResponse:
+    """Shut the door to one identity, or open it again with {"lift": true}."""
+    if not _admin_ok(request):
+        _fed_audit("admin/door/bar refused (no valid admin token)")
+        limited = await _off(lambda: _limit(Ctx(), "tools/call", request=request))
+        if limited is not None:             # so the token cannot be guessed at speed
+            return limited
+        return JSONResponse({"error": "administrative endpoints require a bearer token; set "
+                                      "XCP_ADMIN_TOKEN on the gateway"}, status_code=401)
+    limited = await _off(_admin_limit, request)
+    if limited is not None:
+        return limited
+    body = _obj(await request.body())
+    name, reason = str(body.get("identity", "")).strip(), str(body.get("reason", "")).strip()
+    if DOOR is None or not name:
+        return JSONResponse({"error": "name an identity, at a gateway with an open door"}, 400)
+    if body.get("lift") is True:
+        done = await _off(DOOR.unbar, name)
+    else:
+        if not reason:
+            return JSONResponse({"error": "say why"}, 400)
+        await _off(DOOR.bar, name, reason)
+        done = True
+    _fed_audit(f"door: {name!r} {'let back in' if body.get('lift') is True else 'barred'}: {reason!r}")
+    return JSONResponse({"done": done, "identity": name}, 200 if done else 404)
 
 
 @app.post("/v1/session/close")
@@ -2846,6 +2940,9 @@ async def _route_mcp(server: str, tool: str, args: dict, ctx: Ctx,
                 # signed record rather than from anything the agent said.
                 bg = (_STANDING.register.background(ctx.purpose)
                       if ctx.purpose else {})
+                # The organisation above is what the agent says. This is what it proved.
+                if DOOR is not None and DOOR.identity(ctx.footprint):
+                    bg["identity"] = DOOR.identity(ctx.footprint)
                 headers["XCP-Agent-Background"] = json.dumps(
                     {"standing": ctx.standing, **bg}, separators=(",", ":"))
             if ctx.key:
@@ -3672,7 +3769,11 @@ async def health() -> dict:
             # attestations are worth -- particularly `ceilingRaised`, which
             # says the operator asserted more than the registrar's default.
             "registrar": REGISTRAR.to_dict(),
-            "openDoor": ("POST /v1/enrol, then Hell only" if DOOR is not None else False),
+            # Who may come in unasked, and how: anyone to Hell, and to Hearth with a
+            # purpose and one of these proofs.
+            "openDoor": ({"hell": "anyone", "hearth": [
+                "domain", *(i for i, _, _ in _VOUCH.providers)] if _VOUCH else []}
+                if DOOR is not None else False),
             "verifier": "external" if VERIFY_URL else "local",
             "upstreams": list(UPSTREAMS.keys()),
             # What this node will accept as a peer, so an operator can confirm

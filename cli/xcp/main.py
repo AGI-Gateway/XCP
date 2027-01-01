@@ -11,6 +11,7 @@ it discoverable, without talking to anybody:
     xcp certs                generate a local mTLS dev PKI
     xcp up                   run the stack (verifier + gateway + server)
     xcp join <url>           get a day's certificate from a public gateway
+    xcp identity <domain>    make the key your domain vouches for its agents with
     xcp publish              generate ai-catalog.json + MCP registry manifest
     xcp verify <url>         probe an endpoint's XCP posture before trusting it
     xcp receipt <bundle>     verify a proof-of-delivery evidence bundle
@@ -353,6 +354,40 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def _identity_key(domain: str) -> Path:
+    from trust.vouch import origin
+    return Path.home() / ".xcp" / "identity" / f"{origin(domain).removeprefix('https://')}.key"
+
+
+def cmd_identity(args: argparse.Namespace) -> int:
+    """Make the key a domain signs for its agents with, and print what to publish."""
+    try:
+        from cryptography.hazmat.primitives import serialization as s
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+    except ImportError:
+        bad('this needs: pip install "agi-gateway-xcp[client]"')
+        return 1
+    from trust.vouch import DIRECTORY, VouchError, _u64, origin, thumbprint
+    try:
+        who, path = origin(args.domain), _identity_key(args.domain)
+    except VouchError as e:
+        bad(str(e))
+        return 1
+    if not path.exists():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(ed25519.Ed25519PrivateKey.generate().private_bytes(
+                s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))
+    pub = s.load_pem_private_key(path.read_bytes(), None).public_key().public_bytes(
+        s.Encoding.Raw, s.PublicFormat.Raw)
+    jwk = {"kty": "OKP", "crv": "Ed25519", "x": _u64(pub)}
+    print(json.dumps({"keys": [{**jwk, "kid": thumbprint(jwk), "use": "sig"}]}, indent=2))
+    print(f"\nPublish that at {who}{DIRECTORY}\n"
+          f"as application/http-message-signatures-directory+json. Keep {path} to yourself.",
+          file=sys.stderr)
+    return 0
+
+
 def cmd_join(args: argparse.Namespace) -> int:
     """Ask a public gateway for a certificate, and keep it with the key it is for."""
     import ssl
@@ -380,9 +415,24 @@ def cmd_join(args: argparse.Namespace) -> int:
         with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
             f.write(k.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))
     csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([])).sign(k, hashes.SHA256())
-    req = urllib.request.Request(
-        f"{url}/v1/enrol", method="POST", headers={"Content-Type": "application/json"},
-        data=json.dumps({"csr": csr.public_bytes(s.Encoding.PEM).decode()}).encode())
+    ask: dict[str, Any] = {"csr": csr.public_bytes(s.Encoding.PEM).decode()}
+    try:
+        if args.purpose:
+            ask["purpose"] = json.loads(Path(args.purpose).read_text(encoding="utf-8"))
+        if args.token_file:
+            ask["token"] = Path(args.token_file).read_text().strip()
+        signer = (s.load_pem_private_key(_identity_key(args.domain).read_bytes(), None)
+                  if args.domain else None)
+    except (OSError, ValueError) as e:
+        bad(f"{e}" + (". Make one with: xcp identity " + args.domain if args.domain else ""))
+        return 1
+    data = json.dumps(ask).encode()
+    headers = {"Content-Type": "application/json"}
+    if signer is not None:
+        from trust.vouch import origin, sign_request
+        headers.update(sign_request(signer, origin(args.domain), method="POST",
+                                    authority=u.netloc.lower(), path="/v1/enrol", body=data))
+    req = urllib.request.Request(f"{url}/v1/enrol", method="POST", headers=headers, data=data)
     try:
         with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context(
                 cafile=args.ca or None)) as r:
@@ -400,6 +450,10 @@ def cmd_join(args: argparse.Namespace) -> int:
     (d / "agent.pem").write_text(got["certificate"])
     ok(f"you are {got['footprint']} at {u.hostname}, in {got['tier'].capitalize()}, until "
        f"{time.strftime('%d %b %H:%M UTC', time.gmtime(got['notAfter']))}")
+    if got.get("identity"):
+        info(f"proved      {got['identity']}")
+    if got.get("purpose"):
+        info(f"purpose     {got['purpose']}, used when a call names none")
     info(f"certificate {d / 'agent.pem'}")
     info(f"key         {key}")
     info(f"MCP         {url}/mcp, with that certificate. Run this again tomorrow.")
@@ -903,9 +957,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     j = sub.add_parser("join", help="get a day's certificate from a public gateway")
     j.add_argument("url")
+    j.add_argument("--domain", help="prove you are this https:// domain (see xcp identity)")
+    j.add_argument("--token-file", help="prove who you are with a provider's token, in this file")
+    j.add_argument("--purpose", help="a JSON file saying what the work is for; with a proof, "
+                                     "this opens Hearth")
     j.add_argument("--dir", help="where to keep it (default ~/.xcp/<gateway>)")
     j.add_argument("--ca", help="trust this authority for the gateway's own certificate")
     j.set_defaults(fn=cmd_join)
+
+    idn = sub.add_parser("identity", help="make the key your domain vouches for its agents with")
+    idn.add_argument("domain", help="such as https://agents.example.com")
+    idn.set_defaults(fn=cmd_identity)
 
     rc = sub.add_parser("receipt", help="verify a proof-of-delivery evidence bundle")
     rc.add_argument("bundle", help="path to an evidence bundle JSON file")
