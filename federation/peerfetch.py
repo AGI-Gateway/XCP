@@ -236,12 +236,18 @@ async def fetch_node_record(gateway_url: str, *,
     # auditor greps for -- it should not appear even where it is inert.
     try:
         async with peer_client(timeout, bundle=bundle) as hc:
-            r = await hc.get(url, headers=headers)
+            # Read in pieces, so a peer that never stops sending is cut off at the limit
+            # instead of filling memory first.
+            async with hc.stream("GET", url, headers=headers) as r:
+                body = b""
+                async for part in r.aiter_bytes():
+                    body += part
+                    if len(body) > MAX_RECORD_BYTES:
+                        raise PeerFetchError("record is too large")
+    except PeerFetchError:
+        raise
     except Exception as e:                       # noqa: BLE001 - reported coarsely
         raise PeerFetchError(f"{type(e).__name__}") from e
-    body = r.content or b""
-    if len(body) > MAX_RECORD_BYTES:
-        raise PeerFetchError("record is too large")
     return FetchedRecord(status=r.status_code, body=body,
                          tls=url.startswith("https://"))
 

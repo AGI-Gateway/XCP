@@ -35,6 +35,8 @@ NOT_HERE = {
     "XCP_OAUTH_AUDIENCE": "OAuth tokens",
     "XCP_OAUTH_JWKS": "OAuth tokens",
     "XCP_CLUSTER_CHARTER": "federation",
+    "XCP_SEED_PEERS": "federation",
+    "XCP_UPSTREAM_AUTH": "sign-in to servers that want an Authorization header",
 }
 SWITCHES = {"XCP_ENGINE": "the decision engine", "XCP_TOOL_FALLBACK": "federated tools",
             "XCP_TOOL_RELAY": "federated tools", "XCP_A2A_ACCEPT": "delegation from other nodes",

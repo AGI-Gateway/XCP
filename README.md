@@ -416,6 +416,7 @@ xcp/
 ├── ops/                    live triage + the configuration registry
 ├── bench/                  performance measurement against a baseline
 ├── discovery/              ARD catalog + MCP Registry manifest generation
+├── directory/              a public list of gateways, checked from outside
 ├── core/
 │   ├── client/             Python · Go · Java · browser
 │   ├── gateway/            verify session → gate mandate → route

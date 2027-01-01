@@ -42,28 +42,38 @@ AGENT, GATEWAY, OTHER = (Ed25519PrivateKey.from_private_bytes(bytes([n]) * 32) f
 
 @pytest.fixture(scope="module")
 def cert(tmp_path_factory):
+    """An accepter's certificate, its key, and the authority that issued it."""
     d = tmp_path_factory.mktemp("tls")
-    k = ec.generate_private_key(ec.SECP256R1())
-    now = datetime.datetime.now(datetime.timezone.utc)
-    n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-    c = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key())
-         .serial_number(1).not_valid_before(now - datetime.timedelta(days=1))
-         .not_valid_after(now + datetime.timedelta(days=1))
-         .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
-         .add_extension(x509.BasicConstraints(True, None), True)
-         .sign(k, hashes.SHA256()))
-    (d / "c.pem").write_bytes(c.public_bytes(serialization.Encoding.PEM))
-    (d / "c.key").write_bytes(k.private_bytes(serialization.Encoding.PEM,
-                                              serialization.PrivateFormat.PKCS8,
-                                              serialization.NoEncryption()))
-    return str(d / "c.pem"), str(d / "c.key")
+    now, ca = datetime.datetime.now(datetime.timezone.utc), None
+    for name in ("ca", "localhost"):
+        k = ec.generate_private_key(ec.SECP256R1())
+        n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        by, issuer, top = *(ca or (k, n)), ca is None
+        c = (x509.CertificateBuilder().subject_name(n).issuer_name(issuer)
+             .public_key(k.public_key()).serial_number(x509.random_serial_number())
+             .not_valid_before(now - datetime.timedelta(days=1))
+             .not_valid_after(now + datetime.timedelta(days=1))
+             .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
+             .add_extension(x509.BasicConstraints(top, None), True)
+             .add_extension(x509.KeyUsage(not top, False, False, False, False, top, top,
+                                          False, False), True)
+             .add_extension(x509.SubjectKeyIdentifier.from_public_key(k.public_key()), False)
+             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                 by.public_key()), False)
+             .sign(by, hashes.SHA256()))
+        ca = ca or (k, n)
+        (d / f"{name}.pem").write_bytes(c.public_bytes(serialization.Encoding.PEM))
+    (d / "localhost.key").write_bytes(k.private_bytes(serialization.Encoding.PEM,
+                                                      serialization.PrivateFormat.PKCS8,
+                                                      serialization.NoEncryption()))
+    return str(d / "localhost.pem"), str(d / "localhost.key"), str(d / "ca.pem")
 
 
 class World:
     """An accepter, what it did, and ways to reach it."""
 
     def __init__(self, cert):
-        self.cert, self.did = cert, []
+        self.cert, self.ca, self.did = cert[:2], cert[2], []
         self.host = X.Host(GATEWAY, [S.spki(AGENT)], self.perform)
         self.links = []
 
@@ -89,7 +99,7 @@ class World:
         self.server.close()
 
     def dial(self, **k):
-        return X.dial("127.0.0.1", self.port, self.cert[0], **k)
+        return X.dial("127.0.0.1", self.port, self.ca, **k)
 
 
 def scene(f):
@@ -270,7 +280,7 @@ async def test_an_accepter_that_stops_sends_its_peers_elsewhere(w):
     """Another instance, that shares what this one knows about its connections."""
     other = await X.listen(w.host, *w.cert)
     port = other._transport.get_extra_info("sockname")[1]
-    async with w.dial() as q, X.dial("127.0.0.1", port, w.cert[0]) as p:
+    async with w.dial() as q, X.dial("127.0.0.1", port, w.ca) as p:
         c = await caller().open(q)
         await c.act(b"1")
         w.links[0].stop()
@@ -411,7 +421,7 @@ async def test_no_tickets_and_no_resuming(w):
 
 def w_conf(w, **k):
     c = X.configuration(True, server_name="localhost", **k)
-    c.load_verify_locations(w.cert[0])
+    c.load_verify_locations(w.ca)
     return c
 
 

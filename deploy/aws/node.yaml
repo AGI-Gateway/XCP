@@ -1,0 +1,271 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  One XCP node on one server with its own public address: a gateway, or the public
+  directory. TLS ends in XCP itself, so there is no load balancer. See README.md.
+
+Parameters:
+  Role:
+    Type: String
+    AllowedValues: [gateway, directory]
+  Domain:
+    Type: String
+    AllowedPattern: '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'
+    Description: The public name of this node. Point an A record at the Address output.
+  Image:
+    Type: String
+    AllowedPattern: '^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$'
+    Description: The XCP image by digest. A tag is refused, because it can change.
+  CertbotImage:
+    Type: String
+    Default: docker.io/certbot/certbot@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+    AllowedPattern: '^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$'
+  ConfigBucket:
+    Type: String
+    Description: Private bucket in this region that holds node.sh and the node's files.
+  ConfigPrefix:
+    Type: String
+    AllowedPattern: '^[a-z0-9.-]+$'
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A public subnet.
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Amazon Linux 2023 for arm64. Keep it on updates; see README.md, Replace a server.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedPattern: '^[a-z]+[0-9]+g[a-z]*\.[a-z0-9]+$'
+  DataGiB:
+    Type: Number
+    Default: 10
+    MinValue: 4
+
+Resources:
+  NodeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}
+      Policies:
+        - PolicyName: node
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ItsOwnFiles
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${ConfigBucket}/${ConfigPrefix}/*
+              - Sid: ListItsOwnFiles
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${ConfigBucket}
+                Condition: {StringLike: {"s3:prefix": !Sub "${ConfigPrefix}/*"}}
+              # No overwrite is possible from here: PutParameter without Overwrite fails on
+              # a name that exists, and node.sh never asks for it.
+              - Sid: ItsOwnSecretsAndSettings
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/xcp/${Domain}/*
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub ${Logs.Arn}
+              # Session Manager, in place of SSH. The AWS-managed policy for it can also
+              # read every parameter in the account, other nodes' keys included.
+              - Sid: SessionManager
+                Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                  - ec2messages:AcknowledgeMessage
+                  - ec2messages:DeleteMessage
+                  - ec2messages:FailMessage
+                  - ec2messages:GetEndpoint
+                  - ec2messages:GetMessages
+                  - ec2messages:SendReply
+                Resource: "*"
+
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref NodeRole]
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub /xcp/${Domain}
+      RetentionInDays: 30
+
+  ImageSetting:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /xcp/${Domain}/image
+      Type: String
+      Value: !Ref Image
+
+  CertbotSetting:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /xcp/${Domain}/certbot-image
+      Type: String
+      Value: !Ref CertbotImage
+
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub XCP ${Role} ${Domain}
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: XCP}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: certificate renewal only}
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: !Sub "xcp ${Domain}"}]
+
+  AddressOnServer:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Server
+
+  # Journal, spending totals, standing, bindings and certificates. Outlives the server.
+  Data:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Server.AvailabilityZone
+      Size: !Ref DataGiB
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - {Key: Name, Value: !Sub "xcp ${Domain}"}
+        - {Key: xcp-backup, Value: !Ref Domain}
+
+  DataOnServer:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      Device: /dev/sdf
+      InstanceId: !Ref Server
+      VolumeId: !Ref Data
+
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: dlm.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+
+  Backup:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: !Sub XCP data ${Domain}
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt BackupRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{Key: xcp-backup, Value: !Ref Domain}]
+        Schedules:
+          - Name: daily
+            CreateRule: {Interval: 24, IntervalUnit: HOURS, Times: ["04:00"]}
+            RetainRule: {Count: 7}
+            CopyTags: true
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Profile
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref Firewall]
+      # One hop: containers cannot reach the metadata service or the role's credentials.
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1, HttpEndpoint: enabled}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeType: gp3, VolumeSize: 12, Encrypted: true}
+      Tags: [{Key: Name, Value: !Sub "xcp ${Domain}"}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          cat > /etc/xcp.conf <<'EOF'
+          ROLE=${Role}
+          DOMAIN=${Domain}
+          REGION=${AWS::Region}
+          CONFIG=s3://${ConfigBucket}/${ConfigPrefix}
+          LOGS=/xcp/${Domain}
+          EOF
+          cat > /usr/local/sbin/xcp-node <<'EOF'
+          #!/bin/bash
+          # The script is read again at every start, so a new one needs no new server.
+          set -euo pipefail
+          . /etc/xcp.conf
+          install -d -m 0700 /run/xcp
+          aws s3 cp --only-show-errors --region "$REGION" "$CONFIG/node.sh" "/run/xcp/$1.sh"
+          exec bash "/run/xcp/$1.sh" "$1"
+          EOF
+          chmod 0755 /usr/local/sbin/xcp-node
+          cat > /etc/systemd/system/xcp.service <<'EOF'
+          [Unit]
+          Description=XCP
+          After=network-online.target docker.service
+          Wants=network-online.target
+          Requires=docker.service
+          StartLimitIntervalSec=0
+          [Service]
+          ExecStart=/usr/local/sbin/xcp-node start
+          ExecStop=/usr/bin/docker stop --time 45 xcp
+          TimeoutStartSec=infinity
+          TimeoutStopSec=60
+          Restart=always
+          RestartSec=30
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+          cat > /etc/systemd/system/xcp-renew.service <<'EOF'
+          [Unit]
+          Description=Renew the XCP certificate
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/xcp-node renew
+          EOF
+          cat > /etc/systemd/system/xcp-renew.timer <<'EOF'
+          [Timer]
+          OnCalendar=*-*-* 03,15:00
+          RandomizedDelaySec=3h
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          EOF
+          for i in 1 2 3 4 5; do dnf install -y docker && break; sleep 20; done
+          systemctl daemon-reload
+          systemctl enable --now docker xcp-renew.timer
+          systemctl enable --now --no-block xcp.service
+
+Outputs:
+  Address:
+    Description: Point the A record for the domain here.
+    Value: !Ref Address
+  Server:
+    Value: !Ref Server
+  Firewall:
+    Value: !Ref Firewall
+  NodeKey:
+    Description: The node's permanent identity. Keep an offline copy; it cannot be replaced.
+    Value: !Sub /xcp/${Domain}/node-key

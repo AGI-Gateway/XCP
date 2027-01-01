@@ -233,6 +233,11 @@ Any of these work, and none is authoritative:
 - a domain printed in a README, a talk, or a conference badge
 - your own second node, in another region
 
+Put the nodes you start from in `XCP_SEED_PEERS`, and the gateway peers with them each time
+it starts, on both sides. A [directory](https://github.com/AGI-Gateway/XCP/blob/main/directory/README.md)
+is one place to find some. To run one, or several gateways on AWS, see the
+[AWS guide](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md).
+
 Seed lists are a **convenience, not an authority**. A node starting from a
 completely different seed list reaches the same web, and nodes are free to
 disagree about who is trustworthy — there is no consensus requirement and nothing
@@ -288,8 +293,8 @@ and climb as you probe, pin or contract with them.
   executes untrusted input.
 - Keep credential TTLs in seconds — that's your revocation backstop.
 - Serve `/.well-known/*` unauthenticated; gate everything else.
-- Rotate certificates on your normal schedule; your `node_id` changes with the
-  certificate, so **republish your node record and re-peer** when you rotate.
+- Rotate certificates on your normal schedule. Set `XCP_NODE_BINDINGS` and restart the
+  gateway: your `node_id` stays, and peers with you in `XCP_SEED_PEERS` notice in minutes.
 - Watch `mandate_denials_total` and `session_verifications_total{result}`.
 
 ---

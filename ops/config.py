@@ -26,6 +26,7 @@ class Role(str, Enum):
     NODE = "node"            # federation identity
     WRAPPER = "wrapper"      # generated API wrappers
     TELEMETRY = "telemetry"
+    DIRECTORY = "directory"  # the public list of gateways
     TOOLING = "tooling"      # scripts and CLI, not the running service
 
 
@@ -62,6 +63,11 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_UPSTREAMS", R.GATEWAY, "{}",
             'JSON map of name to MCP url, e.g. {"research":"https://.../mcp"}. '
             "Empty means every a2t call 404s.", required=True),
+    Setting("XCP_UPSTREAM_AUTH", R.GATEWAY, "",
+            'How a server wants the caller\'s own credential, e.g. {"github":"bearer"}. '
+            "`bearer` sends it as Authorization: Bearer, which vendors' own MCP servers "
+            "read, instead of XCP-Upstream-Credential. Only over TLS, and not together "
+            "with sealed credentials or XCP_UPSTREAM_RELAY_CREDENTIAL."),
     Setting("XCP_VERIFY_URL", R.GATEWAY, "",
             "External verifier. Unset uses in-memory bindings, which is fine "
             "for one node and insufficient for a federation."),
@@ -484,10 +490,34 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_NODE_URL", R.NODE, "",
             "Public gateway URL published to peers."),
     Setting("XCP_NODE_CERT_FOOTPRINT", R.NODE, "",
-            "keccak256(DER(cert)) of the certificate currently served. "
-            "scripts/rotate-cert.py maintains this."),
+            "keccak256(DER(cert)) of the certificate currently served. Worked out "
+            "from XCP_TLS_CERT where that is set; otherwise "
+            "scripts/rotate-cert.py prints it."),
+    Setting("XCP_NODE_BINDINGS", R.NODE, "",
+            "File that keeps this node's signed certificate bindings across restarts. "
+            "With it a renewed certificate gets the next number and the old one is "
+            "still published for the changeover. Unset, every start signs number 1. "
+            "Keep it with the node key: peers refuse a node whose count goes back."),
+    Setting("XCP_SEED_PEERS", R.NODE, "",
+            "Comma-separated domains to peer with at startup and check again every five "
+            "minutes, e.g. 'use1.example.org,eun1.example.org', or domain=https://url "
+            "where the address differs. This node introduces itself to each, so both "
+            "sides verify. A seed is verified like a stranger and gets no extra trust. "
+            "The node skips itself, so all can share one list. Unset, peers are "
+            "forgotten at a restart."),
     Setting("XCP_NODE_OPERATOR", R.NODE, "anonymous",
             "Operator name published in the node record."),
+    # ── directory ──
+    Setting("XCP_DIRECTORY_NODES", R.DIRECTORY, "",
+            "ROLE=directory: comma-separated domains that are always listed, and shown as "
+            "failing rather than dropped when they are down."),
+    Setting("XCP_DIRECTORY_FILE", R.DIRECTORY, "",
+            "ROLE=directory: file that keeps the list across restarts. Unset, gateways "
+            "that joined are forgotten when it restarts."),
+    Setting("XCP_DIRECTORY_INTERVAL", R.DIRECTORY, "120",
+            "ROLE=directory: seconds between checks of every listed gateway."),
+    Setting("XCP_DIRECTORY_NAME", R.DIRECTORY, "XCP gateway directory",
+            "ROLE=directory: the name shown at the top of the page."),
     # ── wrappers ──
     Setting("XCP_WRAPPER_MAX_PER_AGENT", R.WRAPPER, "16",
             "Calls one agent may have waiting on the upstream at once, in each "
