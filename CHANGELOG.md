@@ -5,6 +5,10 @@ may break.
 
 ## [Unreleased]
 
+## [0.5.0] — 2027-01-01
+
+A gateway can be public for real: anyone may come in, and how far depends on what they prove.
+
 ### Added
 
 - **An open door, for gateways anyone may use** (`XCP_OPEN_DOOR`, `xcp join`). The gateway
