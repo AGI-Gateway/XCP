@@ -7,6 +7,10 @@ XCP_UPSTREAM_AUTH names the servers that want that:
 
     XCP_UPSTREAM_AUTH='{"github": "bearer", "notion": "bearer"}'
 
+A few vendors take a second kind of key under another scheme, such as Atlassian's `Basic`
+or Sentry's `Sentry-Bearer`. A caller that puts one of those in front of its key gets it
+sent that way.
+
 Only the header's name changes. The credential is still the caller's, is sent to the one
 server the operator named and is not read, logged or stored. The caller's own
 `Authorization` header, which is for this gateway, is never forwarded.
@@ -21,6 +25,8 @@ from typing import Mapping, Optional
 from urllib.parse import urlparse
 
 BEARER = "bearer"
+#: How a caller may say its key is to be sent, and how that is written.
+SCHEMES = {"bearer": "Bearer", "basic": "Basic", "sentry-bearer": "Sentry-Bearer"}
 
 
 class UpstreamAuthError(ValueError):
@@ -63,8 +69,8 @@ def credential_headers(auth: Mapping[str, str], server: str, credential: str) ->
         return {}
     if auth.get(server) == BEARER:
         scheme, _, rest = credential.partition(" ")
-        token = rest.strip() if rest and scheme.lower() == BEARER else credential
-        return {"Authorization": f"Bearer {token}"}
+        named = SCHEMES.get(scheme.lower()) if rest.strip() else None
+        return {"Authorization": f"{named} {rest.strip()}" if named else f"Bearer {credential}"}
     return {"XCP-Upstream-Credential": credential}
 
 

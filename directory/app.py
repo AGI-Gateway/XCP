@@ -4,6 +4,8 @@ directory.app — the public list of gateways, for people and for programs.
     GET  /             the page; Markdown or JSON if that is what is asked for
     GET  /v1/nodes     the same as JSON, readable from any web page
     POST /v1/nodes     {"domain": "gateway.example.org"}: check it now and list it
+    GET  /v1/checks    how the integrations did in synthetic checks (directory/monitor.py)
+    POST /v1/checks    a signed report from one of the agents that make them
     POST /mcp          the same as an MCP server, open to anyone (directory/agents.py)
     GET  /health
 
@@ -34,7 +36,10 @@ from protocol.http_limits import BodyLimit
 from protocol.http_timeouts import address_of
 from protocol.notice import privacy_notice
 
+from trust.vouch import DIRECTORY as KEYS_AT
+
 from . import agents as G
+from . import monitor as H
 from .book import LIVE, Book, Entry, Refused
 from .check import by_domain
 from .guide import NAME_SOON
@@ -49,6 +54,9 @@ DOMAIN = hostname(os.environ["XCP_DIRECTORY_DOMAIN"]) if os.getenv("XCP_DIRECTOR
 BOOK = Book(by_domain, FOUNDING, os.getenv("XCP_DIRECTORY_FILE", ""), base=DOMAIN)
 URL = os.getenv("XCP_DIRECTORY_URL", "").rstrip("/")
 PRIVACY = privacy_notice()
+_checkers = os.getenv("XCP_DIRECTORY_CHECKERS", "")
+CHECKS = (H.Checks(_checkers, URL, os.environ["XCP_DIRECTORY_FILE"] + ".checks"
+                   if os.getenv("XCP_DIRECTORY_FILE") else "") if _checkers else None)
 
 
 def _proofs(text: str) -> dict[str, str]:
@@ -170,6 +178,14 @@ def _listing() -> dict:
             "nodes": nodes}
 
 
+def _checked() -> Optional[dict]:
+    """What the synthetic checks found, or None where this directory runs none."""
+    if CHECKS is None:
+        return None
+    return CHECKS.document(H.offered_by(e.seen.upstreams for e in BOOK.listed()
+                                        if e.state == LIVE and e.seen))
+
+
 async def _join(request: Request, text: object) -> tuple[int, dict]:
     if _too_often(request):
         return 429, {"error": "too many requests to join; try again in a minute"}
@@ -187,7 +203,7 @@ OPEN = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=30
 
 
 def _markdown(request: Request) -> Response:
-    return Response(G.markdown(NAME, BOOK, EVERY, _url(request), PRIVACY),
+    return Response(G.markdown(NAME, BOOK, EVERY, _url(request), PRIVACY, _checked()),
                     media_type="text/markdown; charset=utf-8", headers={**OPEN, "Vary": "Accept"})
 
 
@@ -200,7 +216,8 @@ async def page(request: Request) -> Response:
             return _markdown(request)
         if "application/json" in accept:
             return JSONResponse(_listing(), headers={**OPEN, "Vary": "Accept"})
-    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, url=url, base=BOOK.base, privacy=PRIVACY), headers={
+    return HTMLResponse(render(NAME, BOOK.listed(), EVERY, url=url, base=BOOK.base, privacy=PRIVACY,
+                               checks=_checked()), headers={
         "Vary": "Accept", "Link": ", ".join((
             f'<{url}/.well-known/api-catalog>; rel="api-catalog"',
             f'<{url}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"',
@@ -217,7 +234,8 @@ async def page_join(request: Request) -> HTMLResponse:
     if said.get("new") and said["node"].get("address"):
         words += f" It can also be reached at {said['node']['address']}. {NAME_SOON}"
     return HTMLResponse(render(NAME, BOOK.listed(), EVERY, words, status < 300,
-                               url=_url(request), base=BOOK.base, privacy=PRIVACY), status)
+                               url=_url(request), base=BOOK.base, privacy=PRIVACY,
+                               checks=_checked()), status)
 
 
 @app.get("/index.md")
@@ -255,6 +273,15 @@ async def api_catalog(request: Request) -> Response:
 @app.get("/.well-known/ard.json")
 async def ai_catalog(request: Request) -> Response:
     return _described("application/ai-catalog+json", G.ai_catalog(NAME, _url(request)))
+
+
+@app.get(KEYS_AT)
+async def agents_keys() -> Response:
+    """Where a gateway reads the key that this directory's own agents sign with."""
+    if CHECKS is None:
+        return JSONResponse({"error": "this directory has no agents"}, 404)
+    return Response(CHECKS.keys, media_type="application/http-message-signatures-directory+json",
+                    headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/.well-known/{name}")
@@ -328,6 +355,22 @@ async def join(request: Request) -> JSONResponse:
     if not isinstance(body, dict):
         return JSONResponse({"error": 'send {"domain": "gateway.example.org"}'}, 400)
     status, said = await _join(request, body.get("domain"))
+    return JSONResponse(said, status)
+
+
+@app.get("/v1/checks")
+async def checks() -> JSONResponse:
+    found = _checked()
+    if found is None:
+        return JSONResponse({"error": "this directory makes no synthetic checks"}, 404)
+    return JSONResponse(found, headers=OPEN)
+
+
+@app.post("/v1/checks")
+async def report(request: Request) -> JSONResponse:
+    if CHECKS is None:
+        return JSONResponse({"error": "this directory makes no synthetic checks"}, 404)
+    status, said = await CHECKS.report(request.headers, await request.body(), BOOK.entries)
     return JSONResponse(said, status)
 
 

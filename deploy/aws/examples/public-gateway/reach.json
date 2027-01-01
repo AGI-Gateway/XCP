@@ -1,7 +1,18 @@
 {
-  "tool:github.*": "hell",
-  "tool:notion.*": "hearth",
-  "tool:stripe.*": "hearth",
+  "tool:airtable.*": "hearth",
+  "tool:asana.*": "hearth",
   "tool:atlassian.*": "hearth",
-  "tool:hubspot.*": "hearth"
+  "tool:aws.*": "hearth",
+  "tool:cloudflare.*": "hearth",
+  "tool:dropbox.*": "hearth",
+  "tool:figma.*": "hearth",
+  "tool:github.*": "hell",
+  "tool:google-workspace.*": "hearth",
+  "tool:hubspot.*": "hearth",
+  "tool:linear.*": "hearth",
+  "tool:notion.*": "hearth",
+  "tool:sentry.*": "hearth",
+  "tool:slack.*": "hearth",
+  "tool:square.*": "hearth",
+  "tool:stripe.*": "hearth"
 }

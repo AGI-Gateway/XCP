@@ -13,6 +13,8 @@ XCP_DIRECTORY_FILE=/var/lib/xcp/nodes.json ./entrypoint.sh
 | `GET /` | The page, with a form to add a gateway. Markdown or JSON if the caller asks for that and not HTML |
 | `GET /v1/nodes` | The list. Any web page may read it |
 | `POST /v1/nodes` | `{"domain": "gateway.example.org"}` checks it now and lists it if it passes |
+| `GET /v1/checks` | How each integration did in [synthetic checks](#synthetic-checks), if this directory has any |
+| `POST /v1/checks` | A signed report from one of the agents that make them |
 | `POST /mcp` | The same as an MCP server, open to anyone: `list_gateways`, `how_to_use_a_gateway`, `how_to_run_a_gateway`, `add_gateway` |
 | `/index.md`, `/llms.txt` | The page as Markdown, and a short guide for language models |
 | `/openapi.json` | The API |
@@ -42,6 +44,25 @@ the agent then connects to the gateway directly, with its own certificate.
   directory. `xcp join` and anything that pins an address should use the gateway's own domain.
 - A browser page on another site can't use these names: browsers don't follow a redirect of a
   preflight.
+
+## Synthetic checks
+
+A directory can also show which integrations work and how fast. Its operator runs
+[agents](https://github.com/AGI-Gateway/XCP/blob/main/deploy/agentcore/README.md) that call each vendor through the gateways and report
+here. `XCP_DIRECTORY_CHECKERS` names the file with their public keys.
+
+| Shown | Means |
+|---|---|
+| Healthy | A test account signed in and got its answer, through every gateway tried |
+| Reachable, sign-in not tested | The vendor answered by asking for a key. Nothing behind that was tested |
+| Degraded, failing | Some gateways got no answer, or none did |
+| Not tested, no recent check | Nobody has looked, or not lately |
+| Your own address | Each customer has a different one, so a shared gateway can't offer it |
+
+- **It is not traffic of real callers, and not the vendor's own status.**
+- A report holds the integration, the gateway, the time, one of a few fixed reasons and
+  milliseconds. Anything else is refused. Reports are kept for seven days.
+- Availability is how many checks got an answer. The times are of those checks only.
 
 ## What a listing means
 

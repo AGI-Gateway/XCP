@@ -6,14 +6,14 @@ vendor: Snowflake Inc.
 description: Snowflake via its Model Context Protocol endpoint.
 
 endpoint:
-  url: https://mcp.snowflake.com/mcp
+  url: https://<your-account>.snowflakecomputing.com/api/v2/databases/<database>/schemas/<schema>/mcp-servers/<name>
   transport: streamable_http
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://mcpplaygroundonline.com/blog/awesome-mcp-servers
-  checked: "2026-09-08"
+  status: self_hosted
+  source: https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -38,5 +38,5 @@ scopes_exposed:
 tags: [data, warehouse]
 maintainer: anonymous
 notes: >
-  Endpoint is per-account and warehouse-managed; substitute your account
-  URL.
+  Snowflake hosts it in your account, at an address of your own. OAuth or a
+  programmatic access token as Bearer.

@@ -125,6 +125,7 @@ jobs:
           pip install -q -r requirements.txt pytest
           python scripts/build-connectors.py --check
           python tests/test_directory.py
+          python tests/test_monitor.py
           python tests/test_door.py
           python tests/test_bridge.py
           python tests/test_marketplaces.py

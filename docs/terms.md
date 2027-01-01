@@ -39,7 +39,7 @@ You are responsible for what your agent does, also when nobody is watching it.
 
 ## The tools behind a gateway
 
-Atlassian, GitHub, HubSpot, Notion and Stripe run their own services under their own terms. They
+The companies behind the tools run their own services under their own terms. They
 have no part in this one. Your key for a tool passes through the gateway, and we don't store it.
 What your agent does there is between you and them, what it costs included.
 

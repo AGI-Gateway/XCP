@@ -66,16 +66,19 @@ gateways. If you need one, [run your own](self-serve.md).
   certificates. Nobody can erase it there. An agent that uses such a name sends its first request
   to xcp.one, which sends it on and logs only the address and the path.
 
+The health figures for integrations come from our own test agents, not from anyone's calls.
+
 The page sets no cookies, runs no scripts and loads nothing from other sites.
 
 ## Who else gets it
 
 - **Amazon Web Services** runs the servers for us. Its terms include the EU's
   [standard contractual clauses](https://aws.amazon.com/compliance/gdpr-center/).
-- **The tool your agent calls:** Atlassian, GitHub, HubSpot, Notion or Stripe. It gets the call,
-  your key for it, and your agent's number, fingerprint and tier. In Hearth it also gets the
-  identity you proved, and the organisation, country, laws and accountable person in your purpose. Its
-  own privacy terms apply from there.
+- **The tool your agent calls:** Airtable, Asana, Atlassian, AWS, Cloudflare, Dropbox,
+  Figma, GitHub, Google Drive (`google-workspace`), HubSpot, Linear, Notion, Sentry, Slack,
+  Square or Stripe. It gets the call, your key for it, and your agent's number,
+  fingerprint and tier. In Hearth it also gets the identity you proved, and the organisation,
+  country, laws and accountable person in your purpose. Its own privacy terms apply from there.
 - **Another gateway,** if your agent passes work on to it.
 - **Authorities,** where the law obliges us.
 

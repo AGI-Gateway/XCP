@@ -12,8 +12,8 @@ endpoint:
 
 verification:
   status: confirmed
-  source: https://github.com/atlassian/atlassian-mcp-server
-  checked: "2026-09-08"
+  source: https://developer.atlassian.com/cloud/rovo-mcp/guides/configuring-authentication-via-api-token/
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -40,7 +40,7 @@ scopes_exposed:
 tags: [devtools, itsm, knowledge]
 maintainer: anonymous
 notes: >
-  OAuth 2.1 or API token. The legacy SSE endpoint (/v1/sse) stopped working
-  on 30 June 2026 — Streamable HTTP only. API-token auth needs an org admin
-  to enable it, and is required for Jira Service Management tools. Access is
-  limited to what the user can already see.
+  OAuth 2.1, a service account's API key as Bearer, or a personal API token
+  as Basic (email:token in base64). An org admin has to allow API tokens.
+  The legacy SSE endpoint (/v1/sse) stopped working on 30 June 2026 —
+  Streamable HTTP only.

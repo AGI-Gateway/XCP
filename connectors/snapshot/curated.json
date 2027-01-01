@@ -21,6 +21,7 @@
    "id": "airtable",
    "maintainer": "anonymous",
    "name": "Airtable",
+   "notes": "OAuth or a personal access token. Limit the token to the bases it needs.\n",
    "scopes_exposed": [
     "mcp:tools/airtable.list_records",
     "mcp:tools/airtable.create_record"
@@ -30,18 +31,18 @@
     "productivity"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Formagrid, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://airtable.com/developers/agents/mcp/getting-started",
+    "status": "confirmed"
    }
   },
-  "sha256": "b2c127a601d979944164d150b02f59f165993696aa7058a04a04605c2c28b308"
+  "sha256": "b27c1fb7300379bfa6c9fb5667c48e7e726bfc56b1d7a6c89f4b28433bd12818"
  },
  "asana.yaml": {
   "data": {
@@ -60,11 +61,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://mcp.asana.com/mcp"
+    "url": "https://mcp.asana.com/v2/mcp"
    },
    "id": "asana",
    "maintainer": "anonymous",
    "name": "Asana",
+   "notes": "OAuth only, with an app registered as an MCP app. Its tokens work here and not on Asana's API.\n",
    "scopes_exposed": [
     "mcp:tools/asana.search_tasks",
     "mcp:tools/asana.create_task"
@@ -74,18 +76,18 @@
     "productivity"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Asana, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+    "status": "confirmed"
    }
   },
-  "sha256": "b4c200b35d86bbff28e95975e4cd8a8c19d38ec9a8612f7bdbd55a1953b9ee60"
+  "sha256": "594729824faeb67128fe0de44ebfd308198c4f9f9daf23b316f30af013bde3cc"
  },
  "atlassian.yaml": {
   "data": {
@@ -109,7 +111,7 @@
    "id": "atlassian",
    "maintainer": "anonymous",
    "name": "Atlassian (Jira, Confluence, JSM, Bitbucket)",
-   "notes": "OAuth 2.1 or API token. The legacy SSE endpoint (/v1/sse) stopped working on 30 June 2026 \u2014 Streamable HTTP only. API-token auth needs an org admin to enable it, and is required for Jira Service Management tools. Access is limited to what the user can already see.\n",
+   "notes": "OAuth 2.1, a service account's API key as Bearer, or a personal API token as Basic (email:token in base64). An org admin has to allow API tokens. The legacy SSE endpoint (/v1/sse) stopped working on 30 June 2026 \u2014 Streamable HTTP only.\n",
    "scopes_exposed": [
     "mcp:tools/jira.search_issues",
     "mcp:tools/jira.create_issue",
@@ -128,12 +130,12 @@
    },
    "vendor": "Atlassian",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://github.com/atlassian/atlassian-mcp-server",
+    "checked": "2027-01-01",
+    "source": "https://developer.atlassian.com/cloud/rovo-mcp/guides/configuring-authentication-via-api-token/",
     "status": "confirmed"
    }
   },
-  "sha256": "f1d68648f980e97bbfff47cc2402eb754c75a262f8c0ebb369df9e2ec77e405e"
+  "sha256": "5c431ca34b8badaddba77da9bc4842a3b3baa7c5c8da889d3bbeb51a41e52728"
  },
  "aws.yaml": {
   "data": {
@@ -152,12 +154,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://mcp.aws.amazon.com/mcp"
+    "url": "https://aws-mcp.us-east-1.api.aws/mcp"
    },
    "id": "aws",
    "maintainer": "anonymous",
    "name": "Amazon Web Services",
-   "notes": "The managed server went GA on 6 May 2026 fronting 15,000+ AWS API operations. That is an enormous blast radius: scope the IAM role hard and require A2xH2 for anything mutating.\n",
+   "notes": "An OAuth token from AWS Sign-in, for an hour at most; a workload gets one with its own role. It fronts 15,000+ AWS API operations. That is an enormous blast radius: scope the IAM role hard and require A2xH2 for anything mutating.\n",
    "scopes_exposed": [
     "mcp:tools/aws.describe_resources",
     "mcp:tools/aws.invoke_operation"
@@ -167,18 +169,18 @@
     "infrastructure"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A1xH2",
     "min_write_tier": "A2xH2"
    },
    "vendor": "Amazon.com, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://docs.aws.amazon.com/agent-toolkit/latest/userguide/oauth-authentication.html",
+    "status": "confirmed"
    }
   },
-  "sha256": "261ddd6e0a5943da1b719cd3b396e3d4ac849678ad6ef319f22dad8e291055f7"
+  "sha256": "348e59f7f0209f7d77d626b0e1a521e13ce44524288d3b4f2490468cd38dcd50"
  },
  "cloudflare.yaml": {
   "data": {
@@ -199,7 +201,7 @@
    "id": "cloudflare",
    "maintainer": "anonymous",
    "name": "Cloudflare",
-   "notes": "Infrastructure control plane \u2014 a mutating call can take a site offline.\n",
+   "notes": "OAuth or an API token as Bearer. Infrastructure control plane \u2014 a mutating call can take a site offline.\n",
    "scopes_exposed": [
     "mcp:tools/cloudflare.list_zones",
     "mcp:tools/cloudflare.purge_cache"
@@ -209,18 +211,18 @@
     "infrastructure"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A1xH2",
     "min_write_tier": "A2xH2"
    },
    "vendor": "Cloudflare, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+    "status": "confirmed"
    }
   },
-  "sha256": "fe22404695662915b5271c2590b237601b74508db3fc7d203d69566c7b6c7ba0"
+  "sha256": "738ad929bfcf900f48d67fee2595ff30c3a4770bad776949ac6558adc8f7b3ec"
  },
  "databricks.yaml": {
   "data": {
@@ -239,12 +241,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://<your-workspace>.cloud.databricks.com/mcp"
+    "url": "https://<your-workspace>.cloud.databricks.com/api/2.0/mcp/sql"
    },
    "id": "databricks",
    "maintainer": "anonymous",
    "name": "Databricks",
-   "notes": "No vendor-hosted public endpoint confirmed. Run it against your own workspace and replace the placeholder host.\n",
+   "notes": "Databricks hosts it in your workspace. This is the SQL server; others are beside it. An admin has to switch on Managed MCP Servers.\n",
    "scopes_exposed": [
     "mcp:tools/databricks.run_query",
     "mcp:tools/databricks.list_catalogs"
@@ -260,12 +262,12 @@
    },
    "vendor": "Databricks, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "",
+    "checked": "2027-01-01",
+    "source": "https://docs.databricks.com/aws/en/agents/mcp-tools/managed-mcp",
     "status": "self_hosted"
    }
   },
-  "sha256": "43765f35494efb7f1a0a146957dec07ba617c884c81499e49f754ab87e22d0a9"
+  "sha256": "bea1ca6becaed7d962ae94e006520840db116c5c90ab9120b98109d2e393a005"
  },
  "dropbox.yaml": {
   "data": {
@@ -289,6 +291,7 @@
    "id": "dropbox",
    "maintainer": "anonymous",
    "name": "Dropbox",
+   "notes": "OAuth only, in beta. Clients that Dropbox doesn't know need an app of their own.\n",
    "scopes_exposed": [
     "mcp:tools/dropbox.search",
     "mcp:tools/dropbox.get_file"
@@ -297,18 +300,18 @@
     "storage"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Dropbox, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+    "status": "confirmed"
    }
   },
-  "sha256": "48c55f5c96292aa125a7876be408ddc02b0f0f2efc28472f91e9f5cd27b51098"
+  "sha256": "9f7b7809c116c306359f6d648e92cf1101743f7ca90fbf44bbae70c90596b20e"
  },
  "figma.yaml": {
   "data": {
@@ -332,6 +335,7 @@
    "id": "figma",
    "maintainer": "anonymous",
    "name": "Figma",
+   "notes": "OAuth only, and only for clients that Figma has listed in its MCP catalog.\n",
    "scopes_exposed": [
     "mcp:tools/figma.get_file",
     "mcp:tools/figma.list_components"
@@ -340,18 +344,18 @@
     "design"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Figma, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation",
+    "status": "confirmed"
    }
   },
-  "sha256": "ad5253f470fc0f7278f3cf3dce6bf7bb23b4a49906f48cc4c8504a2d9f0c0193"
+  "sha256": "ab1ff6d4620b6b4040d07427cb87e65557b940179cdd0eb63d8efcb9675a2c17"
  },
  "github.yaml": {
   "data": {
@@ -397,12 +401,12 @@
    },
    "vendor": "GitHub, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "checked": "2027-01-01",
+    "source": "https://github.com/github/github-mcp-server",
     "status": "confirmed"
    }
   },
-  "sha256": "7a51d767541cb709c0f33f82ff79b0d4c155b74b6932a370805433b68ed63cfd"
+  "sha256": "0c11604a96866fa8fe400c11d06d8bc8d70682cbd7cb78c32632e6bf1855766e"
  },
  "google-workspace.yaml": {
   "data": {
@@ -416,16 +420,16 @@
      "client_secret": "vault://env/connectors/google-workspace#client_secret"
     }
    },
-   "description": "Google Workspace via its Model Context Protocol endpoint.",
+   "description": "Google Workspace (Drive) via its Model Context Protocol endpoint.",
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://<your-operator-host>/google-workspace/mcp"
+    "url": "https://drivemcp.googleapis.com/mcp/v1"
    },
    "id": "google-workspace",
    "maintainer": "anonymous",
-   "name": "Google Workspace",
-   "notes": "No single vendor-hosted MCP endpoint for Workspace as a whole. Domain-wide delegation grants access to every user in the tenant \u2014 prefer per-user consent and readonly scopes.\n",
+   "name": "Google Workspace (Drive)",
+   "notes": "This is Drive. Google has one server for each product: gmailmcp, calendarmcp, docsmcp and others, at the same path. Domain-wide delegation grants access to every user in the tenant \u2014 prefer per-user consent and readonly scopes.\n",
    "scopes_exposed": [
     "mcp:tools/gworkspace.drive_search",
     "mcp:tools/gworkspace.calendar_create"
@@ -436,18 +440,18 @@
     "email"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH2"
    },
    "vendor": "Google LLC",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "",
-    "status": "self_hosted"
+    "checked": "2027-01-01",
+    "source": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    "status": "confirmed"
    }
   },
-  "sha256": "78f5b69465438bc48601f91225b3316e3396fc96a76ffc0db5163af31b2d7d1f"
+  "sha256": "700a3962e5c3cc58b7e7775261faa7d13a645e7e0a85456ee181dda9edb2cbb8"
  },
  "hubspot.yaml": {
   "data": {
@@ -471,7 +475,7 @@
    "id": "hubspot",
    "maintainer": "anonymous",
    "name": "HubSpot",
-   "notes": "Public beta at the time of writing. OAuth 2.0. A read-only mode is available \u2014 prefer it unless the task genuinely needs writes.\n",
+   "notes": "OAuth 2.0 only, with an app of your own. Ask for read scopes unless the task genuinely needs writes.\n",
    "scopes_exposed": [
     "mcp:tools/hubspot.search_crm",
     "mcp:tools/hubspot.get_contact",
@@ -488,12 +492,12 @@
    },
    "vendor": "HubSpot, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.servicenow.com/docs/r/t2jQMKLZFp9AGt3V12O7mQ/HGYvUIRpTf9W5Ir9DiYpfg",
+    "checked": "2027-01-01",
+    "source": "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server",
     "status": "confirmed"
    }
   },
-  "sha256": "07367c1da29b7067d9c6ab936ea4e1f40d13acdb2d90a363e2d07097f8f13a2e"
+  "sha256": "4cc019edbc4bbdf0f0e42fd6c0532b9b4fa0f2d6a88b057349e9a07d335eab96"
  },
  "linear.yaml": {
   "data": {
@@ -517,6 +521,7 @@
    "id": "linear",
    "maintainer": "anonymous",
    "name": "Linear",
+   "notes": "OAuth or an API key, both as Bearer. https://mcp.linear.app/mcp/readonly offers only the tools that read.\n",
    "scopes_exposed": [
     "mcp:tools/linear.search_issues",
     "mcp:tools/linear.create_issue"
@@ -526,18 +531,18 @@
     "project"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Linear Orbit, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://linear.app/docs/mcp",
+    "status": "confirmed"
    }
   },
-  "sha256": "7d3563b5ca321cb7711383428b2f4c59ae1fa4733eeebe76534422bd3ad8f5d8"
+  "sha256": "99aa945b583da35401ff384057df860303763ffe4fbfafd374ae5036f80c33a0"
  },
  "notion.yaml": {
   "data": {
@@ -561,7 +566,7 @@
    "id": "notion",
    "maintainer": "anonymous",
    "name": "Notion",
-   "notes": "Official remote server. OAuth 2.1. Point at mcp.notion.com rather than a third-party wrapper of the Notion API.\n",
+   "notes": "Official remote server. OAuth 2.1, or an MCP token that a workspace owner makes (Business and Enterprise plans). Point at mcp.notion.com rather than a third-party wrapper of the Notion API.\n",
    "scopes_exposed": [
     "mcp:tools/notion.search",
     "mcp:tools/notion.fetch",
@@ -579,12 +584,12 @@
    },
    "vendor": "Notion Labs",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://docs.stacklok.com/toolhive/guides-mcp/notion-remote",
+    "checked": "2027-01-01",
+    "source": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
     "status": "confirmed"
    }
   },
-  "sha256": "e902b79ea7e210878921a100423a6d3fdd6a9a79fb2cdc2aebebbf41747993e0"
+  "sha256": "82e58bfe020b4592f30d81bd16fb2f9ccb204011a58610e01985690b04c78cee"
  },
  "salesforce.yaml": {
   "data": {
@@ -603,12 +608,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://mcp.salesforce.com/mcp"
+    "url": "https://<server-address-from-your-org>"
    },
    "id": "salesforce",
    "maintainer": "anonymous",
    "name": "Salesforce",
-   "notes": "If you use the JWT bearer flow instead, the signing key is high-value \u2014 managed secret backend only, never the env backend.\n",
+   "notes": "Salesforce hosts it, and the address is on the server's page in your own org after you activate it. If you use the JWT bearer flow, the signing key is high-value \u2014 managed secret backend only, never the env backend.\n",
    "scopes_exposed": [
     "mcp:tools/salesforce.soql",
     "mcp:tools/salesforce.update_record"
@@ -624,12 +629,12 @@
    },
    "vendor": "Salesforce, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/salesforce-mcp-server.html",
+    "status": "self_hosted"
    }
   },
-  "sha256": "0b095d92c8e5a7cb601902850b0760411f1639e2d37c1d7ecbe07a2a715f8b28"
+  "sha256": "12a8b88668e204b56610bc39ef0fa591dd59e658b2bb0abfc441494b9cc1ade0"
  },
  "sentry.yaml": {
   "data": {
@@ -653,6 +658,7 @@
    "id": "sentry",
    "maintainer": "anonymous",
    "name": "Sentry",
+   "notes": "OAuth as Bearer. A user auth token needs the scheme Sentry-Bearer instead.\n",
    "scopes_exposed": [
     "mcp:tools/sentry.search_issues",
     "mcp:tools/sentry.get_event"
@@ -662,18 +668,18 @@
     "devtools"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Functional Software, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://github.com/getsentry/sentry-mcp",
+    "status": "confirmed"
    }
   },
-  "sha256": "80944cccf8cd8fa1a8f07299256976fc79e95db0606db80c04684ec5f945d1c0"
+  "sha256": "9fe521a05ab30ba54a7d79c70150e76c1b5c61bf705f1a723e1fbdef4470102d"
  },
  "shopify.yaml": {
   "data": {
@@ -692,12 +698,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://mcp.shopify.com/mcp"
+    "url": "https://<your-store>/api/ucp/mcp"
    },
    "id": "shopify",
    "maintainer": "anonymous",
    "name": "Shopify",
-   "notes": "Order and refund tools move money \u2014 treat writes as financial.\n",
+   "notes": "Each store has its own address. It replaced /api/mcp, and each request names an agent profile. Order and refund tools move money \u2014 treat writes as financial.\n",
    "scopes_exposed": [
     "mcp:tools/shopify.search_products",
     "mcp:tools/shopify.create_order"
@@ -713,12 +719,12 @@
    },
    "vendor": "Shopify Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://shopify.dev/docs/apps/build/storefront-mcp/servers/storefront",
+    "status": "self_hosted"
    }
   },
-  "sha256": "22bd1471454e498e799a9a3ca791883d3e339b3b55069c32d4da76a90ea96f9a"
+  "sha256": "726fd5f519ed245bacf1c0df775aa5cd8b5b7c23d6b97d85095dd1da7a2e3185"
  },
  "slack.yaml": {
   "data": {
@@ -746,7 +752,7 @@
    "id": "slack",
    "maintainer": "anonymous",
    "name": "Slack",
-   "notes": "Verify inbound webhooks with the signing secret (HMAC over timestamp + body) and reject anything older than five minutes.\n",
+   "notes": "Takes a user token of a registered Slack app, and only of an internal app or one in Slack's Marketplace. Verify inbound webhooks with the signing secret (HMAC over timestamp + body) and reject anything older than five minutes.\n",
    "scopes_exposed": [
     "mcp:tools/slack.search",
     "mcp:tools/slack.post_message"
@@ -755,18 +761,18 @@
     "communication"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A0xH1",
     "min_write_tier": "A1xH1"
    },
    "vendor": "Slack Technologies",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://docs.slack.dev/ai/slack-mcp-server/",
+    "status": "confirmed"
    }
   },
-  "sha256": "5471b2b852690f69a29e8930d2d414376862c03702be330b17b8cb1e6969882f"
+  "sha256": "d142385a8d923223944804a73bbe4a8c8e1d4f6f741f94750b386f97aef9496c"
  },
  "snowflake.yaml": {
   "data": {
@@ -785,12 +791,12 @@
    "endpoint": {
     "mcp_spec": "2026-07-28",
     "transport": "streamable_http",
-    "url": "https://mcp.snowflake.com/mcp"
+    "url": "https://<your-account>.snowflakecomputing.com/api/v2/databases/<database>/schemas/<schema>/mcp-servers/<name>"
    },
    "id": "snowflake",
    "maintainer": "anonymous",
    "name": "Snowflake",
-   "notes": "Endpoint is per-account and warehouse-managed; substitute your account URL.\n",
+   "notes": "Snowflake hosts it in your account, at an address of your own. OAuth or a programmatic access token as Bearer.\n",
    "scopes_exposed": [
     "mcp:tools/snowflake.query",
     "mcp:tools/snowflake.list_tables"
@@ -806,12 +812,12 @@
    },
    "vendor": "Snowflake Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp",
+    "status": "self_hosted"
    }
   },
-  "sha256": "6e42fa9aac88f17dcbcadaf840ec921e07ecf8ec9cfa0c620a37c2c45031ab26"
+  "sha256": "97eb332c8d89fb6ac035a5a3e3e10ecea223745998c2b502b495d4d1889fa56d"
  },
  "square.yaml": {
   "data": {
@@ -835,7 +841,7 @@
    "id": "square",
    "maintainer": "anonymous",
    "name": "Square",
-   "notes": "Money-moving: A2xH2 for every call.\n",
+   "notes": "OAuth only, and only real accounts: no sandbox. Money-moving: A2xH2 for every call.\n",
    "scopes_exposed": [
     "mcp:tools/square.list_payments",
     "mcp:tools/square.create_refund"
@@ -845,18 +851,18 @@
     "financial"
    ],
    "trust": {
-    "class": "unknown",
+    "class": "probed",
     "min_tier": "A2xH2",
     "min_write_tier": "A2xH2"
    },
    "vendor": "Block, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-    "status": "unconfirmed"
+    "checked": "2027-01-01",
+    "source": "https://developer.squareup.com/docs/mcp",
+    "status": "confirmed"
    }
   },
-  "sha256": "9b9b6f7e0d0ef516e3eacb39647c5eff075e5c6c1c8de2c80ba9e736e1038cc3"
+  "sha256": "240df1d23eecf8ce0d78b649ea76af3a2aed3ab5f3121801bb33c853997babbf"
  },
  "stripe.yaml": {
   "data": {
@@ -878,7 +884,7 @@
    "id": "stripe",
    "maintainer": "anonymous",
    "name": "Stripe",
-   "notes": "Money-moving. Use a restricted key scoped to the minimum resources, require A2xH2 for every call, and pair with a receipt obligation.\n",
+   "notes": "Money-moving. OAuth, or an agent API key with the fewest permissions. From 11 January 2027 Stripe takes no other kind of key here. Require A2xH2 for every call, and pair with a receipt obligation.\n",
    "scopes_exposed": [
     "mcp:tools/stripe.list_customers",
     "mcp:tools/stripe.create_refund"
@@ -894,12 +900,12 @@
    },
    "vendor": "Stripe, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
+    "checked": "2027-01-01",
+    "source": "https://docs.stripe.com/mcp",
     "status": "confirmed"
    }
   },
-  "sha256": "78dff57cd84fbbbef8a77c1ce9222365d0894a9e3beac09240f130fe05c3b133"
+  "sha256": "5ba68116eea4f57da4def1b48a31bed82039cd80c40c3a9ee7cd18e223ee39d1"
  },
  "zendesk.yaml": {
   "data": {
@@ -923,7 +929,7 @@
    "id": "zendesk",
    "maintainer": "anonymous",
    "name": "Zendesk",
-   "notes": "No vendor-hosted public endpoint confirmed. Substitute your subdomain.\n",
+   "notes": "Zendesk's own server was in early access at the end of 2026. Copy the address from its Setup tab.\n",
    "scopes_exposed": [
     "mcp:tools/zendesk.search_tickets",
     "mcp:tools/zendesk.update_ticket"
@@ -939,11 +945,11 @@
    },
    "vendor": "Zendesk, Inc.",
    "verification": {
-    "checked": "2026-09-08",
-    "source": "",
+    "checked": "2027-01-01",
+    "source": "https://www.eesel.ai/blog/zendesk-mcp-server",
     "status": "self_hosted"
    }
   },
-  "sha256": "b0c5a7cb6f4e242b27a2e73c0a6e2041ff1193e8a7a129d78607cb0639d8dfdd"
+  "sha256": "8e6864edb97f96657d068bb2385177dc3edd7e698d1d8d597f9abb6199abb947"
  }
 }

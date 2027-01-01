@@ -6,14 +6,14 @@ vendor: Salesforce, Inc.
 description: Salesforce via its Model Context Protocol endpoint.
 
 endpoint:
-  url: https://mcp.salesforce.com/mcp
+  url: https://<server-address-from-your-org>
   transport: streamable_http
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://www.usecarly.com/blog/chatgpt-mcp-servers/
-  checked: "2026-09-08"
+  status: self_hosted
+  source: https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/salesforce-mcp-server.html
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -34,5 +34,6 @@ scopes_exposed:
 tags: [crm, enterprise]
 maintainer: anonymous
 notes: >
-  If you use the JWT bearer flow instead, the signing key is high-value —
-  managed secret backend only, never the env backend.
+  Salesforce hosts it, and the address is on the server's page in your own
+  org after you activate it. If you use the JWT bearer flow, the signing key
+  is high-value — managed secret backend only, never the env backend.

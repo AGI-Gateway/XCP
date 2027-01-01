@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import time
 from html import escape
-from typing import Iterable, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from . import guide as G
+from . import monitor as H
 from .book import LIVE, Entry
 
 CSS = """
@@ -28,6 +29,10 @@ input{flex:1 1 260px;background:var(--card);color:var(--ink)}button{background:v
 pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;margin:10px 0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:0 24px}.two>*{min-width:0}h3{font-size:16px;margin:16px 0 4px}
 ul{margin:0 0 12px;padding-left:20px;max-width:66ch}nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 0}
+.wide{overflow-x:auto;margin:14px 0}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--dim);font-weight:500}td.n{font-variant-numeric:tabular-nums}
+.healthy{color:var(--ok)}.degraded{color:var(--wait)}
 .said{border-left:3px solid var(--bad);padding:8px 14px;background:var(--card)}.said.good{border-color:var(--ok)}
 """
 
@@ -79,9 +84,31 @@ def _card(e: Entry, now: int, base: str = "") -> str:
             "<dl>" + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows) + "</dl></article>")
 
 
+STATES = {H.HEALTHY: "healthy", H.DEGRADED: "degraded", H.FAILING: "failing"}
+
+
+def _checks(found: Mapping[str, Any], now: int) -> str:
+    def row(name: str, on: str, d: Mapping[str, Any]) -> str:
+        state = d["state"]
+        cells = "".join(f'<td class="n">{_e(x)}</td>' for x in H.figures(d))
+        return (f'<tr><td>{_e(name)}</td><td><span class="st {STATES.get(state, "dim")}">'
+                f"{_e(state[:1].upper() + state[1:])}</span></td><td>{_e(on)}</td>{cells}"
+                f'<td>{_ago(d["checked"], now) if d.get("checked") else "never"}</td></tr>')
+    rows = [row("The gateways themselves", "–", found["gateways"])]
+    rows += [row(d["name"], "–" if d["address"] == "own" else str(d["gateways"]), d)
+             for d in found["integrations"]]
+    return f"""<h2 id="integrations">Integrations</h2>
+<p>What agents can reach through these gateways, each caller with a key of its own. Where it says
+“your own address”, the vendor gives each customer a different one, so you need a gateway of your own.</p>
+<div class="wide"><table><thead><tr><th>Integration</th><th>State</th><th>Live gateways</th>
+<th>Available, 24 hours</th><th>7 days</th><th>Typical time</th><th>95% within</th><th>Last check</th></tr></thead>
+<tbody>{"".join(rows)}</tbody></table></div>
+<p class="dim">{_e(H.MEANING)}</p>"""
+
+
 def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good: bool = False,
            now: Optional[int] = None, url: str = "", base: str = "",
-           privacy: str = "") -> str:
+           privacy: str = "", checks: Optional[Mapping[str, Any]] = None) -> str:
     entries, now = list(entries), now or int(time.time())
     live = sum(e.state == "live" for e in entries)
     told = f'<p class="said{" good" * good}" role="status">{_e(said)}</p>' if said else ""
@@ -99,8 +126,8 @@ def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good
 <h1>{_e(name)}</h1>
 <p>{live} of {len(entries)} gateways are live. Each one is checked from here every {every} seconds.</p>
 <p class="dim">{_e(G.MEANING)}</p>
-<nav><a href="#use">Use a gateway</a><a href="#run">Run a gateway</a><a href="#agents">For agents and programs</a></nav>
-{told}<section class="grid">{"".join(_card(e, now, base) for e in entries)}</section>
+<nav>{'<a href="#integrations">Integrations</a>' if checks else ""}<a href="#use">Use a gateway</a><a href="#run">Run a gateway</a><a href="#agents">For agents and programs</a></nav>
+{told}<section class="grid">{"".join(_card(e, now, base) for e in entries)}</section>{_checks(checks, now) if checks else ""}
 <h2 id="use">Use a gateway</h2>
 <p>A gateway stands between AI agents and tools, and decides call by call what an agent may do. Anyone may use these.</p>
 {_pre(G.join_commands(gateway))}{_list(n.replace("GATEWAY", gateway) for n in G.JOIN_NOTES)}
