@@ -23,6 +23,9 @@ One command runs a public gateway, and the public directory speaks to agents.
   `gw-acme-example.<directory>`, which forwards to it while it passes its checks.
   [Directory](https://github.com/AGI-Gateway/XCP/blob/main/directory/README.md)
 - A daily check of the public gateways at xcp.one, from GitHub Actions.
+- **The Safe Agentic Internet Federation** has a page, with the gateways at
+  [xcp.one](https://xcp.one/) and their state as the directory sees it.
+  [Federation](https://github.com/AGI-Gateway/XCP/blob/main/docs/federation.md)
 
 ### Changed
 

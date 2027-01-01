@@ -26,6 +26,7 @@ MIRROR = {
     "ROADMAP.md": "roadmap.md",
     "CHANGELOG.md": "changelog.md",
     "rfc/README.md": "drafts.md",
+    "directory/README.md": "directory.md",
 }
 
 DOCS_PAGES = {

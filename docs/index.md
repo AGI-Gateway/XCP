@@ -16,6 +16,13 @@ standards tell an agent *where* a capability lives and verify a domain once,
 when a catalog is published. XCP verifies **the call happening right now** — who
 the agent is, whose authority it carries, what it may reach, and what it may spend.
 
+!!! success "New: the Safe Agentic Internet Federation"
+    An open federation of public gateways for agents, starting with three from AGI Gateway:
+    two in the United States and one in the European Union. Anyone can add their own.
+    <span id="xcp-federation-live"></span>
+
+    **[Meet the federation](federation.md)** · **[See the list at xcp.one](https://xcp.one/)**
+
 Releases are on [PyPI](https://pypi.org/project/agi-gateway-xcp/), on
 [npm](https://www.npmjs.com/package/@agi-gateway/xcp), and in a signed container image. See
 [what changed](changelog.md).
@@ -69,6 +76,7 @@ Releases are on [PyPI](https://pypi.org/project/agi-gateway-xcp/), on
 
 <div class="grid cards" markdown>
 
+- :material-door-open: **[The open door](open-door.md)** — a public gateway anyone may use. How far they get depends on what they prove.
 - :material-rocket-launch: **[Self-serve guide](self-serve.md)** — run it, position it, publish it. No sales call.
 - :material-shield-lock: **[Trust lattice](trust-lattice.md)** — agent tier × human tier → one mandate template.
 - :material-firewall: **[Trust Firewall](trust-firewall.md)** — consume 20k+ MCP servers on graded terms.

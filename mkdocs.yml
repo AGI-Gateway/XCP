@@ -47,6 +47,9 @@ theme:
 extra_css:
   - stylesheets/xcp.css
 
+extra_javascript:
+  - javascripts/federation.js
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -63,6 +66,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - The federation: federation.md
   - Start here:
       - Self-serve guide: self-serve.md
       - Trust lattice: trust-lattice.md
@@ -100,6 +104,7 @@ nav:
       - The compiled gateway: compiled-gateway.md
       - QUIC: quic.md
       - Run a node — the Agentic Internet: agentic-internet.md
+      - Run a directory: directory.md
   - Project:
       - Contributing: contributing.md
       - Governance: governance.md

@@ -200,7 +200,16 @@ Revocation spreads by gossip, backstopped by seconds-long credential TTLs.
 and off by default. What you *do* still depend on — DNS and certificate
 authorities — is stated plainly in
 [docs/agentic-internet.md](docs/agentic-internet.md), along with the honest
-limits: the network doesn't exist yet, and bootstrap is a real unsolved problem.
+limits: the network is only starting, and bootstrap is a real unsolved problem.
+
+### The Safe Agentic Internet Federation
+
+An open federation of public gateways. It starts with three from AGI Gateway: two in the United
+States and one in the European Union. **[xcp.one](https://xcp.one/)** lists them and every gateway that
+joins, and says which are live. Listed is not endorsed, and nothing depends on the list.
+[How to use one and how to add yours](docs/federation.md)
+
+---
 
 ## Or federate only with yourself
 

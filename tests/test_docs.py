@@ -73,6 +73,31 @@ def test_the_front_page_states_the_catalogue_as_it_is():
     assert re.findall(r"xcp:(\d+\.\d+)", home) == [version.rsplit(".", 1)[0]]
 
 
+def test_the_federation_page_shows_strangers_words_as_text_only():
+    """Operators and locations on that page are written by whoever joins."""
+    js = (ROOT / "docs" / "javascripts" / "federation.js").read_text()
+    code = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert unsafe not in code, unsafe
+    assert "javascripts/federation.js" in (ROOT / "mkdocs.yml").read_text()
+    # The directory has to let a page on another site read the list.
+    app = (ROOT / "directory" / "app.py").read_text()
+    assert '"Access-Control-Allow-Origin": "*"' in app
+    for name in ("live", "failing", "pending"):
+        assert f"{name}:" in js, f"the page has no word for a gateway that is {name}"
+
+
+def test_the_federation_page_never_says_by_itself_that_a_gateway_is_up():
+    """Only the directory knows. Words in a file stay when a gateway goes down."""
+    page = (ROOT / "docs" / "federation.md").read_text()
+    home = (ROOT / "docs" / "index.md").read_text()
+    for text in (page, home):
+        assert "https://xcp.one/" in text
+        assert not re.search(r"(?:are|is|now) live\b(?! now\.)", re.sub(r"which are live|one that is live", "", text))
+    assert 'id="xcp-federation"' in page and 'id="xcp-federation-live"' in home
+    assert "not an endorsement" in page
+
+
 def test_the_readme_kind_counts_match_the_snapshot():
     c = _snapshot()["counts"]
     text = README.read_text()

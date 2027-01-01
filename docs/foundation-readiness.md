@@ -35,7 +35,7 @@ enforceable.
 
 ### 2. Adoption is one person
 
-At the time of writing: 1 star, 0 forks, 0 external contributors, 0 issues
+On 1 January 2027: 2 stars, 0 forks, 0 external contributors, 0 issues
 filed by anyone else. AAIF asks for projects "healthy enough to grow beyond one
 company or maintainer group" with "good adoption" and demonstrated "contributor
 community strength."
