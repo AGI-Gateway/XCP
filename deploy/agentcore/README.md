@@ -35,6 +35,9 @@ export AWS_PROFILE=...
 ./deploy.sh up   us-east-1 https://example.org use1.example.org,eun1.example.org 900
 ```
 
+The last number is the seconds between two checks of one integration, 180 at least. The agents
+take the gateways in turn, so with three gateways each pair is checked every third time.
+
 1. `keys` makes the key that all of them sign with, in Parameter Store, and prints its public half.
 2. Put that file in the directory's config folder and set `XCP_DIRECTORY_CHECKERS=/config/agents-keys.json`
    and `XCP_DIRECTORY_URL`. The directory publishes it, so a gateway lets the agents into
@@ -73,5 +76,6 @@ somebody's code is somebody's key.
 
 ## Cost
 
-About $15 a month for 17 agents every 15 minutes, by our estimate and not by a bill: AgentCore
-charges for memory until a session has been idle for a minute. Half as often costs about half.
+About $15 a month for 17 agents every 15 minutes, and about $75 every 3 minutes, which is as often
+as they go. That is our estimate and not a bill: AgentCore charges for memory until a session has
+been idle for a minute, so the cost follows the number of checks.
