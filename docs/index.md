@@ -48,7 +48,7 @@ Releases are on [PyPI](https://pypi.org/project/agi-gateway-xcp/), on
 === "Container"
 
     ```bash
-    docker pull ghcr.io/agi-gateway/xcp:0.3
+    docker pull ghcr.io/agi-gateway/xcp:0.4
     ```
 
 !!! tip "Open infrastructure — extend it freely"
