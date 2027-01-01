@@ -166,8 +166,8 @@ jobs:
             "${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}"
       - name: Every role must actually start
         run: |
-          for role in gateway server verifier; do
-            port=$([ "$role" = gateway ] && echo 8080 || { [ "$role" = server ] && echo 9001 || echo 8500; })
+          for role in gateway server verifier directory; do
+            case $role in server) port=9001;; verifier) port=8500;; *) port=8080;; esac
             docker run -d --name "xcp-$role" -e ROLE=$role -p $port:$port \
               "${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}"
             for i in $(seq 1 30); do

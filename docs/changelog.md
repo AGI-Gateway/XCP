@@ -5,6 +5,12 @@ may break.
 
 ## [Unreleased]
 
+## [0.4.0] — 2027-01-01
+
+Gateways on public servers that find each other, and a list that anyone running one can join.
+It includes everything in 0.3.1, which was not published. **Upgrade if your gateway has peers:**
+a node you revoked could get back in.
+
 ### Added
 
 - **A public directory of gateways** (`ROLE=directory`): a page and JSON, checked from outside
