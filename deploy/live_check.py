@@ -75,7 +75,7 @@ def main(directory: str, *gateways: str) -> None:
                 check(g, Path(d))
             except Exception as e:                      # noqa: BLE001
                 failed.append(f"{g}: {e}")
-    sys.exit("\n".join(failed))
+    sys.exit("\n".join(failed) or 0)
 
 
 if __name__ == "__main__":
