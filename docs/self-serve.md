@@ -34,6 +34,18 @@ Point it at your own MCP server:
 Your agents now reach tools through a gateway that verifies the session and gates
 every call against a mandate. The tools themselves are unchanged.
 
+### A public gateway in one command
+
+With a domain that points to the machine, and a certificate for it:
+
+```bash
+pip install "agi-gateway-xcp[gateway]"      # or: npx @agi-gateway/xcp gateway …, with Docker
+xcp gateway --domain gw.example.org --cert fullchain.pem --key privkey.pem --open --list
+```
+
+It runs the production profile. `--open` [lets anyone in](https://github.com/AGI-Gateway/XCP/blob/main/open-door.md), to Hell. `--list` adds it
+to the public directory at [xcp.one](https://xcp.one). Back up `node.key` from the folder it names.
+
 ### Real certificates
 
 ```bash

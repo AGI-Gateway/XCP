@@ -58,13 +58,7 @@ case "${ROLE:-gateway}" in
     ;;
   directory)
     # One process: it owns the list. TLS can end here, and no client certificate is asked for.
-    set -- directory.app:app --http protocol.http_timeouts:TimedProtocol \
-         --host "${HOST:-0.0.0.0}" --port "${PORT:-8080}"
-    if [ -n "${XCP_TLS_CERT:-}" ]; then
-      set -- "$@" --ssl-certfile "$XCP_TLS_CERT" \
-           --ssl-keyfile "${XCP_TLS_KEY:?XCP_TLS_CERT needs XCP_TLS_KEY}"
-    fi
-    exec uvicorn "$@"
+    exec python -m directory.serve "${HOST:-0.0.0.0}" "${PORT:-8080}"
     ;;
   *)
     echo "unknown ROLE '${ROLE}' — expected gateway, fast, server, verifier, directory or shipper" >&2

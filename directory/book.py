@@ -13,11 +13,19 @@ A domain that fails its checks is never added. One identity has one listing, so 
 gateway cannot fill the list under many names. An identity that changes under a listed
 domain is shown as a fault and not taken over.
 
+A NAME UNDER THIS DOMAIN
+------------------------
+With a base domain set, a gateway that joins also gets a name here which forwards to it:
+gw.acme.example becomes gw-acme-example.<base>. The name is made from the gateway's own
+domain and never chosen, so nobody can ask for one that looks like somebody else's. It
+works only while the gateway passes its checks, and goes when the listing does.
+
 Status: XCP is a draft proposal.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import time
@@ -67,9 +75,13 @@ class Entry:
     last_live: int = 0
     problem: str = ""
     seen: Optional[Seen] = None
+    name: str = ""              # its label under this directory's own domain
 
-    def public(self) -> dict[str, Any]:
+    def public(self, base: str = "") -> dict[str, Any]:
         d = asdict(self)
+        name = d.pop("name")
+        if base and name:
+            d["address"] = f"https://{name}.{base}"
         d["status"] = d.pop("state")
         d["listedNotEndorsed"] = True
         return d
@@ -82,8 +94,8 @@ class Book:
     """The list, in one JSON file. One process owns it."""
 
     def __init__(self, check: Check, founding: list[str], path: str = "",
-                 clock: Callable[[], float] = time.time) -> None:
-        self._check, self._path, self._clock = check, path, clock
+                 clock: Callable[[], float] = time.time, base: str = "") -> None:
+        self._check, self._path, self._clock, self.base = check, path, clock, base
         self.entries: dict[str, Entry] = {}
         self._gate = asyncio.Semaphore(AT_ONCE)
         if path and Path(path).exists():
@@ -97,6 +109,8 @@ class Book:
             e.founding = e.domain in founding
         for name in founding:
             self.entries.setdefault(name, Entry(name, founding=True, added=self._now()))
+        for e in self.entries.values():
+            self._name(e)
 
     def _now(self) -> int:
         return int(self._clock())
@@ -104,12 +118,27 @@ class Book:
     def save(self) -> None:
         if not self._path:
             return
-        tmp = self._path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump([asdict(e) for e in self.entries.values()], f)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self._path)
+        _write(self._path, json.dumps([asdict(e) for e in self.entries.values()]))
+        if self.base:
+            # For whatever gets their certificates (deploy/aws/node.sh).
+            _write(self._path + ".names", "".join(
+                f"{e.name}\n" for e in self.entries.values() if e.name))
+
+    def _name(self, e: Entry) -> None:
+        """Give it its name here, unless it has one or its own domain is already under ours."""
+        if e.name or not self.base or e.domain == self.base or e.domain.endswith("." + self.base):
+            return
+        # The domain has a dot, so the name has a hyphen: never "www", "api" or "login".
+        name = e.domain.replace(".", "-")
+        taken = {x.name for x in self.entries.values()}
+        # "xn--" is for other alphabets, and would not read as the domain it came from.
+        if len(name) > 63 or name in taken or name[2:4] == "--":
+            name = f"{name[:48].strip('-')}-{hashlib.sha256(e.domain.encode()).hexdigest()[:10]}"
+            name = ("gw-" + name.replace("--", "-")) if name[2:4] == "--" else name
+        e.name = name
+
+    def named(self, name: str) -> Optional[Entry]:
+        return next((e for e in self.entries.values() if name and e.name == name), None)
 
     def _holder(self, node_id: str) -> Optional[Entry]:
         return next((e for e in self.entries.values()
@@ -137,6 +166,7 @@ class Book:
         now = self._now()
         e = self.entries[domain] = Entry(domain, added=now, state=LIVE, checked=now,
                                          last_live=now, seen=seen)
+        self._name(e)
         self.save()
         return e, True
 
@@ -166,6 +196,14 @@ class Book:
 
     def listed(self) -> list[Entry]:
         return sorted(self.entries.values(), key=lambda e: (not e.founding, e.domain))
+
+
+def _write(path: str, text: str) -> None:
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
 
 
 def _known(cls: type, d: dict) -> dict:

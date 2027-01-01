@@ -55,6 +55,8 @@ place. A call outside its scopes stands in Hell. You need no `XCP-Purpose` heade
 
 ## Run one
 
+`xcp gateway --domain gw.example.org --cert … --key … --open` sets all of this. By hand:
+
 ```bash
 XCP_OPEN_DOOR=/var/lib/xcp/open        # its own authority is made and kept here
 XCP_REACH=/etc/xcp/reach.json          # what stands in Hell. Unset, nothing does

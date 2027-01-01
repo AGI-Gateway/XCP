@@ -6,6 +6,7 @@ on:
     paths: &paths ['deploy/helm/**', 'Dockerfile', 'entrypoint.sh', 'requirements.txt',
                    'core/gateway/**', 'core/fastpath/**', 'telemetry/**', 'vault/**', 'trust/**', 'protocol/**',
                    'trustfirewall/**', 'scripts/trial*',
+                   'ops/**', 'directory/**', 'sdk/typescript/bin/**',
                    '.github/workflows/trial-install.yml']
   pull_request:
     paths: *paths
@@ -25,3 +26,31 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - run: scripts/trial-install.sh
+
+  npm:
+    name: The npm command starts a gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - name: Build the image the package asks for
+        run: docker build -q -t "ghcr.io/agi-gateway/xcp:$(node -p "require('./sdk/typescript/package.json').version")" .
+      - name: Start it from the packed package, twice, as the same node
+        run: |
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=gw.example.org \
+            -addext subjectAltName=DNS:gw.example.org -keyout key.pem -out cert.pem 2>/dev/null
+          npm pack --silent ./sdk/typescript
+          for i in 1 2; do
+            npx --yes ./agi-gateway-xcp-*.tgz gateway --domain gw.example.org --cert cert.pem --key key.pem \
+              --open --peers "" --port 8443 --detach
+            for _ in $(seq 30); do
+              curl -sf --cacert cert.pem --resolve gw.example.org:8443:127.0.0.1 \
+                https://gw.example.org:8443/.well-known/xcp-node.json -o node$i.json && break; sleep 1
+            done
+            [ -s node$i.json ] || { docker logs xcp-gw.example.org; exit 1; }
+          done
+          [ "$(jq -r .node_id node1.json)" = "$(jq -r .node_id node2.json)" ]
+          jq -e '.domain == "gw.example.org"' node1.json
+          docker rm -f xcp-gw.example.org

@@ -5,11 +5,36 @@ may break.
 
 ## [Unreleased]
 
+## [0.6.0] — 2027-01-01
+
+One command runs a public gateway, and the public directory speaks to agents.
+
 ### Added
 
+- **`xcp gateway`**, in the Python package and as `npx @agi-gateway/xcp gateway`. It starts a
+  production gateway from a domain and its certificate, keeps the gateway's identity, and can
+  list it in a public directory. The npm command runs the container image and needs Docker.
+- **The directory explains itself.** The page says how to use and run a gateway. The same is at
+  `/index.md` and `/llms.txt`, and the API is described in `/openapi.json`,
+  `/.well-known/api-catalog` and `/.well-known/ai-catalog.json`.
+- **An open MCP server in the directory**, at `/mcp`. It finds gateways, says how to use and run
+  one, and adds one.
+- **A name for each gateway that joins**, with `XCP_DIRECTORY_DOMAIN`: `gw.acme.example` is also
+  `gw-acme-example.<directory>`, which forwards to it while it passes its checks.
+  [Directory](directory/README.md)
+- A daily check of the public gateways at xcp.one, from GitHub Actions.
 - **The Safe Agentic Internet Federation** has a page, with the gateways at
   [xcp.one](https://xcp.one/) and their state as the directory sees it.
   [Federation](docs/federation.md)
+
+### Changed
+
+- **A caller the vendor turns away is told what to send.** It saw only "answered 401" or an
+  empty list. A list of several servers' tools names the ones missing in `xcp/unread`.
+
+### Fixed
+
+- A gateway with an open door no longer warns that every call will be in Hell.
 
 ## [0.5.0] — 2027-01-01
 

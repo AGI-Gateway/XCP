@@ -42,6 +42,7 @@ class ToolPinError(Exception):
 
 class Unavailable(ToolPinError):
     """The server did not answer, so nothing is known either way."""
+    status = 0                                  # what it answered, if it did
 
 
 def _canonical(obj: Any) -> bytes:
@@ -178,7 +179,9 @@ async def list_tools(client, url: str, headers: Optional[dict[str, str]] = None,
                                   headers=headers, who=who)
             size += len(r.content)
             if r.status_code != 200 or size > MAX_BYTES:
-                raise Unavailable(f"tools/list answered {r.status_code}, {size} bytes")
+                e = Unavailable(f"tools/list answered {r.status_code}, {size} bytes")
+                e.status = r.status_code
+                raise e
             result = json.loads(r.content)["result"]
             tools += result["tools"]
             cursor = result.get("nextCursor")

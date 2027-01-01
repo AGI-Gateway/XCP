@@ -9,7 +9,8 @@ import time
 from html import escape
 from typing import Iterable, Optional
 
-from .book import Entry
+from . import guide as G
+from .book import LIVE, Entry
 
 CSS = """
 :root{--bg:#f6f7f5;--card:#fff;--ink:#17201c;--dim:#5d6a64;--line:#d9dfdb;--ok:#0b7a53;--bad:#b3361e;--wait:#8a6400}
@@ -24,6 +25,9 @@ h2{font-size:19px;margin:44px 0 10px}p{max-width:66ch;margin:0 0 12px}.dim{color
 dt{color:var(--dim)}dd{margin:0}code{font:13px ui-monospace,monospace}
 form{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line)}
 input{flex:1 1 260px;background:var(--card);color:var(--ink)}button{background:var(--ink);color:var(--bg);cursor:pointer}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;margin:10px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:0 24px}.two>*{min-width:0}h3{font-size:16px;margin:16px 0 4px}
+ul{margin:0 0 12px;padding-left:20px;max-width:66ch}nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 0}
 .said{border-left:3px solid var(--bad);padding:8px 14px;background:var(--card)}.said.good{border-color:var(--ok)}
 """
 
@@ -43,7 +47,15 @@ def _ago(then: int, now: int) -> str:
     return "just now"
 
 
-def _card(e: Entry, now: int) -> str:
+def _pre(text: str) -> str:
+    return f"<pre><code>{_e(text)}</code></pre>"
+
+
+def _list(lines: Iterable[str]) -> str:
+    return "<ul>" + "".join(f"<li>{_e(x)}</li>" for x in lines) + "</ul>"
+
+
+def _card(e: Entry, now: int, base: str = "") -> str:
     rows: list[tuple[str, str]] = []
     if e.problem:
         rows.append(("Problem", _e(e.problem)))
@@ -57,6 +69,8 @@ def _card(e: Entry, now: int) -> str:
                  ("Integrations", _e(", ".join(s.upstreams) or "none"))]
         if s.posture != "enforce":
             rows.append(("Warning", "does not enforce its rules"))
+    if base and e.name:
+        rows.append(("Also at", f"<code>{_e(e.name)}.{_e(base)}</code>"))
     rows.append(("Checked", _ago(e.checked, now) if e.checked else "never"))
     return (f'<article class="card"><h3><a href="https://{_e(e.domain)}/.well-known/xcp-node.json" '
             f'rel="nofollow noopener">{_e(e.domain)}</a></h3>'
@@ -66,23 +80,46 @@ def _card(e: Entry, now: int) -> str:
 
 
 def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good: bool = False,
-           now: Optional[int] = None) -> str:
+           now: Optional[int] = None, url: str = "", base: str = "") -> str:
     entries, now = list(entries), now or int(time.time())
     live = sum(e.state == "live" for e in entries)
     told = f'<p class="said{" good" * good}" role="status">{_e(said)}</p>' if said else ""
+    gateway = next((e.domain for e in entries if e.state == LIVE), "GATEWAY")
+    run = G.run_commands(url)
+    forward = (f"<p>It also gets a name under {_e(base)}, made from its own, that leads straight to "
+               "it while it passes its checks.</p>") if base else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(name)}</title>
+<meta name="description" content="Public XCP gateways that AI agents may use, and how to run one.">
+<link rel="alternate" type="text/markdown" href="/index.md"><link rel="alternate" type="application/json" href="/v1/nodes">
 <style>{CSS}</style></head><body><main>
 <h1>{_e(name)}</h1>
 <p>{live} of {len(entries)} gateways are live. Each one is checked from here every {every} seconds.</p>
-<p class="dim">Listed means that the domain, its certificate and its signed identity belong together.
-It is not an endorsement. Operator, location and integrations are what each gateway says about itself.</p>
-{told}<section class="grid">{"".join(_card(e, now) for e in entries)}</section>
-<h2>Add your gateway</h2>
-<p>Run a gateway with a public node record, then enter its domain. It is checked at once and listed if it passes.</p>
+<p class="dim">{_e(G.MEANING)}</p>
+<nav><a href="#use">Use a gateway</a><a href="#run">Run a gateway</a><a href="#agents">For agents and programs</a></nav>
+{told}<section class="grid">{"".join(_card(e, now, base) for e in entries)}</section>
+<h2 id="use">Use a gateway</h2>
+<p>A gateway stands between AI agents and tools, and decides call by call what an agent may do. Anyone may use these.</p>
+{_pre(G.join_commands(gateway))}{_list(n.replace("GATEWAY", gateway) for n in G.JOIN_NOTES)}
+<p>How far a caller gets depends on what it proves:</p>
+<ul>{"".join(f"<li><strong>{_e(n)}</strong>: {_e(what)}</li>" for n, _, what in G.TIERS)}</ul>
+<p><a href="{G.DOCS}open-door.md">How to enter Hearth</a></p>
+<h2 id="run">Run a gateway</h2>
+<p>First, a certificate for its name:</p>{_pre(G.CERT)}
+<div class="two"><section><h3>With PyPI</h3><p class="dim">{_e(run["pypi"][0])}</p>{_pre(run["pypi"][1])}</section>
+<section><h3>With npm</h3><p class="dim">{_e(run["npm"][0])}</p>{_pre(run["npm"][1])}</section></div>
+{_list(G.RUN_NOTES)}
+<p>For several regions, see <a href="{G.SOURCE}/blob/main/deploy/aws/README.md">the AWS deployment</a>.</p>
+<h2 id="add">Add a gateway that is already running</h2>
+<p>Enter its domain. It is checked at once and listed if it passes.</p>{forward}
 <form method="post" action="/"><input name="domain" required maxlength="253" autocapitalize="none" spellcheck="false"
 placeholder="gateway.example.org" aria-label="Gateway domain"><button>Check and list</button></form>
-<h2>For programs</h2>
-<p>The same list is at <a href="/v1/nodes"><code>/v1/nodes</code></a>. Verify a gateway yourself before you trust it:
+<h2 id="agents">For agents and programs</h2>
+<dl><dt>MCP server</dt><dd><code>{_e(url)}/mcp</code>, no sign-in</dd>
+<dt>List as JSON</dt><dd><a href="/v1/nodes"><code>/v1/nodes</code></a></dd>
+<dt>This page as Markdown</dt><dd><a href="/index.md"><code>/index.md</code></a></dd>
+<dt>API description</dt><dd><a href="/openapi.json"><code>/openapi.json</code></a></dd>
+<dt>For language models</dt><dd><a href="/llms.txt"><code>/llms.txt</code></a></dd></dl>
+<p class="dim" style="margin-top:14px">Verify a gateway yourself before you trust it:
 this list can be wrong, and nothing in XCP depends on it.</p>
 </main></body></html>"""

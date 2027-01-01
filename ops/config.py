@@ -531,6 +531,16 @@ SETTINGS: tuple[Setting, ...] = (
             "ROLE=directory: seconds between checks of every listed gateway."),
     Setting("XCP_DIRECTORY_NAME", R.DIRECTORY, "XCP gateway directory",
             "ROLE=directory: the name shown at the top of the page."),
+    Setting("XCP_DIRECTORY_DOMAIN", R.DIRECTORY, "",
+            "ROLE=directory: the directory's own domain. Each gateway that joins gets a name "
+            "under it, which forwards to the gateway while it passes its checks. Needs a "
+            "wildcard DNS record. Unset, no names are given."),
+    Setting("XCP_DIRECTORY_NAME_CERTS", R.DIRECTORY, "",
+            "ROLE=directory: folder with <name>/cert.pem and key.pem for each of those names, "
+            "where TLS ends in the directory."),
+    Setting("XCP_DIRECTORY_URL", R.DIRECTORY, "",
+            "ROLE=directory: its public address, as written in what it tells agents. Unset, the "
+            "address each request came to."),
     # ── wrappers ──
     Setting("XCP_WRAPPER_MAX_PER_AGENT", R.WRAPPER, "16",
             "Calls one agent may have waiting on the upstream at once, in each "
