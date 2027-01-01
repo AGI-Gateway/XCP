@@ -520,6 +520,9 @@ SETTINGS: tuple[Setting, ...] = (
             "forgotten at a restart."),
     Setting("XCP_NODE_OPERATOR", R.NODE, "anonymous",
             "Operator name published in the node record."),
+    Setting("XCP_PRIVACY_NOTICE", R.NODE, "",
+            "https:// address of your privacy notice. A gateway gives it in /health and to "
+            "whoever joins; ROLE=directory links to it on its page."),
     # ── directory ──
     Setting("XCP_DIRECTORY_NODES", R.DIRECTORY, "",
             "ROLE=directory: comma-separated domains that are always listed, and shown as "

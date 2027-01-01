@@ -150,6 +150,7 @@ def gateway(pki, tmp_path_factory):
     n = D.Node(pki, d / "n", 0, D.free(), XCP_OPEN_DOOR=str(d / "door"),
                XCP_REACH=str(d / "reach.json"), XCP_STANDING_STATE=str(d / "standing.json"),
                XCP_UPSTREAMS=json.dumps({"low": at, "mid": at}),
+               XCP_PRIVACY_NOTICE="https://gateway.example/privacy",
                XCP_CLIENT_CA_BUNDLE=prepare(str(d / "door"), str(pki / "ca.pem")))
     n.dir = d
     n.start()
@@ -237,6 +238,7 @@ def test_xcp_join(gateway, tmp_path):
                               env={**os.environ, "NO_PROXY": "localhost"})
     r = join(f"https://localhost:{gateway.port}")
     assert r.returncode == 0 and "in Hell" in r.stdout, r.stdout + r.stderr
+    assert "https://gateway.example/privacy" in r.stdout
     key = (tmp_path / "me" / "agent.key").read_bytes()
     assert os.stat(tmp_path / "me" / "agent.key").st_mode & 0o777 == 0o600
     ctx = ssl.create_default_context()
@@ -262,7 +264,8 @@ def test_without_it_there_is_no_door(pki, tmp_path):
     try:
         n.start()
         assert n.http().post("/v1/enrol", json={"csr": csr()}).status_code == 404
-        assert n.http().get("/health").json()["openDoor"] is False
+        h = n.http().get("/health").json()
+        assert h["openDoor"] is False and h["privacyNotice"] == "none given"
     finally:
         n.stop()
 

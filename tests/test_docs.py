@@ -98,6 +98,28 @@ def test_the_federation_page_never_says_by_itself_that_a_gateway_is_up():
     assert "not an endorsement" in page
 
 
+def test_the_privacy_notice_says_what_the_code_does():
+    """People rely on these numbers. If one changes, the notice has to change first."""
+    from directory.book import FORGET
+    from ops.run_gateway import VENDORS
+    from trust import brakes, door
+    page = " ".join((ROOT / "docs" / "privacy-notice.md").read_text().split())
+    aws = (ROOT / "deploy" / "aws" / "node.yaml").read_text()
+    assert "RetentionInDays: 30\n" in aws and "stays in our logs for 30 days" in page
+    assert "RetainRule: {Count: 7}" in aws and "seven copies are kept" in page
+    assert FORGET == 7 * 86400 and "fails its checks for seven days is dropped" in page
+    assert door.HOURS == 24 and brakes.DAY == 86400 and "The answer is kept for a day" in page
+    assert "30 * DAY" in (ROOT / "trust" / "brakes.py").read_text() and "30 days for the list" in page
+    for vendor in VENDORS:
+        assert vendor in page.lower(), f"the notice does not say that {vendor} gets the call"
+    assert page.count("xcp@agi-gateway.org") >= 3 and "You can object at any time" in page
+    # The name is not a registered body as far as this repository knows, so it must not seem one.
+    assert "We don't present it as a registered company or charity" in page
+    site = (ROOT / "mkdocs.yml").read_text()
+    assert "privacy-notice.md" in site and "privacy-notice.html" in site
+    assert "privacy-notice.md" in (ROOT / "docs" / "federation.md").read_text()
+
+
 def test_the_readme_kind_counts_match_the_snapshot():
     c = _snapshot()["counts"]
     text = README.read_text()

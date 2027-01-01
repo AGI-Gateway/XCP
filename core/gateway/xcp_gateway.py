@@ -214,6 +214,8 @@ try:
 except UpstreamAuthError as _e:
     raise RuntimeError(f"XCP_UPSTREAM_AUTH is unusable: {_e}\nRefusing to start.")
 MANDATE_SIGNERS = signers_from(os.getenv("XCP_MANDATE_SIGNERS", ""))
+from protocol.notice import privacy_notice as _privacy_notice
+PRIVACY_NOTICE = _privacy_notice()
 MANDATES_SIGNED = bool(MANDATE_SIGNERS or VERIFY_URL)
 _CHAIN_ID = int(os.getenv("CHAIN_ID", "8453"))
 if not MANDATES_SIGNED:
@@ -1973,6 +1975,8 @@ async def enrol(request: Request) -> JSONResponse:
             rec = DOOR.purpose(said, out)
             await _off(_hold_purpose, rec, name)
             out.update(tier="hearth", purpose=rec["id"])
+        if PRIVACY_NOTICE:
+            out["privacyNotice"] = PRIVACY_NOTICE
     except VouchError as e:
         return JSONResponse({"error": f"identity not proved: {e}"}, 403)
     except StandingError as e:
@@ -3825,6 +3829,7 @@ async def health() -> dict:
             "openDoor": ({"hell": "anyone", "hearth": [
                 "domain", *(i for i, _, _ in _VOUCH.providers)] if _VOUCH else []}
                 if DOOR is not None else False),
+            "privacyNotice": PRIVACY_NOTICE or "none given",
             "verifier": "external" if VERIFY_URL else "local",
             "upstreams": list(UPSTREAMS.keys()),
             # What this node will accept as a peer, so an operator can confirm

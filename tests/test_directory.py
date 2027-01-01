@@ -543,6 +543,28 @@ def test_programs_can_read_it(service):
             assert str(r.status_code) in ways[way]["responses"]
 
 
+def test_it_links_to_its_privacy_notice(service, monkeypatch):
+    import directory.app as A
+    c, _, _ = service
+    html = {"accept": "text/html"}
+    assert "Privacy notice" not in c.get("/", headers=html).text + c.get("/index.md").text
+    monkeypatch.setattr(A, "PRIVACY", "https://dir.example/privacy?a=1&b=2")
+    assert '<a href="https://dir.example/privacy?a=1&amp;b=2">' in c.get("/", headers=html).text
+    assert '<a href="https://dir.example/privacy' in c.post("/", data={"domain": "127.0.0.1"}).text
+    for path in ("/index.md", "/llms.txt"):
+        assert "https://dir.example/privacy?a=1&b=2\n" in c.get(path).text
+
+
+@pytest.mark.parametrize("url", ["http://a.example/p", "javascript:alert(1)", "https://", "a.example/p",
+                                 "https://a.example/\x1b[2J", "https://u@a.example/", "https://a.example/ b"])
+def test_a_notice_that_is_not_a_plain_https_address_stops_the_start(url):
+    from protocol.notice import is_notice, privacy_notice
+    assert not is_notice(url) and privacy_notice({}) == ""
+    with pytest.raises(RuntimeError):
+        privacy_notice({"XCP_PRIVACY_NOTICE": url})
+    assert privacy_notice({"XCP_PRIVACY_NOTICE": "https://a.example/p"}) == "https://a.example/p"
+
+
 def test_the_mcp_server_is_open_and_only_lists_what_passes(service):
     c, b, w = service
 

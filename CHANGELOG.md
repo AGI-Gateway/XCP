@@ -5,6 +5,13 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- **A privacy notice for the public gateways and xcp.one**: what they keep, for how long, who gets
+  it and how to object. [Notice](docs/privacy-notice.md)
+- `XCP_PRIVACY_NOTICE`, the address of an operator's own notice. A gateway gives it in `/health`
+  and to whoever joins, `xcp join` prints it, and a directory links to it.
+
 ## [0.6.0] — 2027-01-01
 
 One command runs a public gateway, and the public directory speaks to agents.

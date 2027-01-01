@@ -455,6 +455,9 @@ def cmd_join(args: argparse.Namespace) -> int:
         info(f"proved      {got['identity']}")
     if got.get("purpose"):
         info(f"purpose     {got['purpose']}, used when a call names none")
+    from protocol.notice import is_notice
+    if is_notice(got.get("privacyNotice")):
+        info(f"privacy     {got['privacyNotice']}")
     info(f"certificate {d / 'agent.pem'}")
     info(f"key         {key}")
     info(f"MCP         {url}/mcp, with that certificate. Run this again tomorrow.")

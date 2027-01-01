@@ -1,5 +1,8 @@
 # Privacy — retention, erasure, and the tension between them
 
+This page is for people who run XCP. What the public gateways and xcp.one keep about *you* is in
+their [privacy notice](privacy-notice.md).
+
 XCP deliberately holds personal data. The trust lattice is **built** on knowing
 which human an agent acts for: `H1` is a verified individual, `H2` adds
 entitlements — groups, cost centre, approval limit. Receipts then tie that

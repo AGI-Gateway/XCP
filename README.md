@@ -207,7 +207,8 @@ limits: the network is only starting, and bootstrap is a real unsolved problem.
 An open federation of public gateways. It opened on 1 January 2027 with three from AGI Gateway:
 two in the United States and one in the European Union. **[xcp.one](https://xcp.one/)** lists them and every gateway that
 joins, and says which are live. Listed is not endorsed, and nothing depends on the list.
-[How to use one and how to add yours](docs/federation.md)
+[How to use one and how to add yours](docs/federation.md) ·
+[Privacy notice](docs/privacy-notice.md)
 
 ---
 
