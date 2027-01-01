@@ -211,6 +211,56 @@ def test_reachable_is_ordered_and_filters_revoked():
     assert got[0] in ("b.example",), "direct peers rank above introduced ones"
 
 
+# ── a peer that has gone ───────────────────────────────────────────────────
+
+def test_a_peer_that_has_gone_is_not_used_and_is_forgotten_later():
+    f, t0 = _fed(), 1_000_000
+    for d, i in (("b.example", ID_B), ("bad.example", ID_A)):
+        f.add_verified_peer(d, i, f"https://{d}", now=t0, sequence=5, serves=["github"])
+    f.revoke(ID_A)
+    b = f.peers["b.example"]
+    assert f.overdue(t0 + 60) == [], "seen a minute ago"
+    assert f.overdue(t0 + 900) == [b] and not b.away, "one missed look is not gone"
+    assert f.serving("github") == [b]
+    assert f.overdue(t0 + 3600) == [b] and b.away
+    assert f.serving("github") == [] == f.reachable()
+    assert f.summary()["direct"] == 0 and f.summary()["away"] == 1
+    assert b.sequence == 5, "an old certificate binding stays refused"
+    # Back as soon as a check passes.
+    f.add_verified_peer("b.example", ID_B, "https://b.example", now=t0 + 4000, sequence=5)
+    assert f.summary()["direct"] == 1 and f.summary()["away"] == 0
+    assert f.overdue(t0 + 4000 + 7 * 86400) == []
+    assert list(f.peers) == ["bad.example"], "a revoked peer is not forgotten"
+
+
+def test_the_gateway_looks_again_at_peers_it_has_not_seen():
+    import os, subprocess
+    code = """
+import asyncio, time
+import core.gateway.xcp_gateway as g
+from federation import Federation
+g._FED = f = Federation(self_domain="me.example", self_node_id="0x" + "11" * 32)
+now = int(time.time())
+for d, ago in (("fresh.example", 5), ("here.example", 4000), ("gone.example", 4000)):
+    f.add_verified_peer(d, "0x" + d[0].encode().hex() * 32, f"https://{d}", now=now - ago)
+asked = []
+async def peer_with(domain, url):
+    asked.append((domain, url))
+    if domain == "gone.example":
+        raise OSError("no answer")
+    f.add_verified_peer(domain, f.peers[domain].node_id, url)
+    return g.JSONResponse({})
+g._peer_with = peer_with
+asyncio.run(g._look_again())
+assert sorted(asked) == [("gone.example", "https://gone.example"), ("here.example", "https://here.example")], asked
+assert [p.domain for p in f.reachable()] == ["fresh.example", "here.example"]
+"""
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
+                       env={**os.environ, "XCP_POSTURE": "observe"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "gone.example has gone" in r.stdout + r.stderr
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

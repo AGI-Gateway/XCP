@@ -20,6 +20,12 @@ may break.
   no gateway answers at an address. `/llms.txt` lists the live gateways.
 - `www.` and the directory's domain gets a certificate too, on AWS with `give-names`.
 
+### Fixed
+
+- **A gateway stops counting and using a peer that has gone.** It kept one until a restart, and could
+  send it calls. Peers are checked again every few minutes: one not found for an hour is set aside,
+  is back as soon as it answers, and is forgotten after seven days.
+
 ## [0.6.0] — 2027-01-01
 
 One command runs a public gateway, and the public directory speaks to agents.

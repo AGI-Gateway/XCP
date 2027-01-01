@@ -266,6 +266,11 @@ def build_node_record(domain: str, cert_pem: bytes, gateway_url: str,
 
 # ── peers ──────────────────────────────────────────────────────────────────
 
+#: Seconds without a passed check: when to look again, when a peer stops being counted and
+#: used, and when it is forgotten. It comes back the moment a check passes.
+LOOK_AFTER, AWAY_AFTER, FORGET_AFTER = 600, 3600, 7 * 86400
+
+
 @dataclass
 class Peer:
     domain: str
@@ -277,6 +282,7 @@ class Peer:
     introduced_by: str = ""            # which peer vouched, if transitive
     last_seen: int = 0
     revoked: bool = False
+    away: bool = False                 # not found for AWAY_AFTER; see Federation.overdue
     sequence: int = 0          # highest binding sequence seen; blocks replay
     #: Where this peer says it is, and which upstream servers it says it can
     #: reach. Both are the peer's own assertions, taken from its record, and
@@ -428,6 +434,24 @@ class Federation:
         self.peers[p.domain] = p
         return p
 
+    def overdue(self, now: Optional[int] = None) -> list[Peer]:
+        """
+        The direct peers to look at again, after marking those gone for long as away and
+        forgetting those gone for longer. A revoked peer is kept: it must stay known.
+        """
+        now = now or int(time.time())
+        due = []
+        for p in list(self.peers.values()):
+            unseen = now - p.last_seen
+            if p.hops != 1 or p.revoked or unseen < LOOK_AFTER:
+                continue
+            if unseen >= FORGET_AFTER:
+                del self.peers[p.domain]
+                continue
+            p.away = unseen >= AWAY_AFTER
+            due.append(p)
+        return due
+
     def serving(self, server: str) -> list[Peer]:
         """
         Peers that advertise reaching `server`, live and verified.
@@ -438,7 +462,7 @@ class Federation:
         access.
         """
         return [p for p in self.peers.values()
-                if not p.revoked and p.trust >= PeerTrust.VERIFIED
+                if not p.revoked and not p.away and p.trust >= PeerTrust.VERIFIED
                 and server in (p.serves or [])]
 
     def note_rotation(self, domain: str, node_id: str, sequence: int) -> bool:
@@ -538,7 +562,7 @@ class Federation:
     def reachable(self, min_trust: PeerTrust = PeerTrust.VERIFIED) -> list[Peer]:
         return sorted(
             (p for p in self.peers.values()
-             if not p.revoked and p.trust >= min_trust and p.weight >= self.min_weight),
+             if not p.revoked and not p.away and p.trust >= min_trust and p.weight >= self.min_weight),
             key=lambda p: (-p.weight, p.domain))
 
     def bootstrap_targets(self, record: NodeRecord) -> list[str]:
@@ -553,8 +577,10 @@ class Federation:
     def summary(self) -> dict[str, Any]:
         return {
             "self": self.self_domain,
-            "peers": len(self.peers),
-            "direct": sum(1 for p in self.peers.values() if p.hops == 1 and not p.revoked),
+            "peers": sum(1 for p in self.peers.values() if not p.away),
+            "direct": sum(1 for p in self.peers.values()
+                          if p.hops == 1 and not p.revoked and not p.away),
+            "away": sum(1 for p in self.peers.values() if p.away),
             "transitive": sum(1 for p in self.peers.values() if p.hops > 1 and not p.revoked),
             "revoked": sum(1 for p in self.peers.values() if p.revoked),
             "maxHops": self.max_hops,
