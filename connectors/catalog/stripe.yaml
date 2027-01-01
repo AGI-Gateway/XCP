@@ -12,8 +12,8 @@ endpoint:
 
 verification:
   status: confirmed
-  source: https://openhelm.ai/blog/best-remote-mcp-servers-2026
-  checked: "2026-09-08"
+  source: https://docs.stripe.com/mcp
+  checked: "2027-01-01"
 
 auth:
   method: api_key
@@ -36,5 +36,6 @@ scopes_exposed:
 tags: [payments, financial]
 maintainer: anonymous
 notes: >
-  Money-moving. Use a restricted key scoped to the minimum resources,
-  require A2xH2 for every call, and pair with a receipt obligation.
+  Money-moving. OAuth, or an agent API key with the fewest permissions. From
+  11 January 2027 Stripe takes no other kind of key here. Require A2xH2 for
+  every call, and pair with a receipt obligation.

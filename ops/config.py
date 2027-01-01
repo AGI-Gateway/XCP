@@ -544,6 +544,11 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("XCP_DIRECTORY_URL", R.DIRECTORY, "",
             "ROLE=directory: its public address, as written in what it tells agents. Unset, the "
             "address each request came to."),
+    Setting("XCP_DIRECTORY_CHECKERS", R.DIRECTORY, "",
+            "ROLE=directory: file with the public keys of the agents that check the "
+            "integrations, as `xcp identity` prints it. Set, the directory takes their "
+            "reports, shows them as synthetic monitoring, and publishes the keys so that "
+            "the agents can prove its domain. Needs XCP_DIRECTORY_URL."),
     # ── wrappers ──
     Setting("XCP_WRAPPER_MAX_PER_AGENT", R.WRAPPER, "16",
             "Calls one agent may have waiting on the upstream at once, in each "

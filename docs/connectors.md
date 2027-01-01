@@ -297,27 +297,27 @@ the scopes each connector declares; a live probe fills in the full list.
 
 | service | category | verification | endpoint | auth | tools |
 |---|---|---|---|---|---|
-| [Amazon Web Services](https://awslabs.github.io/mcp/) | `cloud-infra` | unconfirmed | `https://mcp.aws.amazon.com/mcp` | oauth2_client_creds | `aws.describe_resources`, `aws.invoke_operation` |
-| [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/) | `cloud-infra` | unconfirmed | `https://mcp.cloudflare.com/mcp` | oauth2_auth_code | `cloudflare.list_zones`, `cloudflare.purge_cache` |
-| [Slack](https://api.slack.com/) | `communication` | unconfirmed | `https://mcp.slack.com/mcp` | oauth2_auth_code | `slack.search`, `slack.post_message` |
-| [HubSpot](https://developers.hubspot.com/mcp) | `crm-sales` | **confirmed** | `https://mcp.hubspot.com` | oauth2_auth_code | `hubspot.search_crm`, `hubspot.get_contact`, `hubspot.update_deal` |
-| [Salesforce](https://developer.salesforce.com/docs) | `crm-sales` | unconfirmed | `https://mcp.salesforce.com/mcp` | oauth2_auth_code | `salesforce.soql`, `salesforce.update_record` |
-| [Zendesk](https://developer.zendesk.com/api-reference/) | `crm-sales` | self-hosted | _you host it_ | oauth2_auth_code | `zendesk.search_tickets`, `zendesk.update_ticket` |
-| [Airtable](https://airtable.com/developers/web/api/introduction) | `data-stores` | unconfirmed | `https://mcp.airtable.com/mcp` | oauth2_auth_code | `airtable.list_records`, `airtable.create_record` |
-| [Databricks](https://docs.databricks.com/aws/en/generative-ai/mcp/) | `data-stores` | self-hosted | _you host it_ | oauth2_client_creds | `databricks.run_query`, `databricks.list_catalogs` |
-| [Snowflake](https://docs.snowflake.com/en/user-guide/snowflake-cortex/mcp-server) | `data-stores` | unconfirmed | `https://mcp.snowflake.com/mcp` | oauth2_auth_code | `snowflake.query`, `snowflake.list_tables` |
-| [Atlassian (Jira, Confluence, JSM, Bitbucket)](https://support.atlassian.com/rovo/docs/getting-started-with-the-atlassian-remote-mcp-server/) | `dev-tools` | **confirmed** | `https://mcp.atlassian.com/v2/mcp` | oauth2_auth_code | `jira.search_issues`, `jira.create_issue`, `confluence.search`, `confluence.create_page` |
-| [GitHub](https://docs.github.com/en/copilot/customizing-copilot/extending-copilot-chat-with-mcp) | `dev-tools` | **confirmed** | `https://api.githubcopilot.com/mcp/` | oauth2_auth_code | `github.search`, `github.read_file`, `github.create_issue`, `github.create_pull_request` |
-| [Linear](https://linear.app/docs/mcp) | `dev-tools` | unconfirmed | `https://mcp.linear.app/mcp` | oauth2_auth_code | `linear.search_issues`, `linear.create_issue` |
-| [Shopify](https://shopify.dev/docs/apps/build/storefront-mcp) | `ecommerce` | unconfirmed | `https://mcp.shopify.com/mcp` | oauth2_auth_code | `shopify.search_products`, `shopify.create_order` |
-| [Square](https://developer.squareup.com/docs) | `finance-payments` | unconfirmed | `https://mcp.squareup.com/mcp` | oauth2_auth_code | `square.list_payments`, `square.create_refund` |
+| [Amazon Web Services](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/oauth-authentication.html) | `cloud-infra` | **confirmed** | `https://aws-mcp.us-east-1.api.aws/mcp` | oauth2_client_creds | `aws.describe_resources`, `aws.invoke_operation` |
+| [Cloudflare](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/) | `cloud-infra` | **confirmed** | `https://mcp.cloudflare.com/mcp` | oauth2_auth_code | `cloudflare.list_zones`, `cloudflare.purge_cache` |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | `communication` | **confirmed** | `https://mcp.slack.com/mcp` | oauth2_auth_code | `slack.search`, `slack.post_message` |
+| [HubSpot](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server) | `crm-sales` | **confirmed** | `https://mcp.hubspot.com` | oauth2_auth_code | `hubspot.search_crm`, `hubspot.get_contact`, `hubspot.update_deal` |
+| [Salesforce](https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/salesforce-mcp-server.html) | `crm-sales` | your own address | _one for each customer_ | oauth2_auth_code | `salesforce.soql`, `salesforce.update_record` |
+| [Zendesk](https://developer.zendesk.com/api-reference/) | `crm-sales` | your own address | _one for each customer_ | oauth2_auth_code | `zendesk.search_tickets`, `zendesk.update_ticket` |
+| [Airtable](https://airtable.com/developers/agents/mcp/getting-started) | `data-stores` | **confirmed** | `https://mcp.airtable.com/mcp` | oauth2_auth_code | `airtable.list_records`, `airtable.create_record` |
+| [Databricks](https://docs.databricks.com/aws/en/agents/mcp-tools/managed-mcp) | `data-stores` | your own address | _one for each customer_ | oauth2_client_creds | `databricks.run_query`, `databricks.list_catalogs` |
+| [Snowflake](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp) | `data-stores` | your own address | _one for each customer_ | oauth2_auth_code | `snowflake.query`, `snowflake.list_tables` |
+| [Atlassian (Jira, Confluence, JSM, Bitbucket)](https://developer.atlassian.com/cloud/rovo-mcp/guides/configuring-authentication-via-api-token/) | `dev-tools` | **confirmed** | `https://mcp.atlassian.com/v2/mcp` | oauth2_auth_code | `jira.search_issues`, `jira.create_issue`, `confluence.search`, `confluence.create_page` |
+| [GitHub](https://github.com/github/github-mcp-server) | `dev-tools` | **confirmed** | `https://api.githubcopilot.com/mcp/` | oauth2_auth_code | `github.search`, `github.read_file`, `github.create_issue`, `github.create_pull_request` |
+| [Linear](https://linear.app/docs/mcp) | `dev-tools` | **confirmed** | `https://mcp.linear.app/mcp` | oauth2_auth_code | `linear.search_issues`, `linear.create_issue` |
+| [Shopify](https://shopify.dev/docs/apps/build/storefront-mcp/servers/storefront) | `ecommerce` | your own address | _one for each customer_ | oauth2_auth_code | `shopify.search_products`, `shopify.create_order` |
+| [Square](https://developer.squareup.com/docs/mcp) | `finance-payments` | **confirmed** | `https://mcp.squareup.com/mcp` | oauth2_auth_code | `square.list_payments`, `square.create_refund` |
 | [Stripe](https://docs.stripe.com/mcp) | `finance-payments` | **confirmed** | `https://mcp.stripe.com` | api_key | `stripe.list_customers`, `stripe.create_refund` |
-| [Dropbox](https://www.dropbox.com/developers/documentation) | `productivity` | unconfirmed | `https://mcp.dropbox.com/mcp` | oauth2_auth_code | `dropbox.search`, `dropbox.get_file` |
-| [Google Workspace](https://developers.google.com/workspace) | `productivity` | self-hosted | _you host it_ | oauth2_auth_code | `gworkspace.drive_search`, `gworkspace.calendar_create` |
-| [Figma](https://help.figma.com/hc/en-us/articles/32132100833559) | `media-design` | unconfirmed | `https://mcp.figma.com/mcp` | oauth2_auth_code | `figma.get_file`, `figma.list_components` |
-| [Sentry](https://docs.sentry.io/product/sentry-mcp/) | `observability` | unconfirmed | `https://mcp.sentry.dev/mcp` | oauth2_auth_code | `sentry.search_issues`, `sentry.get_event` |
-| [Asana](https://developers.asana.com/docs/using-asanas-mcp-server) | `productivity` | unconfirmed | `https://mcp.asana.com/mcp` | oauth2_auth_code | `asana.search_tasks`, `asana.create_task` |
-| [Notion](https://developers.notion.com/docs/mcp) | `productivity` | **confirmed** | `https://mcp.notion.com/mcp` | oauth2_auth_code | `notion.search`, `notion.fetch`, `notion.create_pages`, `notion.update_page` |
+| [Dropbox](https://help.dropbox.com/integrations/connect-dropbox-mcp-server) | `productivity` | **confirmed** | `https://mcp.dropbox.com/mcp` | oauth2_auth_code | `dropbox.search`, `dropbox.get_file` |
+| [Google Workspace (Drive)](https://developers.google.com/workspace/guides/configure-mcp-servers) | `productivity` | **confirmed** | `https://drivemcp.googleapis.com/mcp/v1` | oauth2_auth_code | `gworkspace.drive_search`, `gworkspace.calendar_create` |
+| [Figma](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation) | `media-design` | **confirmed** | `https://mcp.figma.com/mcp` | oauth2_auth_code | `figma.get_file`, `figma.list_components` |
+| [Sentry](https://github.com/getsentry/sentry-mcp) | `observability` | **confirmed** | `https://mcp.sentry.dev/mcp` | oauth2_auth_code | `sentry.search_issues`, `sentry.get_event` |
+| [Asana](https://developers.asana.com/docs/integrating-with-asanas-mcp-server) | `productivity` | **confirmed** | `https://mcp.asana.com/v2/mcp` | oauth2_auth_code | `asana.search_tasks`, `asana.create_task` |
+| [Notion](https://developers.notion.com/guides/mcp/get-started-with-mcp) | `productivity` | **confirmed** | `https://mcp.notion.com/mcp` | oauth2_auth_code | `notion.search`, `notion.fetch`, `notion.create_pages`, `notion.update_page` |
 
 ## Reachability — what has actually been checked
 

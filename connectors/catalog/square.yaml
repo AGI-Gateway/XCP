@@ -11,9 +11,9 @@ endpoint:
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://www.usecarly.com/blog/chatgpt-mcp-servers/
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://developer.squareup.com/docs/mcp
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -27,7 +27,7 @@ auth:
     client_secret: vault://env/connectors/square#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A2xH2
   min_write_tier: A2xH2
 
@@ -38,4 +38,5 @@ scopes_exposed:
 tags: [payments, financial]
 maintainer: anonymous
 notes: >
-  Money-moving: A2xH2 for every call.
+  OAuth only, and only real accounts: no sandbox. Money-moving: A2xH2 for
+  every call.

@@ -12,8 +12,8 @@ endpoint:
 
 verification:
   status: confirmed
-  source: https://www.servicenow.com/docs/r/t2jQMKLZFp9AGt3V12O7mQ/HGYvUIRpTf9W5Ir9DiYpfg
-  checked: "2026-09-08"
+  source: https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -38,5 +38,5 @@ scopes_exposed:
 tags: [crm, sales]
 maintainer: anonymous
 notes: >
-  Public beta at the time of writing. OAuth 2.0. A read-only mode is
-  available — prefer it unless the task genuinely needs writes.
+  OAuth 2.0 only, with an app of your own. Ask for read scopes unless the
+  task genuinely needs writes.

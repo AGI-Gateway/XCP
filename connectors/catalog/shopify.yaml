@@ -6,14 +6,14 @@ vendor: Shopify Inc.
 description: Shopify via its Model Context Protocol endpoint.
 
 endpoint:
-  url: https://mcp.shopify.com/mcp
+  url: https://<your-store>/api/ucp/mcp
   transport: streamable_http
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://www.usecarly.com/blog/chatgpt-mcp-servers/
-  checked: "2026-09-08"
+  status: self_hosted
+  source: https://shopify.dev/docs/apps/build/storefront-mcp/servers/storefront
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -38,4 +38,6 @@ scopes_exposed:
 tags: [ecommerce, financial]
 maintainer: anonymous
 notes: >
-  Order and refund tools move money — treat writes as financial.
+  Each store has its own address. It replaced /api/mcp, and each request
+  names an agent profile. Order and refund tools move money — treat writes
+  as financial.

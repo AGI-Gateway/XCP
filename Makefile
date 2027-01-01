@@ -56,6 +56,7 @@ test: ## run every test suite
 	@echo "── purpose ──"            && $(PY) tests/test_purpose.py
 	@echo "── security audit ──"     && $(PY) tests/test_admin_and_peering.py
 	@echo "── directory + seeds ──"  && $(PY) tests/test_directory.py
+	@echo "── synthetic checks ──" && $(PY) tests/test_monitor.py
 	@echo "── open door ──"  && $(PY) tests/test_door.py
 	@echo "── AWS deployment ──"     && $(PY) tests/test_aws_deploy.py
 	@echo "── conformance ──"        && $(PY) tests/test_conformance.py

@@ -11,151 +11,187 @@ can only ever be reached in observe mode.
     confirmed   vendor-documented endpoint, with a source
     community   third-party or community-run, not vendor-official
     unconfirmed vendor is known to host one; this exact URL is not verified
-    self_hosted no official remote exists — you run it and supply the URL
+    self_hosted no address for everyone — each customer has one, or runs it: you supply the URL
 """
-import pathlib, textwrap
+import pathlib, re, textwrap
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "connectors" / "catalog"
-CHECKED = "2026-09-08"
+CHECKED = "2027-01-01"
 
 # id, name, vendor, url, auth, scopes, trust, min_tier, min_write, tags,
 # status, source, tools, notes
 E = [
- ("notion","Notion","Notion Labs","https://mcp.notion.com/mcp","oauth2_auth_code",
-  [],"probed","A0xH1","A1xH1",["productivity","knowledge"],"confirmed",
-  "https://docs.stacklok.com/toolhive/guides-mcp/notion-remote",
-  ["notion.search","notion.fetch","notion.create_pages","notion.update_page"],
-  "Official remote server. OAuth 2.1. Point at mcp.notion.com rather than a "
-  "third-party wrapper of the Notion API."),
+ # the vendor's own documentation gives the address
+ ("notion", "Notion", "Notion Labs",
+  "https://mcp.notion.com/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["productivity", "knowledge"],
+  "confirmed", "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+  ["notion.search", "notion.fetch", "notion.create_pages", "notion.update_page"],
+  "Official remote server. OAuth 2.1, or an MCP token that a workspace owner makes "
+  "(Business and Enterprise plans). Point at mcp.notion.com rather than a third-party "
+  "wrapper of the Notion API."),
 
- ("atlassian","Atlassian (Jira, Confluence, JSM, Bitbucket)","Atlassian",
-  "https://mcp.atlassian.com/v2/mcp","oauth2_auth_code",[],"probed","A0xH1","A1xH2",
-  ["devtools","itsm","knowledge"],"confirmed",
-  "https://github.com/atlassian/atlassian-mcp-server",
-  ["jira.search_issues","jira.create_issue","confluence.search","confluence.create_page"],
-  "OAuth 2.1 or API token. The legacy SSE endpoint (/v1/sse) stopped working on "
-  "30 June 2026 — Streamable HTTP only. API-token auth needs an org admin to "
-  "enable it, and is required for Jira Service Management tools. Access is "
-  "limited to what the user can already see."),
+ ("atlassian", "Atlassian (Jira, Confluence, JSM, Bitbucket)", "Atlassian",
+  "https://mcp.atlassian.com/v2/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH2", ["devtools", "itsm", "knowledge"],
+  "confirmed", "https://developer.atlassian.com/cloud/rovo-mcp/guides/configuring-authentication-via-api-token/",
+  ["jira.search_issues", "jira.create_issue", "confluence.search", "confluence.create_page"],
+  "OAuth 2.1, a service account's API key as Bearer, or a personal API token as Basic "
+  "(email:token in base64). An org admin has to allow API tokens. The legacy SSE "
+  "endpoint (/v1/sse) stopped working on 30 June 2026 — Streamable HTTP only."),
 
- ("hubspot","HubSpot","HubSpot, Inc.","https://mcp.hubspot.com","oauth2_auth_code",
-  [],"probed","A0xH1","A1xH2",["crm","sales"],"confirmed",
-  "https://www.servicenow.com/docs/r/t2jQMKLZFp9AGt3V12O7mQ/HGYvUIRpTf9W5Ir9DiYpfg",
-  ["hubspot.search_crm","hubspot.get_contact","hubspot.update_deal"],
-  "Public beta at the time of writing. OAuth 2.0. A read-only mode is available "
-  "— prefer it unless the task genuinely needs writes."),
+ ("hubspot", "HubSpot", "HubSpot, Inc.",
+  "https://mcp.hubspot.com",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH2", ["crm", "sales"],
+  "confirmed", "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server",
+  ["hubspot.search_crm", "hubspot.get_contact", "hubspot.update_deal"],
+  "OAuth 2.0 only, with an app of your own. Ask for read scopes unless the task "
+  "genuinely needs writes."),
 
- ("github","GitHub","GitHub, Inc.","https://api.githubcopilot.com/mcp/",
-  "oauth2_auth_code",["repo","read:org","workflow"],"probed","A0xH0","A1xH1",
-  ["devtools","scm"],"confirmed","https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-  ["github.search","github.read_file","github.create_issue","github.create_pull_request"],
-  "Prefer a GitHub App with short-lived installation tokens over a classic PAT "
-  "with broad scopes. OAuth tokens do not expire by default."),
+ ("github", "GitHub", "GitHub, Inc.",
+  "https://api.githubcopilot.com/mcp/",
+  "oauth2_auth_code", ["repo", "read:org", "workflow"], "probed", "A0xH0", "A1xH1", ["devtools", "scm"],
+  "confirmed", "https://github.com/github/github-mcp-server",
+  ["github.search", "github.read_file", "github.create_issue", "github.create_pull_request"],
+  "Prefer a GitHub App with short-lived installation tokens over a classic PAT with "
+  "broad scopes. OAuth tokens do not expire by default."),
 
- ("stripe","Stripe","Stripe, Inc.","https://mcp.stripe.com","api_key",[],
-  "probed","A2xH2","A2xH2",["payments","financial"],"confirmed",
-  "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-  ["stripe.list_customers","stripe.create_refund"],
-  "Money-moving. Use a restricted key scoped to the minimum resources, require "
-  "A2xH2 for every call, and pair with a receipt obligation."),
+ ("stripe", "Stripe", "Stripe, Inc.",
+  "https://mcp.stripe.com",
+  "api_key", [], "probed", "A2xH2", "A2xH2", ["payments", "financial"],
+  "confirmed", "https://docs.stripe.com/mcp",
+  ["stripe.list_customers", "stripe.create_refund"],
+  "Money-moving. OAuth, or an agent API key with the fewest permissions. From 11 "
+  "January 2027 Stripe takes no other kind of key here. Require A2xH2 for every call, "
+  "and pair with a receipt obligation."),
 
- # vendor-hosted per public surveys; exact URL not verified here
- ("slack","Slack","Slack Technologies","https://mcp.slack.com/mcp","oauth2_auth_code",
-  ["channels:read","chat:write","search:read"],"unknown","A0xH1","A1xH1",
-  ["communication"],"unconfirmed","https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["slack.search","slack.post_message"],
-  "Verify inbound webhooks with the signing secret (HMAC over timestamp + body) "
-  "and reject anything older than five minutes."),
+ ("slack", "Slack", "Slack Technologies",
+  "https://mcp.slack.com/mcp",
+  "oauth2_auth_code", ["channels:read", "chat:write", "search:read"], "probed", "A0xH1", "A1xH1", ["communication"],
+  "confirmed", "https://docs.slack.dev/ai/slack-mcp-server/",
+  ["slack.search", "slack.post_message"],
+  "Takes a user token of a registered Slack app, and only of an internal app or one in "
+  "Slack's Marketplace. Verify inbound webhooks with the signing secret (HMAC over "
+  "timestamp + body) and reject anything older than five minutes."),
 
- ("salesforce","Salesforce","Salesforce, Inc.","https://mcp.salesforce.com/mcp",
-  "oauth2_auth_code",["api","refresh_token"],"unknown","A1xH2","A2xH2",
-  ["crm","enterprise"],"unconfirmed","https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["salesforce.soql","salesforce.update_record"],
-  "If you use the JWT bearer flow instead, the signing key is high-value — "
+ ("linear", "Linear", "Linear Orbit, Inc.",
+  "https://mcp.linear.app/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["devtools", "project"],
+  "confirmed", "https://linear.app/docs/mcp",
+  ["linear.search_issues", "linear.create_issue"],
+  "OAuth or an API key, both as Bearer. https://mcp.linear.app/mcp/readonly offers only "
+  "the tools that read."),
+
+ ("sentry", "Sentry", "Functional Software, Inc.",
+  "https://mcp.sentry.dev/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["monitoring", "devtools"],
+  "confirmed", "https://github.com/getsentry/sentry-mcp",
+  ["sentry.search_issues", "sentry.get_event"],
+  "OAuth as Bearer. A user auth token needs the scheme Sentry-Bearer instead."),
+
+ ("asana", "Asana", "Asana, Inc.",
+  "https://mcp.asana.com/v2/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["project", "productivity"],
+  "confirmed", "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+  ["asana.search_tasks", "asana.create_task"],
+  "OAuth only, with an app registered as an MCP app. Its tokens work here and not on "
+  "Asana's API."),
+
+ ("cloudflare", "Cloudflare", "Cloudflare, Inc.",
+  "https://mcp.cloudflare.com/mcp",
+  "oauth2_auth_code", [], "probed", "A1xH2", "A2xH2", ["cloud", "infrastructure"],
+  "confirmed", "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+  ["cloudflare.list_zones", "cloudflare.purge_cache"],
+  "OAuth or an API token as Bearer. Infrastructure control plane — a mutating call can "
+  "take a site offline."),
+
+ ("aws", "Amazon Web Services", "Amazon.com, Inc.",
+  "https://aws-mcp.us-east-1.api.aws/mcp",
+  "oauth2_client_creds", [], "probed", "A1xH2", "A2xH2", ["cloud", "infrastructure"],
+  "confirmed", "https://docs.aws.amazon.com/agent-toolkit/latest/userguide/oauth-authentication.html",
+  ["aws.describe_resources", "aws.invoke_operation"],
+  "An OAuth token from AWS Sign-in, for an hour at most; a workload gets one with its "
+  "own role. It fronts 15,000+ AWS API operations. That is an enormous blast radius: "
+  "scope the IAM role hard and require A2xH2 for anything mutating."),
+
+ ("figma", "Figma", "Figma, Inc.",
+  "https://mcp.figma.com/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["design"],
+  "confirmed", "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation",
+  ["figma.get_file", "figma.list_components"],
+  "OAuth only, and only for clients that Figma has listed in its MCP catalog."),
+
+ ("airtable", "Airtable", "Formagrid, Inc.",
+  "https://mcp.airtable.com/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["database", "productivity"],
+  "confirmed", "https://airtable.com/developers/agents/mcp/getting-started",
+  ["airtable.list_records", "airtable.create_record"],
+  "OAuth or a personal access token. Limit the token to the bases it needs."),
+
+ ("square", "Square", "Block, Inc.",
+  "https://mcp.squareup.com/mcp",
+  "oauth2_auth_code", [], "probed", "A2xH2", "A2xH2", ["payments", "financial"],
+  "confirmed", "https://developer.squareup.com/docs/mcp",
+  ["square.list_payments", "square.create_refund"],
+  "OAuth only, and only real accounts: no sandbox. Money-moving: A2xH2 for every call."),
+
+ ("dropbox", "Dropbox", "Dropbox, Inc.",
+  "https://mcp.dropbox.com/mcp",
+  "oauth2_auth_code", [], "probed", "A0xH1", "A1xH1", ["storage"],
+  "confirmed", "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+  ["dropbox.search", "dropbox.get_file"],
+  "OAuth only, in beta. Clients that Dropbox doesn't know need an app of their own."),
+
+ ("google-workspace", "Google Workspace (Drive)", "Google LLC",
+  "https://drivemcp.googleapis.com/mcp/v1",
+  "oauth2_auth_code", ["https://www.googleapis.com/auth/drive.readonly"], "probed", "A0xH1", "A1xH2", ["productivity", "storage", "email"],
+  "confirmed", "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  ["gworkspace.drive_search", "gworkspace.calendar_create"],
+  "This is Drive. Google has one server for each product: gmailmcp, calendarmcp, "
+  "docsmcp and others, at the same path. Domain-wide delegation grants access to every "
+  "user in the tenant — prefer per-user consent and readonly scopes."),
+
+ # each customer has an address of its own
+ ("salesforce", "Salesforce", "Salesforce, Inc.",
+  "https://<server-address-from-your-org>",
+  "oauth2_auth_code", ["api", "refresh_token"], "unknown", "A1xH2", "A2xH2", ["crm", "enterprise"],
+  "self_hosted", "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/salesforce-mcp-server.html",
+  ["salesforce.soql", "salesforce.update_record"],
+  "Salesforce hosts it, and the address is on the server's page in your own org after "
+  "you activate it. If you use the JWT bearer flow, the signing key is high-value — "
   "managed secret backend only, never the env backend."),
 
- ("shopify","Shopify","Shopify Inc.","https://mcp.shopify.com/mcp","oauth2_auth_code",
-  [],"unknown","A1xH1","A2xH2",["ecommerce","financial"],"unconfirmed",
-  "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["shopify.search_products","shopify.create_order"],
-  "Order and refund tools move money — treat writes as financial."),
+ ("shopify", "Shopify", "Shopify Inc.",
+  "https://<your-store>/api/ucp/mcp",
+  "oauth2_auth_code", [], "unknown", "A1xH1", "A2xH2", ["ecommerce", "financial"],
+  "self_hosted", "https://shopify.dev/docs/apps/build/storefront-mcp/servers/storefront",
+  ["shopify.search_products", "shopify.create_order"],
+  "Each store has its own address. It replaced /api/mcp, and each request names an "
+  "agent profile. Order and refund tools move money — treat writes as financial."),
 
- ("linear","Linear","Linear Orbit, Inc.","https://mcp.linear.app/mcp","oauth2_auth_code",
-  [],"unknown","A0xH1","A1xH1",["devtools","project"],"unconfirmed",
-  "https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-  ["linear.search_issues","linear.create_issue"],""),
+ ("snowflake", "Snowflake", "Snowflake Inc.",
+  "https://<your-account>.snowflakecomputing.com/api/v2/databases/<database>/schemas/<schema>/mcp-servers/<name>",
+  "oauth2_auth_code", [], "unknown", "A1xH2", "A2xH2", ["data", "warehouse"],
+  "self_hosted", "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-mcp",
+  ["snowflake.query", "snowflake.list_tables"],
+  "Snowflake hosts it in your account, at an address of your own. OAuth or a "
+  "programmatic access token as Bearer."),
 
- ("sentry","Sentry","Functional Software, Inc.","https://mcp.sentry.dev/mcp",
-  "oauth2_auth_code",[],"unknown","A0xH1","A1xH1",["monitoring","devtools"],
-  "unconfirmed","https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-  ["sentry.search_issues","sentry.get_event"],""),
+ ("databricks", "Databricks", "Databricks, Inc.",
+  "https://<your-workspace>.cloud.databricks.com/api/2.0/mcp/sql",
+  "oauth2_client_creds", [], "unknown", "A1xH2", "A2xH2", ["data", "analytics"],
+  "self_hosted", "https://docs.databricks.com/aws/en/agents/mcp-tools/managed-mcp",
+  ["databricks.run_query", "databricks.list_catalogs"],
+  "Databricks hosts it in your workspace. This is the SQL server; others are beside it. "
+  "An admin has to switch on Managed MCP Servers."),
 
- ("asana","Asana","Asana, Inc.","https://mcp.asana.com/mcp","oauth2_auth_code",[],
-  "unknown","A0xH1","A1xH1",["project","productivity"],"unconfirmed",
-  "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["asana.search_tasks","asana.create_task"],""),
-
- ("cloudflare","Cloudflare","Cloudflare, Inc.","https://mcp.cloudflare.com/mcp",
-  "oauth2_auth_code",[],"unknown","A1xH2","A2xH2",["cloud","infrastructure"],
-  "unconfirmed","https://openhelm.ai/blog/best-remote-mcp-servers-2026",
-  ["cloudflare.list_zones","cloudflare.purge_cache"],
-  "Infrastructure control plane — a mutating call can take a site offline."),
-
- ("aws","Amazon Web Services","Amazon.com, Inc.","https://mcp.aws.amazon.com/mcp",
-  "oauth2_client_creds",[],"unknown","A1xH2","A2xH2",["cloud","infrastructure"],
-  "unconfirmed","https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-  ["aws.describe_resources","aws.invoke_operation"],
-  "The managed server went GA on 6 May 2026 fronting 15,000+ AWS API operations. "
-  "That is an enormous blast radius: scope the IAM role hard and require A2xH2 "
-  "for anything mutating."),
-
- ("snowflake","Snowflake","Snowflake Inc.","https://mcp.snowflake.com/mcp",
-  "oauth2_auth_code",[],"unknown","A1xH2","A2xH2",["data","warehouse"],
-  "unconfirmed","https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-  ["snowflake.query","snowflake.list_tables"],
-  "Endpoint is per-account and warehouse-managed; substitute your account URL."),
-
- ("figma","Figma","Figma, Inc.","https://mcp.figma.com/mcp","oauth2_auth_code",[],
-  "unknown","A0xH1","A1xH1",["design"],"unconfirmed",
-  "https://mcpplaygroundonline.com/blog/awesome-mcp-servers",
-  ["figma.get_file","figma.list_components"],""),
-
- ("airtable","Airtable","Formagrid, Inc.","https://mcp.airtable.com/mcp",
-  "oauth2_auth_code",[],"unknown","A0xH1","A1xH1",["database","productivity"],
-  "unconfirmed","https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["airtable.list_records","airtable.create_record"],""),
-
- ("square","Square","Block, Inc.","https://mcp.squareup.com/mcp","oauth2_auth_code",
-  [],"unknown","A2xH2","A2xH2",["payments","financial"],"unconfirmed",
-  "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["square.list_payments","square.create_refund"],
-  "Money-moving: A2xH2 for every call."),
-
- ("dropbox","Dropbox","Dropbox, Inc.","https://mcp.dropbox.com/mcp","oauth2_auth_code",
-  [],"unknown","A0xH1","A1xH1",["storage"],"unconfirmed",
-  "https://www.usecarly.com/blog/chatgpt-mcp-servers/",
-  ["dropbox.search","dropbox.get_file"],""),
-
- # no confirmed official remote — you host it
- ("databricks","Databricks","Databricks, Inc.","https://<your-workspace>.cloud.databricks.com/mcp",
-  "oauth2_client_creds",[],"unknown","A1xH2","A2xH2",["data","analytics"],
-  "self_hosted","", ["databricks.run_query","databricks.list_catalogs"],
-  "No vendor-hosted public endpoint confirmed. Run it against your own "
-  "workspace and replace the placeholder host."),
-
- ("zendesk","Zendesk","Zendesk, Inc.","https://<your-subdomain>.zendesk.com/mcp",
-  "oauth2_auth_code",[],"unknown","A0xH1","A1xH2",["support","itsm"],
-  "self_hosted","", ["zendesk.search_tickets","zendesk.update_ticket"],
-  "No vendor-hosted public endpoint confirmed. Substitute your subdomain."),
-
- ("google-workspace","Google Workspace","Google LLC",
-  "https://<your-operator-host>/google-workspace/mcp","oauth2_auth_code",
-  ["https://www.googleapis.com/auth/drive.readonly"],"unknown","A0xH1","A1xH2",
-  ["productivity","storage","email"],"self_hosted","",
-  ["gworkspace.drive_search","gworkspace.calendar_create"],
-  "No single vendor-hosted MCP endpoint for Workspace as a whole. Domain-wide "
-  "delegation grants access to every user in the tenant — prefer per-user "
-  "consent and readonly scopes."),
+ ("zendesk", "Zendesk", "Zendesk, Inc.",
+  "https://<your-subdomain>.zendesk.com/mcp",
+  "oauth2_auth_code", [], "unknown", "A0xH1", "A1xH2", ["support", "itsm"],
+  "self_hosted", "https://www.eesel.ai/blog/zendesk-mcp-server",
+  ["zendesk.search_tickets", "zendesk.update_ticket"],
+  "Zendesk's own server was in early access at the end of 2026. Copy the address from "
+  "its Setup tab."),
 ]
 
 TPL = """# Generated by scripts/seed-catalog.py — edit there, or add your own file.
@@ -216,6 +252,12 @@ for (cid, name, vendor, url, auth, scopes, trust, mn, mw, tags,
         tags=", ".join(tags),
         notes=("notes: >\n" + textwrap.indent(textwrap.fill(notes, 74), "  ") + "\n")
               if notes else "")
-    (OUT / f"{cid}.yaml").write_text(body)
+    # How long a token lasts is added to the file by hand (connectors/authtier.py). Keep it.
+    path = OUT / f"{cid}.yaml"
+    kept = re.search(r"^  method: .*\n((?:  (?:#|token_lifetime|lifetime_|certificate_bound).*\n)+)",
+                     path.read_text(encoding="utf-8") if path.exists() else "", re.M)
+    if kept:
+        body = body.replace(f"  method: {auth}\n", f"  method: {auth}\n{kept[1]}", 1)
+    path.write_text(body, encoding="utf-8")
     written += 1
 print(f"wrote {written} catalog entries")

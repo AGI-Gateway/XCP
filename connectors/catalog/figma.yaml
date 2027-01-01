@@ -11,9 +11,9 @@ endpoint:
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://mcpplaygroundonline.com/blog/awesome-mcp-servers
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://developers.figma.com/docs/figma-mcp-server/remote-server-installation
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -26,7 +26,7 @@ auth:
     client_secret: vault://env/connectors/figma#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A0xH1
   min_write_tier: A1xH1
 
@@ -36,3 +36,5 @@ scopes_exposed:
 
 tags: [design]
 maintainer: anonymous
+notes: >
+  OAuth only, and only for clients that Figma has listed in its MCP catalog.

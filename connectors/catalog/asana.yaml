@@ -6,14 +6,14 @@ vendor: Asana, Inc.
 description: Asana via its Model Context Protocol endpoint.
 
 endpoint:
-  url: https://mcp.asana.com/mcp
+  url: https://mcp.asana.com/v2/mcp
   transport: streamable_http
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://www.usecarly.com/blog/chatgpt-mcp-servers/
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://developers.asana.com/docs/integrating-with-asanas-mcp-server
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -26,7 +26,7 @@ auth:
     client_secret: vault://env/connectors/asana#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A0xH1
   min_write_tier: A1xH1
 
@@ -36,3 +36,6 @@ scopes_exposed:
 
 tags: [project, productivity]
 maintainer: anonymous
+notes: >
+  OAuth only, with an app registered as an MCP app. Its tokens work here and
+  not on Asana's API.

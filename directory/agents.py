@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 
 from protocol.mcp_client import LEGACY, MODERN
 
 from . import guide as G
+from . import monitor as H
 from .book import LIVE, Book, Entry
 
 VERSION = "0.6.0"
@@ -68,7 +69,31 @@ def run_text(url: str, how: str = "") -> str:
             + f"\nOn AWS: {G.SOURCE}/blob/main/deploy/aws/README.md\n")
 
 
-def markdown(name: str, book: Book, every: int, url: str, privacy: str = "") -> str:
+def _checks(found: Optional[Mapping[str, Any]], url: str) -> str:
+    if not found:
+        return ""
+
+    def row(name: str, d: Mapping[str, Any]) -> str:
+        at = (time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["checked"])) if d.get("checked")
+              else "never")
+        return "| " + " | ".join((_md(name), d["state"], *H.figures(d), at)) + " |"
+    rows = [row("The gateways themselves", found["gateways"]),
+            *(row(d["name"], d) for d in found["integrations"])]
+    return f"""
+## Integrations
+
+{H.MEANING}
+
+| Integration | State | Available, 24 hours | 7 days | Typical time | 95% within | Last check |
+|---|---|---|---|---|---|---|
+{chr(10).join(rows)}
+
+As JSON: {url}/v1/checks
+"""
+
+
+def markdown(name: str, book: Book, every: int, url: str, privacy: str = "",
+             checks: Optional[Mapping[str, Any]] = None) -> str:
     entries, now = book.listed(), int(time.time())
     rows = []
     for e in entries:
@@ -89,7 +114,7 @@ def markdown(name: str, book: Book, every: int, url: str, privacy: str = "") -> 
 {chr(10).join(rows)}
 
 As of {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(now))}.
-
+{_checks(checks, url)}
 ## Use a gateway
 
 {join_text(_example(book))}
@@ -224,6 +249,11 @@ def openapi(name: str, url: str) -> dict[str, Any]:
                              "409": answer("Its identity is listed under another domain", ref("Error")),
                              "422": answer("It did not pass, and why", ref("Error")),
                              "429": answer("Too many requests", ref("Error"))}}},
+            "/v1/checks": {"get": {"operationId": "integrationChecks",
+                                   "summary": "How each integration did in synthetic checks",
+                                   "description": H.MEANING,
+                                   "responses": {"200": answer("The figures", {"type": "object"}),
+                                                 "404": answer("This directory makes none", ref("Error"))}}},
             "/health": {"get": {"operationId": "health", "summary": "Whether this service is up",
                                 "responses": {"200": answer("It is", {"type": "object"})}}}},
         "components": {"schemas": {

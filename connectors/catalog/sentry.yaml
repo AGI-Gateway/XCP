@@ -11,9 +11,9 @@ endpoint:
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://openhelm.ai/blog/best-remote-mcp-servers-2026
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://github.com/getsentry/sentry-mcp
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -27,7 +27,7 @@ auth:
     client_secret: vault://env/connectors/sentry#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A0xH1
   min_write_tier: A1xH1
 
@@ -37,3 +37,5 @@ scopes_exposed:
 
 tags: [monitoring, devtools]
 maintainer: anonymous
+notes: >
+  OAuth as Bearer. A user auth token needs the scheme Sentry-Bearer instead.

@@ -12,8 +12,8 @@ endpoint:
 
 verification:
   status: self_hosted
-  source: ""
-  checked: "2026-09-08"
+  source: https://www.eesel.ai/blog/zendesk-mcp-server
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -38,4 +38,5 @@ scopes_exposed:
 tags: [support, itsm]
 maintainer: anonymous
 notes: >
-  No vendor-hosted public endpoint confirmed. Substitute your subdomain.
+  Zendesk's own server was in early access at the end of 2026. Copy the
+  address from its Setup tab.

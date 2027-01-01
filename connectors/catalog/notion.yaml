@@ -12,8 +12,8 @@ endpoint:
 
 verification:
   status: confirmed
-  source: https://docs.stacklok.com/toolhive/guides-mcp/notion-remote
-  checked: "2026-09-08"
+  source: https://developers.notion.com/guides/mcp/get-started-with-mcp
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -40,5 +40,6 @@ scopes_exposed:
 tags: [productivity, knowledge]
 maintainer: anonymous
 notes: >
-  Official remote server. OAuth 2.1. Point at mcp.notion.com rather than a
-  third-party wrapper of the Notion API.
+  Official remote server. OAuth 2.1, or an MCP token that a workspace owner
+  makes (Business and Enterprise plans). Point at mcp.notion.com rather than
+  a third-party wrapper of the Notion API.

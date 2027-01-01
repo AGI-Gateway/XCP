@@ -11,9 +11,22 @@ may break.
   it and how to object. [Notice](docs/privacy-notice.md)
 - `XCP_PRIVACY_NOTICE`, the address of an operator's own notice. A gateway gives it in `/health`
   and to whoever joins, `xcp join` prints it, and a directory links to it.
+- **Eleven more integrations on the public gateways**: Airtable, Asana, AWS, Cloudflare, Dropbox,
+  Figma, Google Drive, Linear, Sentry, Slack and Square. `xcp gateway` offers the same sixteen.
+- **Synthetic checks of the integrations** on a directory: state, availability and response
+  time, from agents that its operator runs. `/v1/checks` and `XCP_DIRECTORY_CHECKERS`.
+  [Directory](directory/README.md#synthetic-checks)
+- **`deploy/agentcore`**: those agents, seventeen of them, on Amazon Bedrock AgentCore Runtime.
+  [Agents](deploy/agentcore/README.md)
+- A key can go to a vendor as `Basic` or `Sentry-Bearer`, for those that want that. Put the
+  word in front of the key.
 
 ### Changed
 
+- **The curated catalog has addresses from each vendor's own documentation**, checked on 1
+  January 2027. Five vendors have a different one for each customer, and it says so.
+- Listing the tools of all servers without a key no longer asks servers that need one. The list
+  says which those are.
 - **`xcp join` with a directory's forwarding name says which address to use.** It said only
   "said no (307)".
 - The directory says that a new name needs a few minutes for its certificate, and says plainly when

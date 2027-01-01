@@ -2292,6 +2292,10 @@ async def _mcp_list(ctx: Ctx, request: Request, server: str, msg) -> Response:
     for s in [server] if server else sorted(UPSTREAMS):
         if cred and _check_upstream_credential(request, s) is not None:
             continue
+        if many and not cred and s in UPSTREAM_AUTH and _PINS is None:
+            # It would only say no, and one list would put a question to every vendor.
+            unread[s] = _sign_in_help(UPSTREAM_AUTH, s, 401, "")
+            continue
         if _PINS is not None:
             found = list(_PINS.servers.get(s, {}).values())
         else:

@@ -11,9 +11,9 @@ endpoint:
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://openhelm.ai/blog/best-remote-mcp-servers-2026
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_auth_code
@@ -23,7 +23,7 @@ auth:
     client_secret: vault://env/connectors/cloudflare#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A1xH2
   min_write_tier: A2xH2
 
@@ -34,4 +34,5 @@ scopes_exposed:
 tags: [cloud, infrastructure]
 maintainer: anonymous
 notes: >
-  Infrastructure control plane — a mutating call can take a site offline.
+  OAuth or an API token as Bearer. Infrastructure control plane — a mutating
+  call can take a site offline.

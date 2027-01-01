@@ -6,14 +6,14 @@ vendor: Amazon.com, Inc.
 description: Amazon Web Services via its Model Context Protocol endpoint.
 
 endpoint:
-  url: https://mcp.aws.amazon.com/mcp
+  url: https://aws-mcp.us-east-1.api.aws/mcp
   transport: streamable_http
   mcp_spec: "2026-07-28"
 
 verification:
-  status: unconfirmed
-  source: https://mcpplaygroundonline.com/blog/awesome-mcp-servers
-  checked: "2026-09-08"
+  status: confirmed
+  source: https://docs.aws.amazon.com/agent-toolkit/latest/userguide/oauth-authentication.html
+  checked: "2027-01-01"
 
 auth:
   method: oauth2_client_creds
@@ -27,7 +27,7 @@ auth:
     client_secret: vault://env/connectors/aws#client_secret
 
 trust:
-  class: unknown
+  class: probed
   min_tier: A1xH2
   min_write_tier: A2xH2
 
@@ -38,6 +38,7 @@ scopes_exposed:
 tags: [cloud, infrastructure]
 maintainer: anonymous
 notes: >
-  The managed server went GA on 6 May 2026 fronting 15,000+ AWS API
-  operations. That is an enormous blast radius: scope the IAM role hard and
-  require A2xH2 for anything mutating.
+  An OAuth token from AWS Sign-in, for an hour at most; a workload gets one
+  with its own role. It fronts 15,000+ AWS API operations. That is an
+  enormous blast radius: scope the IAM role hard and require A2xH2 for
+  anything mutating.

@@ -33,12 +33,24 @@ DIRECTORY = "https://xcp.one"
 NETWORK = "use1.xcp.one,usw1.xcp.one,eun1.xcp.one"
 
 #: Vendors whose own documentation gives these addresses, and where each stands. Callers
-#: bring their own key. The same as deploy/aws/examples/public-gateway.
+#: bring their own key. The same as deploy/aws/examples/public-gateway. A vendor with a
+#: different address for each customer (connectors/catalog, self_hosted) cannot be here.
 VENDORS = {
+    "airtable": ("https://mcp.airtable.com/mcp", "hearth"),
+    "asana": ("https://mcp.asana.com/v2/mcp", "hearth"),
     "atlassian": ("https://mcp.atlassian.com/v2/mcp", "hearth"),
+    "aws": ("https://aws-mcp.us-east-1.api.aws/mcp", "hearth"),
+    "cloudflare": ("https://mcp.cloudflare.com/mcp", "hearth"),
+    "dropbox": ("https://mcp.dropbox.com/mcp", "hearth"),
+    "figma": ("https://mcp.figma.com/mcp", "hearth"),
     "github": ("https://api.githubcopilot.com/mcp/", "hell"),
+    "google-workspace": ("https://drivemcp.googleapis.com/mcp/v1", "hearth"),
     "hubspot": ("https://mcp.hubspot.com", "hearth"),
+    "linear": ("https://mcp.linear.app/mcp", "hearth"),
     "notion": ("https://mcp.notion.com/mcp", "hearth"),
+    "sentry": ("https://mcp.sentry.dev/mcp", "hearth"),
+    "slack": ("https://mcp.slack.com/mcp", "hearth"),
+    "square": ("https://mcp.squareup.com/mcp", "hearth"),
     "stripe": ("https://mcp.stripe.com", "hearth"),
 }
 PROVIDERS = {
