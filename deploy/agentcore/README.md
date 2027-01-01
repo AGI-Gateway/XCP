@@ -42,8 +42,8 @@ export AWS_PROFILE=...
 3. `up` asks, then creates or updates everything. Until step 2 is live every check fails, and
    nothing is recorded.
 
-`./deploy.sh status us-east-1` lists the schedules. `./deploy.sh pause us-east-1` stops them, and
-`up` starts them again. To remove everything, delete the stack `xcp-agents`, the bucket
+`./deploy.sh status us-east-1` lists the schedules. `pause` stops them, and
+`resume` or `up` starts them again. To remove everything, delete the stack `xcp-agents`, the bucket
 `xcp-agents-…` and the parameters under `/xcp/agents`.
 
 ## Give one a key

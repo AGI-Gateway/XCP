@@ -7,13 +7,14 @@
 #   deploy.sh up     us-east-1 https://xcp.one use1.xcp.one,usw1.xcp.one,eun1.xcp.one 900
 #   deploy.sh status us-east-1
 #   deploy.sh pause  us-east-1                                       stops the schedules
+#   deploy.sh resume us-east-1                                       starts them again
 #
 # `up` asks first. It never reads a vendor's key: it only looks at which names exist.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 STACK=xcp-agents ROOT=/xcp/agents
 die() { echo "$*" >&2; exit 2; }
-usage() { sed -n '2,12p' "$0" >&2; exit 2; }
+usage() { sed -n '2,13p' "$0" >&2; exit 2; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 names() { aws ssm describe-parameters --region "$1" --output text --query 'Parameters[].Name' \
   --parameter-filters "Key=Path,Option=OneLevel,Values=$ROOT" | tr '\t' '\n' | sed "s|^$ROOT/||"; }
@@ -85,7 +86,19 @@ up() {
   aws cloudformation deploy --region "$region" --stack-name $STACK --template-file "$work/template.json" \
     --s3-bucket "$bucket" --s3-prefix templates --capabilities CAPABILITY_IAM \
     --no-fail-on-empty-changeset --tags xcp=monitor
+  retain "$region"
+  resume "$region"
   status "$region"
+}
+
+# AgentCore makes each runtime's log group itself, and would keep it for ever.
+retain() {
+  local id
+  for id in $(aws cloudformation list-stack-resources --region "$1" --stack-name $STACK --output text \
+      --query "StackResourceSummaries[?ResourceType=='AWS::BedrockAgentCore::Runtime'].PhysicalResourceId"); do
+    aws logs put-retention-policy --region "$1" --retention-in-days 30 \
+      --log-group-name "/aws/bedrock-agentcore/runtimes/${id##*/}-DEFAULT"
+  done
 }
 
 status() {
@@ -93,23 +106,25 @@ status() {
     --query "Schedules[?starts_with(Name,'$STACK-')].[State,Name]" | sort
 }
 
-# Nothing is deleted. `up` switches them on again.
-pause() {
+# Nothing is deleted. CloudFormation doesn't see this, so `up` switches them on by itself too.
+pause() { turn "$1" ENABLED DISABLED; }
+resume() { turn "$1" DISABLED ENABLED; }
+turn() {
   local name
   for name in $(aws scheduler list-schedules --region "$1" --output text \
-      --query "Schedules[?starts_with(Name,'$STACK-') && State=='ENABLED'].Name"); do
+      --query "Schedules[?starts_with(Name,'$STACK-') && State=='$2'].Name"); do
     aws scheduler get-schedule --region "$1" --name "$name" --output json |
       python3 -c 'import json,sys
 d = json.load(sys.stdin)
-print(json.dumps({k: d[k] for k in ("Name", "GroupName", "ScheduleExpression", "FlexibleTimeWindow", "Target", "Description") if k in d} | {"State": "DISABLED"}))' > "$work/s.json"
+print(json.dumps({k: d[k] for k in ("Name", "GroupName", "ScheduleExpression", "FlexibleTimeWindow", "Target", "Description") if k in d} | {"State": sys.argv[1]}))' "$3" > "$work/s.json"
     aws scheduler update-schedule --region "$1" --cli-input-json "file://$work/s.json" >/dev/null
-    echo "paused $name"
+    echo "$name: $3"
   done
 }
 
 case ${1:-} in
   keys) [ $# -eq 3 ] || usage; keys "$2" ;;
   up) [ $# -ge 5 ] || usage; shift; up "$@" ;;
-  status|pause) [ $# -eq 2 ] || usage; "$1" "$2" ;;
+  status|pause|resume) [ $# -eq 2 ] || usage; "$1" "$2" ;;
   *) usage ;;
 esac
