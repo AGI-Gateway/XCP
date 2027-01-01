@@ -23,7 +23,9 @@ PURPOSE = {
     "scopes": ["mcp:tools/notion-search"], "metrics": [],
     "background": {"organisation": "AGI Gateway", "jurisdiction": "IE",
                    "accountable": "Maintainers of AGI-Gateway/XCP",
-                   "humanFallback": "A maintainer runs the same commands by hand.", "laws": []},
+                   "humanFallback": "A maintainer runs the same commands by hand.",
+                   "laws": [{"cite": "GDPR Art. 5(1)(c)", "forbids": [],
+                             "why": "The check needs no personal data, so it sends none."}]},
     "reviewAfterCalls": 10}
 
 
