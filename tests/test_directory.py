@@ -458,5 +458,229 @@ def test_a_caller_signs_in_to_a_vendor_with_its_own_key(pki, tmp_path):
         srv.shutdown()
 
 
+# ── names, and what programs read ──
+
+def test_a_gateway_gets_a_name_made_from_its_own_and_loses_it_with_its_listing(tmp_path):
+    w = World()
+    for i, d in enumerate(("gw.acme.example", "gw-acme.example", "xn--caf-dma.example", "x.dir.example",
+                           "a" * 60 + ".example")):
+        w.nodes[d] = seen("abcde"[i])
+    b = Book(w.check, [], str(tmp_path / "n.json"), clock=lambda: w.now, base="dir.example")
+    for d in w.nodes:
+        run(b.join(d))
+    names = {e.domain: e.name for e in b.listed()}
+    assert names["gw.acme.example"] == "gw-acme-example"
+    assert names["gw-acme.example"].startswith("gw-acme-example-"), "two domains, two names"
+    assert names["x.dir.example"] == "", "it has one already"
+    for n in filter(None, names.values()):
+        assert len(n) <= 63 and "-" in n and n[2:4] != "--" and not n.endswith("-")
+    assert b.entries["gw.acme.example"].public("dir.example")["address"] == \
+        "https://gw-acme-example.dir.example"
+    assert "gw-acme-example\n" in (tmp_path / "n.json.names").read_text()
+    again = Book(w.check, [], str(tmp_path / "n.json"), clock=lambda: w.now, base="dir.example")
+    assert {e.domain: e.name for e in again.listed()} == names
+    del w.nodes["gw.acme.example"]
+    w.now += 8 * 86400
+    run(again.refresh())
+    assert again.named("gw-acme-example") is None
+    assert "gw-acme-example\n" not in (tmp_path / "n.json.names").read_text()
+
+
+@pytest.fixture
+def service(monkeypatch):
+    from fastapi.testclient import TestClient
+    import directory.app as A
+    w = World()
+    w.nodes["gw.acme.example"] = seen(upstreams=["github"], purposes=True, site="[x](http://evil) | y")
+    b = Book(w.check, [], clock=lambda: w.now, base="dir.example")
+    run(b.join("gw.acme.example"))
+    monkeypatch.setattr(A, "BOOK", b)
+    monkeypatch.setattr(A, "URL", "https://dir.example")
+    A._asked.clear()
+    with TestClient(A.app, base_url="https://dir.example", follow_redirects=False) as c:
+        b.entries["gw.acme.example"].state = "live"
+        yield c, b, w
+
+
+def test_a_name_leads_to_its_gateway_and_nowhere_else(service):
+    c, b, _ = service
+    at = {"host": "gw-acme-example.dir.example"}
+    r = c.post("/mcp/github?a=1&b=%2F", headers=at, content=b"{}")
+    assert r.status_code == 307 and r.headers["location"] == "https://gw.acme.example/mcp/github?a=1&b=%2F"
+    assert c.get("https://dir.example//evil.example/x", headers=at).headers["location"] == \
+        "https://gw.acme.example/evil.example/x"
+    assert c.get("/", headers={"host": "www.dir.example"}).headers["location"] == "https://dir.example/"
+    assert c.get("/", headers={"host": "paypal.dir.example"}).status_code == 404
+    b.entries["gw.acme.example"].state = "failing"
+    assert c.get("/", headers=at).status_code == 503
+    assert c.get("/", headers={"host": "dir.example"}).status_code == 200
+
+
+def test_programs_can_read_it(service):
+    c, _, _ = service
+    page = c.get("/", headers={"accept": "text/html,*/*"})
+    assert "<!doctype html>" in page.text and 'rel="api-catalog"' in page.headers["link"]
+    assert "gw-acme-example.dir.example" in page.text and "xcp gateway --domain" in page.text.replace("/bin/", " ")
+    md = c.get("/", headers={"accept": "text/markdown"})
+    assert md.headers["content-type"].startswith("text/markdown") and md.text == c.get("/index.md").text
+    assert "https://gw.acme.example | live" in md.text and "[x](" not in md.text
+    assert c.get("/", headers={"accept": "application/json"}).json()["counts"]["live"] == 1
+    assert c.get("/v1/nodes").json()["nodes"][0]["tiers"] == ["hell", "hearth"]
+    assert "https://dir.example/mcp" in c.get("/llms.txt").text
+    links = c.get("/.well-known/api-catalog").json()["linkset"][0]
+    for kind in ("service-desc", "service-doc", "status"):
+        for link in links[kind]:
+            r = c.get(link["href"], headers={"accept": "text/html"})
+            assert r.status_code == 200 and r.headers["content-type"].startswith(link["type"])
+    for e in c.get("/.well-known/ai-catalog.json").json()["entries"]:
+        assert c.get(e["url"]).headers["content-type"] == e["type"] and 2 <= len(e["representativeQueries"]) <= 5
+    card = c.get("/mcp/server-card").json()
+    assert card["name"] == "example.dir/directory" and len(card["description"]) <= 100
+    api = c.get("/openapi.json").json()
+    for path, ways in api["paths"].items():
+        for way in ways:
+            r = c.request(way, path, json={"domain": "127.0.0.1"} if way == "post" else None)
+            assert str(r.status_code) in ways[way]["responses"]
+
+
+def test_the_mcp_server_is_open_and_only_lists_what_passes(service):
+    c, b, w = service
+
+    def ask(method, **params):
+        r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                   headers={"origin": "https://any.example"})
+        assert r.headers["access-control-allow-origin"] == "*"
+        return r.json()
+
+    def call(tool, **a):
+        r = ask("tools/call", name=tool, arguments=a)["result"]
+        return r["isError"], r["content"][0]["text"], r.get("structuredContent")
+    hello = ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={})
+    assert hello["result"]["serverInfo"]["name"] == "example.dir/directory"
+    modern = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {}}
+    r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": modern}},
+               headers={"mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list"})
+    tools = [t["name"] for t in r.json()["result"]["tools"]]
+    assert tools == ["list_gateways", "how_to_use_a_gateway", "how_to_run_a_gateway", "add_gateway"]
+    assert c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
+    assert c.post("/mcp", content=b"[").status_code == 400 and c.get("/mcp").status_code == 405
+    assert c.options("/mcp").status_code == 204
+    wrong, text, more = call("list_gateways", integration="GitHub", tier="hearth")
+    assert not wrong and "gw.acme.example" in text and "[x](" not in text
+    assert more["gateways"][0]["address"] == "https://gw-acme-example.dir.example"
+    assert call("list_gateways", tier="heaven")[1] == "No gateway matches."
+    assert "xcp join https://gw.acme.example" in call("how_to_use_a_gateway")[1]
+    assert call("how_to_use_a_gateway", gateway="evil.example; rm -rf /")[0]
+    assert "npx" in call("how_to_run_a_gateway", package="npm")[1]
+    assert "npx" not in call("how_to_run_a_gateway", package="pypi")[1]
+    for bad in ({"tier": "x"}, {"tier": 1}, {"other": "x"}):
+        assert call("list_gateways", **bad)[0]
+    assert call("add_gateway")[0] and call("add_gateway", domain="127.0.0.1")[0]
+    w.nodes["new.example"] = seen("7")
+    wrong, text, _ = call("add_gateway", domain="new.example")
+    assert not wrong and "new-example.dir.example" in text and "new.example" in b.entries
+    assert call("no_such_tool")[0]
+    for _ in range(6):
+        last = call("add_gateway", domain="new.example")
+    assert last[0] and "too many" in last[1], "the same allowance as the form"
+
+
+def test_each_name_shows_its_own_certificate(tmp_path):
+    import test_oauth as T
+    from cryptography import x509
+    T.write(tmp_path, "own", T.cert("dir.example"))
+    (tmp_path / "names/gw-acme-example").mkdir(parents=True)
+
+    def give(name):
+        T.write(tmp_path, "n", T.cert(name))
+        for a, z in (("pem", "cert.pem"), ("key", "key.pem")):
+            (tmp_path / f"n.{a}").replace(tmp_path / "names/gw-acme-example" / z)
+    give("gw-acme-example.dir.example")
+    port = free()
+    p = subprocess.Popen([sys.executable, "-m", "directory.serve"], cwd=ROOT, env={
+        **os.environ, "HOST": "127.0.0.1", "PORT": str(port), "XCP_DIRECTORY_DOMAIN": "dir.example",
+        "XCP_DIRECTORY_NODES": "", "XCP_TLS_CERT": str(tmp_path / "own.pem"),
+        "XCP_TLS_KEY": str(tmp_path / "own.key"), "XCP_DIRECTORY_NAME_CERTS": str(tmp_path / "names")},
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def shown(name):
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        try:
+            with socket.create_connection(("127.0.0.1", port), 3) as s, \
+                    ctx.wrap_socket(s, server_hostname=name) as t:
+                der = t.getpeercert(True)
+        except OSError:
+            return None
+        return x509.load_der_x509_certificate(der).subject.rfc4514_string()
+    try:
+        eventually(lambda: shown("dir.example"), "it did not start", 20)
+        assert "gw-acme-example" in shown("gw-acme-example.dir.example")
+        for other in ("dir.example", "nobody.dir.example", "a.b.dir.example", "evil.example"):
+            assert "CN=dir.example" in shown(other), other
+        time.sleep(0.02)
+        give("renewed.dir.example")
+        assert "renewed" in shown("gw-acme-example.dir.example"), "a new one needs no restart"
+    finally:
+        p.terminate()
+        p.wait(20)
+
+
+# ── one command for a gateway ──
+
+def test_xcp_gateway_runs_a_public_gateway_and_keeps_its_identity(pki, tmp_path):
+    port, state = free(), tmp_path / "state"
+
+    def start(*more):
+        return subprocess.Popen(
+            [sys.executable, "-m", "cli.xcp.main", "gateway", "--domain", "gw.example.org", "--cert",
+             str(pki / "server.pem"), "--key", str(pki / "server.key"), "--peers", "", "--host", "127.0.0.1",
+             "--port", str(port), "--state", str(state), *more], cwd=ROOT, text=True,
+            env={**os.environ, "PYTHONPATH": str(ROOT), "XCP_PROFILE": "development",
+                 "XCP_NODE_OPERATOR": "Acme"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = start()
+    assert p.wait(30) == 1 and "say who may come in" in p.stdout.read()
+    c, ids = httpx.Client(base_url=f"https://localhost:{port}", trust_env=False, timeout=5,
+                          verify=ssl.create_default_context(cafile=str(pki / "ca.pem"))), []
+
+    def health():
+        assert p.poll() is None, p.stdout.read()[-2000:]
+        try:
+            return c.get("/health").json()
+        except httpx.HTTPError:
+            return None
+    for _ in range(2):
+        p = start("--open", "--vendors", "github,notion")
+        try:
+            eventually(health, "it did not start", 20)
+            h = health()
+            assert h["openDoor"]["hell"] == "anyone" and h["posture"] == "enforce"
+            assert sorted(h["upstreams"]) == ["github", "notion"]
+            rec = c.get("/.well-known/xcp-node.json").json()
+            assert rec["domain"] == "gw.example.org" and rec["operator"] == "Acme"
+            ids.append(rec["node_id"])
+        finally:
+            c.close()
+            p.terminate()
+            p.wait(20)
+        c = httpx.Client(base_url=c.base_url, trust_env=False, timeout=5,
+                         verify=ssl.create_default_context(cafile=str(pki / "ca.pem")))
+    assert ids[0] == ids[1], "a restart is the same node"
+    assert (state / "node.key").stat().st_mode & 0o077 == 0
+    assert json.loads((state / "reach.json").read_text()) == {"tool:github.*": "hell",
+                                                               "tool:notion.*": "hearth"}
+
+
+def test_it_offers_what_the_aws_example_offers():
+    from ops import run_gateway as R
+    d = ROOT / "deploy/aws/examples/public-gateway"
+    env = dict(x.split("=", 1) for x in (d / "node.env").read_text().splitlines()
+               if x and not x.startswith("#"))
+    assert json.loads(env["XCP_UPSTREAMS"]) == {k: v[0] for k, v in R.VENDORS.items()}
+    assert json.loads(env["XCP_IDENTITY_PROVIDERS"]) == R.PROVIDERS
+    assert json.loads((d / "reach.json").read_text()) == {f"tool:{k}.*": v[1] for k, v in R.VENDORS.items()}
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

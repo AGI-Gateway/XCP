@@ -5,6 +5,34 @@ may break.
 
 ## [Unreleased]
 
+## [0.6.0] — 2027-01-01
+
+One command runs a public gateway, and the public directory speaks to agents.
+
+### Added
+
+- **`xcp gateway`**, in the Python package and as `npx @agi-gateway/xcp gateway`. It starts a
+  production gateway from a domain and its certificate, keeps the gateway's identity, and can
+  list it in a public directory. The npm command runs the container image and needs Docker.
+- **The directory explains itself.** The page says how to use and run a gateway. The same is at
+  `/index.md` and `/llms.txt`, and the API is described in `/openapi.json`,
+  `/.well-known/api-catalog` and `/.well-known/ai-catalog.json`.
+- **An open MCP server in the directory**, at `/mcp`. It finds gateways, says how to use and run
+  one, and adds one.
+- **A name for each gateway that joins**, with `XCP_DIRECTORY_DOMAIN`: `gw.acme.example` is also
+  `gw-acme-example.<directory>`, which forwards to it while it passes its checks.
+  [Directory](https://github.com/AGI-Gateway/XCP/blob/main/directory/README.md)
+- A daily check of the public gateways at xcp.one, from GitHub Actions.
+
+### Changed
+
+- **A caller the vendor turns away is told what to send.** It saw only "answered 401" or an
+  empty list. A list of several servers' tools names the ones missing in `xcp/unread`.
+
+### Fixed
+
+- A gateway with an open door no longer warns that every call will be in Hell.
+
 ## [0.5.0] — 2027-01-01
 
 A gateway can be public for real: anyone may come in, and how far depends on what they prove.
@@ -21,6 +49,8 @@ A gateway can be public for real: anyone may come in, and how far depends on wha
 ### Fixed
 
 - **The AWS gateway could not start.** Its script did not say what vouches for agents.
+- **AWS refused to create any node:** the backup policy's description had the domain's dots in it.
+  A failed create no longer leaves a log group that blocks the next one.
 
 ## [0.4.0] — 2027-01-01
 

@@ -24,6 +24,15 @@ with `python -m protocol.mandate sign`.
 throws with status 502, it may have run. To ask again safely, pass the same `idempotencyKey` both
 times.
 
+**Run a gateway.** With Docker, a domain that points to the machine and its certificate:
+
+```bash
+npx @agi-gateway/xcp gateway --domain gw.example.org --cert fullchain.pem --key privkey.pem --open --list
+```
+
+It runs the signed container image of the same version. `--open` lets anyone in, to the lowest
+tier. `--list` adds it to the public directory at [xcp.one](https://xcp.one). `--help` has the rest.
+
 **Status.** XCP is a draft and has had no independent security audit.
 [What it does not solve](https://github.com/AGI-Gateway/XCP/blob/main/docs/security.md)
 

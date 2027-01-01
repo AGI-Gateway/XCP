@@ -34,7 +34,9 @@ deploy/aws/deploy.sh up gateway us-east-1 use1.example.org my-gateway ghcr.io/ag
 It asks first, then prints the DNS record to add. The server waits for that record, gets
 its certificate and starts. `deploy.sh status us-east-1 use1.example.org` shows when.
 
-The directory is the same with `directory` in place of `gateway` and its own `node.env`.
+The directory is the same with `directory` in place of `gateway` and its own `node.env`. With a
+file `give-names` beside it, each gateway that joins gets a [name](../../directory/README.md#names)
+under the directory's domain. Add a wildcard record (`*`) to the same address for that.
 
 **Then back up each node key, once, offline.** It is made on the server and kept in
 Parameter Store as `/xcp/<domain>/node-key`. Losing it loses the node's identity for good.

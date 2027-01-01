@@ -10,6 +10,7 @@ it discoverable, without talking to anybody:
     xcp tier                 show the trust lattice / resolve your envelope
     xcp certs                generate a local mTLS dev PKI
     xcp up                   run the stack (verifier + gateway + server)
+    xcp gateway --domain …   run one public gateway, in production settings
     xcp join <url>           get a day's certificate from a public gateway
     xcp identity <domain>    make the key your domain vouches for its agents with
     xcp publish              generate ai-catalog.json + MCP registry manifest
@@ -954,6 +955,11 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("certs", help="generate a local mTLS dev PKI")
     c.add_argument("--agent-id", type=int, default=42001)
     c.set_defaults(fn=cmd_certs)
+
+    from ops.run_gateway import add_arguments, run as run_gateway
+    g = sub.add_parser("gateway", help="run one public gateway, in production settings")
+    add_arguments(g)
+    g.set_defaults(fn=run_gateway)
 
     j = sub.add_parser("join", help="get a day's certificate from a public gateway")
     j.add_argument("url")

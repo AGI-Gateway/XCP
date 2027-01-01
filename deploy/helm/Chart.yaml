@@ -2,8 +2,8 @@ apiVersion: v2
 name: xcp
 description: XCP, the eXtended Control Protocol — trust layer for cross-organisation agent interaction
 type: application
-version: 0.5.0
-appVersion: "0.5.0"
+version: 0.6.0
+appVersion: "0.6.0"
 home: https://github.com/AGI-Gateway/XCP
 sources: [https://github.com/AGI-Gateway/XCP]
 keywords: [mcp, agents, a2a, trust, gateway, xcp]

@@ -104,27 +104,27 @@ def failure(e: Refused, headers: Optional[dict[str, str]] = None) -> JSONRespons
         status_code=e.status, headers=keep)
 
 
-def result(msg: Message, body: dict[str, Any]) -> JSONResponse:
+def result(msg: Message, body: dict[str, Any], info: dict[str, str] = INFO) -> JSONResponse:
     if msg.modern:
         body = {"resultType": "complete", **body}
         if msg.method != "tools/call":
             # What one agent may see is not what the next one may.
             body = {"ttlMs": 60_000, "cacheScope": "private", **body}
             meta = body.get("_meta")
-            body["_meta"] = {**(meta if isinstance(meta, dict) else {}), V_SERVER: INFO}
+            body["_meta"] = {**(meta if isinstance(meta, dict) else {}), V_SERVER: info}
     return JSONResponse({"jsonrpc": "2.0", "id": msg.id, "result": body})
 
 
-def hello(msg: Message) -> JSONResponse:
+def hello(msg: Message, info: dict[str, str] = INFO) -> JSONResponse:
     if msg.method == "ping":
         return JSONResponse({"jsonrpc": "2.0", "id": msg.id, "result": {}})
     if msg.method == "server/discover":
         return result(msg, {"supportedVersions": [MODERN, *LEGACY],
-                            "capabilities": {"tools": {}}})
+                            "capabilities": {"tools": {}}}, info)
     asked = msg.params.get("protocolVersion")
     return JSONResponse({"jsonrpc": "2.0", "id": msg.id, "result": {
         "protocolVersion": asked if asked in LEGACY else LEGACY[0],
-        "capabilities": {"tools": {}}, "serverInfo": INFO}})
+        "capabilities": {"tools": {}}, "serverInfo": info}})
 
 
 def answer(msg: Message, r: Response) -> Response:

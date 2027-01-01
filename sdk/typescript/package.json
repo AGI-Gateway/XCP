@@ -1,6 +1,6 @@
 {
   "name": "@agi-gateway/xcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "XCP (eXtended Control Protocol) client and protocol primitives: per-call authority decisions for AI agents, tools and federated nodes.",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,11 @@
     "./protocol": "./src/protocol.mjs",
     "./client": "./src/client.mjs"
   },
+  "bin": {
+    "xcp": "bin/xcp.mjs"
+  },
   "files": [
+    "bin/",
     "src/",
     "README.md"
   ],
@@ -17,7 +21,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node vectors.mjs && node client.test.mjs"
+    "test": "node vectors.mjs && node client.test.mjs && node bin.test.mjs"
   },
   "keywords": [
     "xcp",
