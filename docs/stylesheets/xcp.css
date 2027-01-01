@@ -117,3 +117,11 @@
   word-break: normal;
   overflow-wrap: normal;
 }
+
+/* The federation list */
+.xcp-federation table { display: table; width: 100%; }
+.xcp-federation td { white-space: nowrap; }
+.xcp-state { font-weight: 700; }
+.xcp-live { color: #4cc79a; }
+.xcp-failing { color: #ff8a70; }
+.xcp-pending { color: #e0b355; }

@@ -5,6 +5,12 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- **The Safe Agentic Internet Federation** has a page, with the gateways at
+  [xcp.one](https://xcp.one/) and their state as the directory sees it.
+  [Federation](docs/federation.md)
+
 ## [0.5.0] — 2027-01-01
 
 A gateway can be public for real: anyone may come in, and how far depends on what they prove.
