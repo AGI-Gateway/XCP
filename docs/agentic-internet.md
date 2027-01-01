@@ -234,8 +234,8 @@ Any of these work, and none is authoritative:
 - your own second node, in another region
 
 Put the nodes you start from in `XCP_SEED_PEERS`, and the gateway peers with them each time
-it starts, on both sides. A [directory](https://github.com/AGI-Gateway/XCP/blob/main/directory/README.md)
-is one place to find some. To run one, or several gateways on AWS, see the
+it starts, on both sides. A [directory](directory.md)
+is one place to find some, and [xcp.one](https://xcp.one/) is the first. To run one, or several gateways on AWS, see the
 [AWS guide](https://github.com/AGI-Gateway/XCP/blob/main/deploy/aws/README.md).
 
 Seed lists are a **convenience, not an authority**. A node starting from a
@@ -398,10 +398,10 @@ outranks a peer you checked yourself.
 
 ## Honest limits
 
-This is a design and a working implementation, not a running network.
+This is a design, a working implementation, and a network that is only starting.
 
-- **The network doesn't exist yet.** Federation code being correct is not the
-  same as peers existing. The bootstrap problem is real and unsolved by software.
+- **The network is small.** [The federation](federation.md) shows who is in it today and
+  which gateways are live. Federation code being correct is not the same as peers existing. The bootstrap problem is real and unsolved by software.
 - **Web-of-trust models have a known history of not scaling socially** — PGP is
   the cautionary example. Decay and hop caps limit the damage but don't make the
   social problem go away.
