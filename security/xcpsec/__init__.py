@@ -38,7 +38,7 @@ from .sandbox import (SandboxPolicy, run_sandboxed, run_python_sandboxed,
 from .supplychain import SupplyChainVerifier, ToolManifest
 from .mtls import TLSPolicy
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 @dataclass

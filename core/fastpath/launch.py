@@ -36,6 +36,7 @@ NOT_HERE = {
     "XCP_OAUTH_JWKS": "OAuth tokens",
     "XCP_CLUSTER_CHARTER": "federation",
     "XCP_SEED_PEERS": "federation",
+    "XCP_OPEN_DOOR": "certificates for anyone",
     "XCP_UPSTREAM_AUTH": "sign-in to servers that want an Authorization header",
 }
 SWITCHES = {"XCP_ENGINE": "the decision engine", "XCP_TOOL_FALLBACK": "federated tools",

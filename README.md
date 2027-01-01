@@ -127,6 +127,10 @@ a law the purpose cites. **Reach only narrows:** Heaven passes the same checks a
 Hell, and a person can stop it at any time.
 [How it works, and what it doesn't prove](https://github.com/AGI-Gateway/XCP/blob/main/docs/purpose.md).
 
+A public gateway can [open its door](https://github.com/AGI-Gateway/XCP/blob/main/docs/open-door.md):
+anyone enters Hell, and an agent that proves its domain or signs in with a provider can state a
+purpose and enter Hearth, without the operator's approval.
+
 ### How each commandment maps to XCP
 
 - **Enforced**: the gateway refuses the breach when the control is switched on.

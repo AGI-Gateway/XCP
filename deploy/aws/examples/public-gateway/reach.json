@@ -1,0 +1,7 @@
+{
+  "tool:github.*": "hell",
+  "tool:notion.*": "hearth",
+  "tool:stripe.*": "hearth",
+  "tool:atlassian.*": "hearth",
+  "tool:hubspot.*": "hearth"
+}

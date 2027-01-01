@@ -68,6 +68,7 @@ nav:
       - Trust lattice: trust-lattice.md
       - Trust Firewall: trust-firewall.md
       - Purpose & the three tiers: purpose.md
+      - The open door, for public gateways: open-door.md
       - Entra & OAuth for Heaven: heaven.md
       - The brakes: brakes.md
       - Tracing and the journal: tracing.md

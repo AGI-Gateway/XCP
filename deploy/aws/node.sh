@@ -117,9 +117,12 @@ start() {
       -e XCP_LIMIT_FAIL_OPEN=0 -e XCP_ALLOW_INSECURE_PEERS=0
       -e "XCP_NODE_DOMAIN=$DOMAIN" -e "XCP_NODE_URL=https://$DOMAIN" -e "XCP_GATEWAY_ID=$DOMAIN"
       -e "XCP_NODE_SITE=$REGION" -e XCP_NODE_BINDINGS=/var/lib/xcp/bindings.json
-      -e XCP_CLIENT_CA_BUNDLE=/config/agents-ca.pem
+      -e XCP_REGISTRAR=mtls
       -e XCP_JOURNAL=/var/lib/xcp/journal.jsonl -e XCP_BRAKES_DB=/var/lib/xcp/brakes.db
       -e XCP_STANDING_STATE=/var/lib/xcp/standing.json)
+    # Who vouches for agents: your own authority, the open door, or both.
+    [ ! -f /run/xcp/config/agents-ca.pem ] || run+=(-e XCP_CLIENT_CA_BUNDLE=/config/agents-ca.pem)
+    [ ! -f /run/xcp/config/open-to-anyone ] || run+=(-e XCP_OPEN_DOOR=/var/lib/xcp/open)
   else
     run+=(-e XCP_DIRECTORY_FILE=/var/lib/xcp/nodes.json)
   fi
