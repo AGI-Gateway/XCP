@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "xcp-gateways",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
   "author": {
     "name": "Safe Agentic Internet Federation",

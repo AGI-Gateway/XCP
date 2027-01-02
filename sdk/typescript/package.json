@@ -1,6 +1,6 @@
 {
   "name": "@agi-gateway/xcp",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "XCP (eXtended Control Protocol) client and protocol primitives: per-call authority decisions for AI agents, tools and federated nodes.",
   "mcpName": "io.github.AGI-Gateway/xcp",
   "license": "MIT",

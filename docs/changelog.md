@@ -5,6 +5,8 @@ may break.
 
 ## [Unreleased]
 
+## [0.7.4] — 2027-01-02
+
 ### Added
 
 - The directory's page and its `/llms.txt` link to the documentation site.
