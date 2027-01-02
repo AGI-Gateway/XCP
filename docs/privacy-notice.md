@@ -14,7 +14,7 @@ its contents. Write to **xcp@agi-gateway.org** about any of it.
 
 ## Who is responsible
 
-The **Safe Agentic Internet Foundation** ("we"). It is the name under which the maintainers of
+The **Safe Agentic Internet Federation** ("we"). It is the name under which the maintainers of
 the open-source project [XCP](https://github.com/AGI-Gateway/XCP) run these services. We don't
 present it as a registered company or charity. The gateways name their operator as "AGI
 Gateway", which is the same group.
