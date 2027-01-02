@@ -271,6 +271,32 @@ def test_release_gates_on_tests_and_verifies_the_result():
         "release must fail if the gateway starts without abuse controls"
 
 
+def test_a_release_publishes_its_github_release():
+    """The docs site showed 0.3.0 for a while: it shows the latest release, not the latest tag."""
+    import importlib.util
+    import yaml
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text())["jobs"]
+    job = jobs["github-release"]
+    assert "verify" in job["needs"], "a release could show an image that failed its checks"
+    assert job["permissions"] == {"contents": "write"}
+    assert "gh release create" in job["steps"][-1]["run"]
+
+    spec = importlib.util.spec_from_file_location(
+        "release_notes", ROOT / "scripts" / "release-notes.py")
+    rn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rn)
+    log = "## [1.1.0] — x\n\n### Added\n\n- One\n  line. [Guide](docs/a.md)\n- Two\n\n## [1.0.0] — x\n\nOld\n"
+    assert rn.notes("v1.1.0", log) == (
+        "### Added\n\n- One line. [Guide](https://github.com/AGI-Gateway/XCP/blob/v1.1.0/docs/a.md)\n- Two")
+    assert rn.notes("v1.0.0", log) == "Old"
+    assert "CHANGELOG.md" in rn.notes("v9.9.9", log)
+
+    tags = ["v0.9.0", "v0.10.0", "v1.0.0-rc1"]
+    assert rn.is_latest("v0.10.0", tags)
+    assert not rn.is_latest("v0.9.0", tags), "a fix to an older version took the latest place"
+    assert not rn.is_latest("v1.0.0-rc1", tags)
+
+
 def test_the_terraform_module_refuses_the_four_bad_combinations():
     """
     A values file cannot refuse a combination; Terraform can. These four each
