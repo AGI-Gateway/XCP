@@ -84,8 +84,8 @@ The page sets no cookies, runs no scripts and loads nothing from other sites.
 
 We don't sell it or use it for advertising.
 
-**Where it is:** `eun1` is in Sweden. `use1` and `usw1` are in the United States, so using them
-sends your data there. The tool you call may be somewhere else again.
+**Where it is:** `eun1` is in Sweden. `use1`, `usw1` and xcp.one are in the United States, so using
+them sends your data there. The tool you call may be somewhere else again.
 
 ## Our legal ground
 

@@ -371,6 +371,9 @@ def test_each_agent_reads_its_own_key_and_no_others():
     assert acts == ["signin:CreateOAuth2Token"]
     with pytest.raises(SystemExit):
         T.template("bucket", "k", DIR, "a.example", 60)
+    often = T.template("bucket", "k", DIR, "a.example", 180)["Resources"]["StripeSchedule"]["Properties"]
+    assert often["ScheduleExpression"] == "rate(3 minutes)"
+    assert often["FlexibleTimeWindow"]["MaximumWindowInMinutes"] == 1
 
 
 if __name__ == "__main__":

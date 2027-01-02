@@ -5,6 +5,9 @@ description: The terms for using the public XCP gateways and xcp.one.
 
 # Terms of use for the gateways and xcp.one
 
+!!! note "Draft"
+    A lawyer has still to review these terms, so they may change.
+
 These terms cover `eun1.xcp.one`, `use1.xcp.one`, `usw1.xcp.one`, the directory at
 [xcp.one](https://xcp.one/), and the "XCP Gateways" connector that reads it. By using them you
 accept these terms.

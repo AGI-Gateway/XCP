@@ -32,7 +32,13 @@ On 1 January 2027 at 21:05 UTC the directory saw all three pass its checks. In t
 operator had approved proved who it was with GitHub's identity service. Each gateway let it in
 to [Hearth](purpose.md), the middle tier, for one day.
 
-The three say that they reach the MCP servers of Atlassian, GitHub, HubSpot, Notion and Stripe.
+### What they reach
+
+The three reach the MCP servers of sixteen vendors, from Airtable to Stripe. Our own agents check
+each one every three minutes, through one gateway after another. **[xcp.one](https://xcp.one/#integrations)**
+shows what they found and [what the words mean](directory.md#synthetic-checks). Most say "reachable,
+sign-in not tested": the vendor answered, and we have no test account there.
+
 Each caller signs in there with a key of its own, and the gateways keep none. Those companies
 have no part in the federation. Heaven, the highest tier, is not set up on them yet.
 

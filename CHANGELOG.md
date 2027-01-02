@@ -5,6 +5,10 @@ may break.
 
 ## [Unreleased]
 
+### Changed
+
+- The agents that check the integrations can do so every 3 minutes. It was 5 at most.
+
 ## [0.7.0] — 2027-01-01
 
 Agents can connect from where they already are, and the files are ready for the marketplaces.

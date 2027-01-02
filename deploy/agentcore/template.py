@@ -35,8 +35,9 @@ def _parameter(path: str) -> dict[str, str]:
 
 
 def template(bucket: str, key: str, directory: str, gateways: str, every: int) -> dict[str, Any]:
-    if not 300 <= every <= 86400 or every % 60:
-        raise SystemExit("--every must be whole minutes, from 5 minutes to a day")
+    # Less than this and one check's machine is still up when the next one starts.
+    if not 180 <= every <= 86400 or every % 60:
+        raise SystemExit("--every must be whole minutes, from 3 minutes to a day")
     if not directory.startswith("https://") or directory.endswith("/"):
         raise SystemExit("--directory must be an https:// address without a slash at the end")
     out: dict[str, Any] = {}
