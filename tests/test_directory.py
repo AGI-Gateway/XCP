@@ -557,7 +557,7 @@ def test_the_tab_has_a_logo(service):
 
 def test_it_links_to_the_documentation(service):
     c, _, _ = service
-    site = "https://agi-gateway.github.io/XCP/"
+    site = "https://agi-gateway.org/"
     assert f'<a href="{site}">Documentation</a>' in c.get("/", headers={"Accept": "text/html"}).text
     assert f"[Documentation]({site})" in c.get("/llms.txt").text
 
