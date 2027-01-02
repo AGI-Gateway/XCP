@@ -37,7 +37,7 @@ import sys as _bs
 _bs.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from protocol.http_limits import BodyLimit                     # noqa: E402
 
-app = FastAPI(title="XCP MCP Server", version="0.7.2")
+app = FastAPI(title="XCP MCP Server", version="0.7.3")
 app.add_middleware(BodyLimit, large=("/", "/mcp"))
 
 
@@ -141,7 +141,7 @@ async def mcp(request: Request) -> JSONResponse:
     if method == "initialize":
         return JSONResponse({"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": "2025-06-18",
-            "serverInfo": {"name": SERVER_NAME, "version": "0.7.2"},
+            "serverInfo": {"name": SERVER_NAME, "version": "0.7.3"},
             "capabilities": {"tools": {}},
             "xcp": {"requiresVerified": REQUIRE_VERIFIED}}})
 
