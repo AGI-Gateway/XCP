@@ -93,6 +93,7 @@ def test_only_the_directorys_own_agents_report(kept):
 @pytest.mark.parametrize("bad", [
     {"name": "nobody"}, {"name": "zendesk"}, {"gateway": "other.example"}, {"why": "because <b>"},
     {"at": 1}, {"at": "now"}, {"ms": -1}, {"ms": "fast"}, {"ms": None}, {"every": 1}, {"account": "me"},
+    {"tools": 0}, {"tools": "41"}, {"tools": True}, {"why": "reached", "tools": 4},
     {"why": "vendor", "ms": 5}])
 def test_a_report_holds_only_what_it_may(kept, bad):
     if bad == {"why": "vendor", "ms": 5}:
@@ -156,6 +157,24 @@ def test_the_figures_add_up_and_silence_is_not_health(kept):
     assert kept.state()["state"] == H.UNTESTED
 
 
+def test_the_healthy_come_first_and_the_largest_of_them_at_the_top(kept):
+    names = ["a", "b", "c", "d", "e", "f", "g"]
+    kept.c.known = [{"id": n, "name": n.upper(), "address": "shared"} for n in names] + KNOWN[-1:]
+    kept.c._names = set(names)
+    for n, why, more in (("a", "vendor", {}), ("b", "reached", {}), ("c", "", {"tools": 9}), ("d", "", {}),
+                         ("e", "", {"tools": 154}), ("f", "", {})):
+        assert kept.say(why, name=n, **more)[0] == 200
+    kept.say("timeout", name="f", gateway="b.example")
+    rows = kept.c.listed({})
+    assert [r["id"] for r in rows] == ["e", "c", "d", "b", "f", "a", "g", KNOWN[-1]["id"]]
+    assert [H.GROUP.get(r["state"], H.NONE) for r in rows] == (
+        ["good"] * 3 + ["wait"] * 2 + ["gone"] + ["none"] * 2)
+    assert H.counts(rows) == "3 healthy · 1 reachable, not signed in · 1 partly available · 1 not available"
+    kept.now += 900
+    kept.say("reached", name="e")
+    assert "tools" not in kept.state("e"), "a count from when the key still worked"
+
+
 def test_nearly_all_is_not_shown_as_all(kept):
     kept.c.seen = {"github": {GW: [[int(kept.now) - 5000 + i, "failing" if i == 9 else "ok",
                                     "vendor" if i == 9 else "", None if i == 9 else 5, 900]
@@ -189,16 +208,18 @@ def test_people_and_programs_see_it_labelled(kept, monkeypatch):
         monkeypatch.setattr(app, "CHECKS", kept.c)
         b.entries[GW].state = "live"
         body = json.dumps({"integration": "github", "gateway": GW, "at": int(kept.now), "why": "",
-                           "ms": 321, "every": 900}).encode()
+                           "ms": 321, "every": 900, "tools": 41}).encode()
         h = V.sign_request(KEY, DIR, method="POST", authority="dir.example", path=H.PATH, body=body)
         assert c.post(H.PATH, content=body, headers=h).status_code == 200
         d = c.get(H.PATH).json()
         assert d["kind"] == "synthetic monitoring" and d["integrations"][0]["gateways"] == 1
         assert [i["state"] for i in d["integrations"]] == ["healthy", "not tested", "your own address"]
+        assert d["integrations"][0]["tools"] == 41
         page, text = c.get("/", headers={"accept": "text/html"}).text, c.get("/index.md").text
         for shown in (page, text):
             assert "100%" in shown and "% of " not in shown and "95% within" not in shown
         for t in (page, text):
+            assert "1 healthy · 0 reachable, not signed in · 0 not available" in t and "41" in t
             assert "Synthetic monitoring" in t and "321 ms" in t and "100%" in t
         assert "<script" not in page
         r = c.get(V.DIRECTORY)
@@ -368,7 +389,8 @@ def test_a_check_through_a_real_gateway(pki, tmp_path, monkeypatch, capsys):
         n.stop()
     said = json.dumps(reports) + capsys.readouterr().out
     assert "private-account-name" not in said and "good" not in said and "another-kind" not in said
-    assert all(set(r) == {"integration", "gateway", "at", "why", "ms", "every"} for r in reports)
+    assert reports[0]["tools"] == 2
+    assert all(set(r) - {"tools"} == {"integration", "gateway", "at", "why", "ms", "every"} for r in reports)
 
 
 # ── on AWS ──

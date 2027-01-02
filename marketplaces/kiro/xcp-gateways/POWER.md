@@ -28,7 +28,7 @@ For an MCP client that starts local programs, add this server. Node.js 20 or lat
   "mcpServers": {
     "xcp": {
       "command": "npx",
-      "args": ["-y", "@agi-gateway/xcp@0.7.1", "mcp", "https://eun1.xcp.one", "--upstream", "github"],
+      "args": ["-y", "@agi-gateway/xcp@0.7.2", "mcp", "https://eun1.xcp.one", "--upstream", "github"],
       "env": {"XCP_UPSTREAM_CREDENTIAL": "the person's own key for that server"}
     }
   }

@@ -49,7 +49,15 @@ MEANING = ("Synthetic monitoring: agents of this directory's operator make one r
            "one gateway after another. Healthy means that a test account signed in and got its answer. "
            "Reachable means that the vendor answered by asking for a key, and that nothing behind the "
            "sign-in was tested. The time is from the agent through the gateway to the vendor and back. "
+           "Largest is by the number of tools the test account was offered. "
            "This is not the vendor's own status, and no vendor endorses it.")
+
+#: How an integration stands, in the order shown: fine, answering, not available, and the rest.
+GOOD, WAIT, GONE, NONE = "good", "wait", "gone", "none"
+GROUP = {HEALTHY: GOOD, REACHABLE: WAIT, DEGRADED: WAIT, FAILING: GONE}
+#: What each state is called where people read it. /v1/checks keeps the names it has had.
+SHOWN = {HEALTHY: "Healthy", REACHABLE: "Reachable, not signed in", DEGRADED: "Partly available",
+         FAILING: "Not available"}
 
 
 def catalog() -> list[dict[str, str]]:
@@ -82,7 +90,7 @@ class Checks:
                 raise VouchError("only this directory's own agents report here")
             return self.keys
         self._voucher = Voucher(url, get=ours, clock=clock)
-        #: {integration: {gateway: [[at, result, why, ms, every], ...]}}, oldest first
+        #: {integration: {gateway: [[at, result, why, ms, every, tools?], ...]}}, oldest first
         self.seen: dict[str, dict[str, list[list[Any]]]] = {}
         if path and Path(path).exists():
             self.seen = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -109,8 +117,8 @@ class Checks:
         return 200, {"kept": True}
 
     def _read(self, d: Any, gateways: set[str]) -> tuple[str, str, list[Any]]:
-        if not isinstance(d, dict) or set(d) != {"integration", "gateway", "at", "why", "ms", "every"}:
-            raise ValueError("it must have integration, gateway, at, why, ms and every")
+        if not isinstance(d, dict) or set(d) - {"tools"} != {"integration", "gateway", "at", "why", "ms", "every"}:
+            raise ValueError("it must have integration, gateway, at, why, ms and every, and may have tools")
         name, gateway, at, why, ms, every = (d[k] for k in (
             "integration", "gateway", "at", "why", "ms", "every"))
         if name not in self._names:
@@ -125,7 +133,12 @@ class Checks:
             raise ValueError("every must be 60 to 86400 seconds")
         if (type(ms) is not int or not 0 <= ms <= 300_000) if WHY[why] in (OK, REACHED) else ms is not None:
             raise ValueError("ms goes with a check that got an answer, and only with that")
-        return name, gateway, [at, WHY[why], why, ms, every]
+        row = [at, WHY[why], why, ms, every]
+        if "tools" in d:
+            if WHY[why] != OK or type(d["tools"]) is not int or not 0 < d["tools"] <= 100_000:
+                raise ValueError("tools is how many were offered, and goes with a call that succeeded")
+            row.append(d["tools"])
+        return name, gateway, row
 
     def _forget(self) -> None:
         since = self._clock() - KEEP
@@ -160,6 +173,9 @@ class Checks:
         out: dict[str, Any] = {"state": state, "checked": newest[0], "checkedEvery": newest[4]}
         if state == UNTESTED:
             return out
+        counted = [r for r in fresh if len(r) > 5]
+        if state == HEALTHY and counted:
+            out["tools"] = max(counted, key=lambda r: r[0])[5]
         for label, span in (("day", DAY), ("week", KEEP)):
             rows = [r for rows in by.values() for r in rows if r[0] > now - span and r[1] != SKIP]
             answered = [r for r in rows if r[1] != BAD]
@@ -176,10 +192,16 @@ class Checks:
         return out
 
     def listed(self, offered: Mapping[str, int]) -> list[dict[str, Any]]:
-        """Every integration of the catalog. `offered`: on how many live gateways each is."""
-        return [{**c, "gateways": offered.get(c["id"], 0),
-                 **({"state": OWN} if c["address"] == "own" else self._sum(c["id"]))}
-                for c in self.known]
+        """
+        Every integration of the catalog, the healthy ones first and the largest of those at the
+        top. `offered`: on how many live gateways each is.
+        """
+        order = (GOOD, WAIT, GONE, NONE)
+        return sorted(({**c, "gateways": offered.get(c["id"], 0),
+                        **({"state": OWN} if c["address"] == "own" else self._sum(c["id"]))}
+                       for c in self.known),
+                      key=lambda d: (order.index(GROUP.get(d["state"], NONE)), -d.get("tools", 0),
+                                     d["state"] == DEGRADED, d["state"] == OWN, d["name"].lower()))
 
     def document(self, offered: Mapping[str, int]) -> dict[str, Any]:
         return {"kind": "synthetic monitoring", "note": MEANING, "generatedAt": int(self._clock()),
@@ -192,6 +214,17 @@ def offered_by(upstreams: Iterable[Iterable[str]]) -> dict[str, int]:
         for n in set(names):
             out[n] = out.get(n, 0) + 1
     return out
+
+
+def shown(state: str) -> str:
+    return SHOWN.get(state) or state[:1].upper() + state[1:]
+
+
+def counts(rows: Iterable[Mapping[str, Any]]) -> str:
+    """Such as "6 healthy · 10 reachable, not signed in · 0 not available". Nothing bad is left out."""
+    states = [r["state"] for r in rows]
+    return " · ".join(f"{states.count(s)} {SHOWN[s].lower()}" for s in SHOWN
+                      if s != DEGRADED or s in states)
 
 
 def figures(row: Mapping[str, Any]) -> tuple[str, str, str]:
