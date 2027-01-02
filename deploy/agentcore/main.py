@@ -283,11 +283,11 @@ def knock(name: str, gateway: str, tls: ssl.SSLContext) -> int:
         return e.took
 
 
-def check(store: Any, name: str, gateway: str, directory: str, now: float) -> tuple[str, int]:
-    """("" or "reached", how long it took in milliseconds). Raises Found."""
+def check(store: Any, name: str, gateway: str, directory: str, now: float) -> tuple[str, int, int]:
+    """("" or "reached", milliseconds, how many tools the vendor offered or 0). Raises Found."""
     tls = standing(store, name, gateway, directory, now)
     if name == GATEWAYS:
-        return "", rpc(gateway, "/mcp", tls, "tools/list", {}, {})[1]
+        return "", rpc(gateway, "/mcp", tls, "tools/list", {}, {})[1], 0
     try:
         extra = {"XCP-Upstream-Credential": credential(store, name), "XCP-Upstream-Audience": name}
         try:
@@ -299,17 +299,17 @@ def check(store: Any, name: str, gateway: str, directory: str, now: float) -> tu
             # still asks for a key, it is up, and what is wrong may only be ours.
             took = knock(name, gateway, tls)
             print(f"{name} answers, but not with the key it was given", flush=True)
-            return "reached", took
+            return "reached", took, 0
         call = choose(name, tools.get("tools") or [])
         if call is None:
             print(f"{name} lists none of the tools this agent may call", flush=True)
-            return "reached", took
+            return "reached", took, 0
         return "", rpc(gateway, f"/mcp/{name}", tls, "tools/call",
-                       {"name": call[0], "arguments": call[1]}, extra)[1]
+                       {"name": call[0], "arguments": call[1]}, extra)[1], len(tools["tools"])
     except Found as e:
         if str(e) != "no_key":
             raise
-    return "reached", knock(name, gateway, tls)
+    return "reached", knock(name, gateway, tls), 0
 
 
 def turn(name: str, gateways: list[str], every: int, now: float) -> str:
@@ -321,13 +321,13 @@ def run(store: Any, env: Any = os.environ) -> dict[str, Any]:
     name, directory, every = env["AGENT"], env["DIRECTORY"], int(env["EVERY"])
     now = time.time()
     gateway = turn(name, [g for g in env["GATEWAYS"].split(",") if g], every, now)
-    why, ms = "", None
+    why, ms, tools = "", None, 0
     try:
-        why, ms = check(store, name, gateway, directory, now)
+        why, ms, tools = check(store, name, gateway, directory, now)
     except Found as e:
         why = str(e)
     body = json.dumps({"integration": name, "gateway": gateway, "at": int(now), "why": why,
-                       "ms": ms, "every": every}).encode()
+                       "ms": ms, "every": every, **({"tools": tools} if tools else {})}).encode()
     host = urllib.parse.urlsplit(directory).netloc
     status, _ = ask(f"{directory}/v1/checks", body,
                     _signed(store.get("signing-key") or "", directory, host, "/v1/checks", body))

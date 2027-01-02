@@ -5,6 +5,12 @@ may break.
 
 ## [Unreleased]
 
+### Changed
+
+- The directory's table of integrations puts the healthy ones first, in green, the one with the most
+  tools at the top. Then come those that answer without a sign-in, in amber, and those not available,
+  in red. Agents report how many tools they were offered. Update the directory before the agents.
+
 ### Fixed
 
 - A key that a vendor turns away no longer makes the vendor look down. The agent asks again without

@@ -32,7 +32,9 @@ ul{margin:0 0 12px;padding-left:20px;max-width:66ch}nav{display:flex;flex-wrap:w
 .wide{overflow-x:auto;margin:14px 0}table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--dim);font-weight:500}td.n{font-variant-numeric:tabular-nums}
-.healthy{color:var(--ok)}.degraded{color:var(--wait)}
+.tag{--c:var(--dim);color:var(--c);font-weight:600;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--edge,var(--c)) 20%,transparent)}
+.good .tag{--c:var(--ok)}.wait .tag{--c:var(--wait)}.gone .tag{--c:var(--bad)}tbody td:first-child{box-shadow:inset 3px 0 var(--edge,transparent);padding-left:12px;white-space:normal;min-width:120px}
+.good{--edge:var(--ok)}.wait{--edge:#f0a000}.gone{--edge:var(--bad)}
 .said{border-left:3px solid var(--bad);padding:8px 14px;background:var(--card)}.said.good{border-color:var(--ok)}
 """
 
@@ -84,23 +86,24 @@ def _card(e: Entry, now: int, base: str = "") -> str:
             "<dl>" + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows) + "</dl></article>")
 
 
-STATES = {H.HEALTHY: "healthy", H.DEGRADED: "degraded", H.FAILING: "failing"}
-
-
 def _checks(found: Mapping[str, Any], now: int) -> str:
     def row(name: str, on: str, d: Mapping[str, Any]) -> str:
-        state = d["state"]
+        kind = H.GROUP.get(d["state"], H.NONE)
         cells = "".join(f'<td class="n">{_e(x)}</td>' for x in H.figures(d))
-        return (f'<tr><td>{_e(name)}</td><td><span class="st {STATES.get(state, "dim")}">'
-                f"{_e(state[:1].upper() + state[1:])}</span></td><td>{_e(on)}</td>{cells}"
+        tools = f"{d['tools']:,}" if "tools" in d else "–"
+        return (f'<tr class="{kind}"><td>{_e(name)}</td><td><span class="tag">{_e(H.shown(d["state"]))}</span></td>'
+                f'<td class="n">{tools}</td><td class="n">{_e(on)}</td>{cells}'
                 f'<td>{_ago(d["checked"], now) if d.get("checked") else "never"}</td></tr>')
-    rows = [row("The gateways themselves", "–", found["gateways"])]
-    rows += [row(d["name"], "–" if d["address"] == "own" else str(d["gateways"]), d)
-             for d in found["integrations"]]
+    rows = [row(d["name"], "–" if d["address"] == "own" else str(d["gateways"]), d)
+            for d in found["integrations"]]
+    own = found["gateways"]
+    day = H.figures(own)[0]
     return f"""<h2 id="integrations">Integrations</h2>
 <p>What agents can reach through these gateways, each caller with a key of its own. Where it says
 “your own address”, the vendor gives each customer a different one, so you need a gateway of your own.</p>
-<div class="wide"><table><thead><tr><th>Integration</th><th>State</th><th>Live gateways</th>
+<p><strong>{_e(H.counts(found["integrations"]))}</strong></p>
+<p class="{H.GROUP.get(own["state"], H.NONE)}">The gateways themselves: <span class="tag">{_e(H.shown(own["state"]))}</span>{f" {day} available in 24 hours" if day != "–" else ""}</p>
+<div class="wide"><table><thead><tr><th>Integration</th><th>State</th><th>Tools</th><th>Live gateways</th>
 <th>Available, 24 hours</th><th>7 days</th><th>Typical time</th><th>Last check</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
 <p class="dim">{_e(H.MEANING)}</p>"""

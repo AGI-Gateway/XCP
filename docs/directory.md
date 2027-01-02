@@ -54,14 +54,16 @@ here. `XCP_DIRECTORY_CHECKERS` names the file with their public keys.
 | Shown | Means |
 |---|---|
 | Healthy | A test account signed in and got its answer, through every gateway tried |
-| Reachable, sign-in not tested | The vendor answered by asking for a key. Nothing behind that was tested |
-| Degraded, failing | Some gateways got no answer, or none did |
+| Reachable, not signed in | The vendor answered by asking for a key. Nothing behind that was tested |
+| Partly available, not available | Some gateways got no answer, or none did |
 | Not tested, no recent check | Nobody has looked, or not lately |
 | Your own address | Each customer has a different one, so a shared gateway can't offer it |
 
 - **It is not traffic of real callers, and not the vendor's own status.**
-- A report holds the integration, the gateway, the time, one of a few fixed reasons and
-  milliseconds. Anything else is refused. Reports are kept for seven days.
+- A report holds the integration, the gateway, the time, one of a few fixed reasons,
+  milliseconds and how many tools were offered. Anything else is refused. Reports are kept for seven days.
+- The healthy ones come first, in green, and the one that offers most tools is at the top. The count
+  is what the test account was offered. Then those that answer, in amber, and those that don't, in red.
 - Availability is how many checks got an answer, and the typical time is the median of those. The
   page shows just these. `/v1/checks` also has the number of checks, and the time that 95% kept to.
 

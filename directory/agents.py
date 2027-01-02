@@ -76,7 +76,8 @@ def _checks(found: Optional[Mapping[str, Any]], url: str) -> str:
     def row(name: str, d: Mapping[str, Any]) -> str:
         at = (time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["checked"])) if d.get("checked")
               else "never")
-        return "| " + " | ".join((_md(name), d["state"], *H.figures(d), at)) + " |"
+        return "| " + " | ".join((_md(name), H.shown(d["state"]), f"{d['tools']:,}" if "tools" in d else "–",
+                                 *H.figures(d), at)) + " |"
     rows = [row("The gateways themselves", found["gateways"]),
             *(row(d["name"], d) for d in found["integrations"])]
     return f"""
@@ -84,8 +85,10 @@ def _checks(found: Optional[Mapping[str, Any]], url: str) -> str:
 
 {H.MEANING}
 
-| Integration | State | Available, 24 hours | 7 days | Typical time | Last check |
-|---|---|---|---|---|---|
+{H.counts(found["integrations"])}
+
+| Integration | State | Tools | Available, 24 hours | 7 days | Typical time | Last check |
+|---|---|---|---|---|---|---|
 {chr(10).join(rows)}
 
 As JSON: {url}/v1/checks
