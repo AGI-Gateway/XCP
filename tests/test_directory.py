@@ -544,6 +544,17 @@ def test_programs_can_read_it(service):
             assert str(r.status_code) in ways[way]["responses"]
 
 
+def test_the_tab_has_a_logo(service):
+    c, _, _ = service
+    page = c.get("/", headers={"accept": "text/html"})
+    assert "img-src 'self'" in page.headers["content-security-policy"]
+    for path, kind, start in (("/favicon.ico", "image/x-icon", b"\0\0\1\0"), ("/icon.png", "image/png", b"\x89PNG")):
+        assert f'href="{path}"' in page.text
+        r = c.get(path)
+        assert r.status_code == 200 and r.headers["content-type"] == kind and r.content.startswith(start)
+        assert c.head(path).status_code == 200
+
+
 def test_it_links_to_its_privacy_notice(service, monkeypatch):
     import directory.app as A
     c, _, _ = service

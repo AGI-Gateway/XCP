@@ -124,6 +124,7 @@ def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(name)}</title>
 <meta name="description" content="Public XCP gateways that AI agents may use, and how to run one.">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192">
 <link rel="alternate" type="text/markdown" href="/index.md"><link rel="alternate" type="application/json" href="/v1/nodes">
 <style>{CSS}</style></head><body><main>
 <h1>{_e(name)}</h1>

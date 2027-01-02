@@ -153,6 +153,7 @@ connectors = ["snapshot/*.json", "catalog/*"]
 core = ["contracts/build/*.json", "proto/*.proto"]
 policy = ["*.yaml", "*.yml"]
 protocol = ["*.cnf"]
+directory = ["*.ico", "*.png"]
 
 # NOTE: no [tool.setuptools] license-files key. It is deprecated in favour of
 # project.license-files (setuptools>=77), and setting both forms conflicts under
