@@ -356,6 +356,7 @@ def test_a_check_through_a_real_gateway(pki, tmp_path, monkeypatch, capsys):
         # An answer that is the gateway's own is not the vendor's.
         srv.shutdown()
         srv.server_close()
+        time.sleep(12)                      # all this in a second is more than a gateway lets one caller do
         assert A.run(s, env)["why"] in ("vendor", "timeout") and reports[-1]["ms"] is None
         assert A.run(s, {**env, "AGENT": "gateways"})["why"] == ""
         # A list of everything asks no vendor that wants a key, and says so.
