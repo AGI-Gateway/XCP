@@ -5,8 +5,8 @@ description: What the public gateways and xcp.one keep about you, for how long, 
 
 # Privacy notice for the gateways and xcp.one
 
-In force from 1 January 2027. It covers the gateways `eun1.xcp.one`, `use1.xcp.one` and
-`usw1.xcp.one`, and the directory at [xcp.one](https://xcp.one/).
+In force from 1 January 2027. It covers the gateways `eun1.xcp.one`, `use1.xcp.one`,
+`usw1.xcp.one` and `xcp.agi-gateway.org`, and the directory at [xcp.one](https://xcp.one/).
 
 **In short:** your internet address stays in our logs for 30 days. What your agent sends goes on
 to the tool it called, and we keep it in two cases only. We keep a record of each call, without
@@ -84,8 +84,8 @@ The page sets no cookies, runs no scripts and loads nothing from other sites.
 
 We don't sell it or use it for advertising.
 
-**Where it is:** `eun1` is in Sweden. `use1`, `usw1` and xcp.one are in the United States, so using
-them sends your data there. The tool you call may be somewhere else again.
+**Where it is:** `eun1` is in Sweden. `use1`, `usw1`, `xcp.agi-gateway.org` and xcp.one are in the
+United States, so using them sends your data there. The tool you call may be somewhere else again.
 
 ## Our legal ground
 
