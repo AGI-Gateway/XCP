@@ -3,7 +3,7 @@
 
 image:
   repository: ghcr.io/agi-gateway/xcp
-  tag: "0.7.1"
+  tag: "0.7.2"
   # Pin by digest in production. A tag is mutable; a digest is not, and this
   # chart deploys the component that enforces everyone else's supply chain.
   digest: ""          # e.g. sha256:abc123...

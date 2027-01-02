@@ -5,6 +5,8 @@ may break.
 
 ## [Unreleased]
 
+## [0.7.2] — 2027-01-02
+
 ### Changed
 
 - The directory's table of integrations puts the healthy ones first, in green, the one with the most

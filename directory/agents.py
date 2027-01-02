@@ -26,7 +26,7 @@ from . import guide as G
 from . import monitor as H
 from .book import LIVE, Book, Entry
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 
 
 def _md(v: object) -> str:
