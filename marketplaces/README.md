@@ -32,7 +32,7 @@ OAuth in front of the gateway, which XCP does not have.
 2. **Update xcp.one** to it. Set `XCP_PRIVACY_NOTICE` and `XCP_DIRECTORY_URL=https://xcp.one`.
 3. **Check it:** `python deploy/live_check.py https://xcp.one` says what the connector answers.
 4. **Settle who the publisher is.** OpenAI and Meta verify a person or an organisation, and the
-   name on the listing has to match. "Safe Agentic Internet Foundation" passes only if it is
+   name on the listing has to match. "Safe Agentic Internet Federation" passes only if it is
    registered, or if they accept the person behind it.
 
 ## Where, and in which order

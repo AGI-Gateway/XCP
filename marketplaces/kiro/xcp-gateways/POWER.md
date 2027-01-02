@@ -3,7 +3,7 @@ name: "xcp-gateways"
 displayName: "XCP Gateways"
 description: "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list."
 keywords: ["xcp", "xcp-gateway", "agent-gateway", "agent-identity", "authorization", "mcp"]
-author: "Safe Agentic Internet Foundation"
+author: "Safe Agentic Internet Federation"
 ---
 
 # Use XCP gateways

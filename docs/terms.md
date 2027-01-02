@@ -12,7 +12,7 @@ These terms cover `eun1.xcp.one`, `use1.xcp.one`, `usw1.xcp.one`, `xcp.agi-gatew
 directory at [xcp.one](https://xcp.one/), and the "XCP Gateways" connector that reads it. By using them you
 accept these terms.
 
-They are run by the **Safe Agentic Internet Foundation** ("we"), which is the name under which the
+They are run by the **Safe Agentic Internet Federation** ("we"), which is the name under which the
 maintainers of the open-source project [XCP](https://github.com/AGI-Gateway/XCP) run these
 services. We don't present it as a registered company or charity. Write to
 **xcp@agi-gateway.org**.

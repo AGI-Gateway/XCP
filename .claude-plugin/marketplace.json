@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "xcp",
   "owner": {
-    "name": "Safe Agentic Internet Foundation",
+    "name": "Safe Agentic Internet Federation",
     "email": "xcp@agi-gateway.org"
   },
   "description": "Find public XCP gateways for AI agents, and learn how to use, run or add one.",

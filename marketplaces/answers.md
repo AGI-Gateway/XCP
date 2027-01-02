@@ -11,7 +11,7 @@
 | Short description (100) | Find public XCP gateways for AI agents, and learn how to use, run or add one. |
 | Description (160) | Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list. |
 | Category | Developer tools, or security |
-| Publisher | Safe Agentic Internet Foundation |
+| Publisher | Safe Agentic Internet Federation |
 | MCP server | `https://xcp.one/mcp`, streamable HTTP |
 | Sign-in | None |
 | Website | https://xcp.one/ |
