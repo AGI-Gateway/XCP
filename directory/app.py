@@ -24,6 +24,7 @@ import os
 import re
 import time
 from collections import OrderedDict, deque
+from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs
 
@@ -76,16 +77,19 @@ def _proofs(text: str) -> dict[str, str]:
 
 
 PROOFS = _proofs(os.getenv("XCP_DIRECTORY_PROOFS", ""))
+#: The logo in a browser's tab, in the two forms that browsers ask for.
+ICONS = {name: (Path(__file__).with_name(name).read_bytes(), kind)
+         for name, kind in (("favicon.ico", "image/x-icon"), ("icon.png", "image/png"))}
 
 #: Each join makes this service visit an address a stranger chose.
 EACH, ALL, WINDOW = 5, 60, 60.0
 
-SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
                                    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         "Strict-Transport-Security": "max-age=31536000"}
 
-app = FastAPI(title="XCP Directory", version="0.7.2", docs_url=None, redoc_url=None,
+app = FastAPI(title="XCP Directory", version="0.7.3", docs_url=None, redoc_url=None,
               openapi_url=None)
 app.add_middleware(BodyLimit)
 
@@ -252,6 +256,13 @@ async def llms(request: Request) -> Response:
 @app.get("/robots.txt")
 async def robots() -> Response:
     return Response("User-agent: *\nAllow: /\n", media_type="text/plain")
+
+
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"])
+@app.api_route("/icon.png", methods=["GET", "HEAD"])
+async def icon(request: Request) -> Response:
+    data, kind = ICONS[request.url.path.lstrip("/")]
+    return Response(data, media_type=kind, headers={"Cache-Control": "public, max-age=86400"})
 
 
 def _described(kind: str, doc: dict) -> Response:

@@ -5,6 +5,12 @@ may break.
 
 ## [Unreleased]
 
+## [0.7.3] — 2027-01-02
+
+### Added
+
+- The directory's page has a logo in the browser's tab.
+
 ## [0.7.2] — 2027-01-02
 
 ### Changed

@@ -18,6 +18,7 @@ XCP_DIRECTORY_FILE=/var/lib/xcp/nodes.json ./entrypoint.sh
 | `POST /mcp` | The same as an MCP server, open to anyone: `list_gateways`, `how_to_use_a_gateway`, `how_to_run_a_gateway`, `add_gateway` |
 | `/index.md`, `/llms.txt` | The page as Markdown, and a short guide for language models |
 | `/openapi.json` | The API |
+| `/favicon.ico`, `/icon.png` | The logo in the browser's tab. The title there is `XCP_DIRECTORY_NAME` |
 | `/.well-known/api-catalog`, `/.well-known/ai-catalog.json`, `/mcp/server-card` | Where programs look for the above |
 
 ## Join
