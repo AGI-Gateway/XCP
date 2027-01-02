@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "websiteUrl": "https://agi-gateway.github.io/XCP/connect.html",
   "icons": [
     {

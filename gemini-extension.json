@@ -1,6 +1,6 @@
 {
   "name": "xcp-gateways",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
   "mcpServers": {
     "xcp": {
