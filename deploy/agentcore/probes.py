@@ -19,7 +19,7 @@ PROBES: dict[str, list[tuple[str, dict]]] = {
     "github": [("get_me", {})],
     "google-workspace": [("list_recent_files", {"pageSize": 1}), ("search_files", {"pageSize": 1})],
     "hubspot": [("get_user_details", {})],
-    "linear": [("list_teams", {"limit": 1}), ("list_teams", {})],
+    "linear": [("ListTeams", {}), ("list_teams", {"limit": 1}), ("list_teams", {})],
     "notion": [("notion-get-users", {"page_size": 1}), ("notion-search", {"query": "xcp"})],
     "sentry": [("whoami", {})],
     "slack": [("slack_search_channels", {"query": "general", "limit": 1})],
