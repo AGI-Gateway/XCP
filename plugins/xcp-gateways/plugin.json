@@ -4,7 +4,7 @@
   "version": "0.7.3",
   "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
   "author": {
-    "name": "Safe Agentic Internet Foundation",
+    "name": "Safe Agentic Internet Federation",
     "email": "xcp@agi-gateway.org",
     "url": "https://xcp.one/"
   },
@@ -25,7 +25,7 @@
         "displayName": "XCP Gateways",
         "shortDescription": "Find gateways for AI agents",
         "longDescription": "An XCP gateway stands between AI agents and the tools they use, and decides call by call what an agent may do. This connector reads the public list at xcp.one. It shows which gateways are working now, which tiers and integrations each one says it has, and how to use one or run your own. It can also add a gateway you run to the public list. It needs no account and no sign-in. A listing is not an endorsement. XCP is an open-source draft and has had no independent security audit.",
-        "developerName": "Safe Agentic Internet Foundation",
+        "developerName": "Safe Agentic Internet Federation",
         "category": "Developer Tools",
         "capabilities": [
           "List gateways",

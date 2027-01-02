@@ -5,6 +5,11 @@ may break.
 
 ## [Unreleased]
 
+### Changed
+
+- The public gateways and the marketplace listings are run and published by the "Safe Agentic Internet
+  Federation". The terms, the privacy notice and the plugins said "Foundation".
+
 ## [0.7.3] — 2027-01-02
 
 ### Added

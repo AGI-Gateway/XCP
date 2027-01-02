@@ -4,10 +4,10 @@
   "version": "0.7.3",
   "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
   "author": {
-    "name": "Safe Agentic Internet Foundation",
+    "name": "Safe Agentic Internet Federation",
     "email": "xcp@agi-gateway.org"
   },
-  "publisher": "Safe Agentic Internet Foundation",
+  "publisher": "Safe Agentic Internet Federation",
   "homepage": "https://agi-gateway.github.io/XCP/connect.html",
   "repository": "https://github.com/AGI-Gateway/XCP",
   "license": "MIT",
