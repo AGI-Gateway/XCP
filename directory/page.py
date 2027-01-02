@@ -130,7 +130,7 @@ def render(name: str, entries: Iterable[Entry], every: int, said: str = "", good
 <h1>{_e(name)}</h1>
 <p>{live} of {len(entries)} gateways are live. Each one is checked from here every {every} seconds.</p>
 <p class="dim">{_e(G.MEANING)}</p>
-<nav>{'<a href="#integrations">Integrations</a>' if checks else ""}<a href="#use">Use a gateway</a><a href="#run">Run a gateway</a><a href="#agents">For agents and programs</a></nav>
+<nav>{'<a href="#integrations">Integrations</a>' if checks else ""}<a href="#use">Use a gateway</a><a href="#run">Run a gateway</a><a href="#agents">For agents and programs</a><a href="{G.SITE}">Documentation</a></nav>
 {told}<section class="grid">{"".join(_card(e, now, base) for e in entries)}</section>{_checks(checks, now) if checks else ""}
 <h2 id="use">Use a gateway</h2>
 <p>A gateway stands between AI agents and tools, and decides call by call what an agent may do. Anyone may use these.</p>

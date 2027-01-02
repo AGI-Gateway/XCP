@@ -5,6 +5,10 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- The directory's page and its `/llms.txt` link to the documentation site.
+
 ### Changed
 
 - The public gateways and the marketplace listings are run and published by the "Safe Agentic Internet
