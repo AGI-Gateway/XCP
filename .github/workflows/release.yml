@@ -328,3 +328,29 @@ jobs:
           done
           echo "the module did not resolve at ${tag}" >&2
           exit 1
+
+  # The docs site shows GitHub's latest release, which a tag alone does not change.
+  github-release:
+    name: Publish the GitHub release
+    needs: [verify, gomodule]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write            # to create the release; no other job has it
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}   # all tags, to know which version is the highest
+      - name: Create it from the changelog, unless it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG already has a release; left as it is"
+            exit 0
+          fi
+          python3 scripts/release-notes.py "$TAG" > /tmp/notes.md
+          latest=$(git tag -l 'v*' | python3 scripts/release-notes.py "$TAG" --is-latest)
+          pre=false
+          case "$TAG" in *-*) pre=true;; esac
+          gh release create "$TAG" --verify-tag --title "XCP ${TAG#v}" \
+            --notes-file /tmp/notes.md --latest="$latest" --prerelease="$pre"

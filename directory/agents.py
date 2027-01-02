@@ -176,6 +176,7 @@ To start: get a certificate from a gateway that is live, then use its MCP endpoi
 
 - [The open door: joining, and how to enter Hearth]({G.DOCS}open-door.md)
 - [The three tiers]({G.DOCS}purpose.md)
+- [Documentation]({G.SITE})
 - [Source]({G.SOURCE})
 {_notice(privacy)}"""
 

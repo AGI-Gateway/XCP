@@ -5,10 +5,16 @@ may break.
 
 ## [Unreleased]
 
+### Added
+
+- The directory's page and its `/llms.txt` link to the documentation site.
+
 ### Changed
 
 - The public gateways and the marketplace listings are run and published by the "Safe Agentic Internet
   Federation". The terms, the privacy notice and the plugins said "Foundation".
+- A release tag also publishes the GitHub release, with its part of this file. The docs site shows
+  the latest release, so it stayed on an old version until someone published one by hand.
 
 ## [0.7.3] — 2027-01-02
 

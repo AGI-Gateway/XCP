@@ -8,6 +8,8 @@ from __future__ import annotations
 
 SOURCE = "https://github.com/AGI-Gateway/XCP"
 DOCS = SOURCE + "/blob/main/docs/"
+#: The same documents as a website. Only this address forwards there, not the pages under it.
+SITE = "https://agi-gateway.org/"
 
 CERT = """# Point gw.example.org at this machine first. Ports 80 and 443 have to be open.
 sudo certbot certonly --standalone -d gw.example.org"""
