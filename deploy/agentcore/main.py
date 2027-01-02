@@ -149,7 +149,7 @@ def enrol(gateway: str, name: str, directory: str, signing_key: str) -> dict[str
     if got.get("tier") != "hearth":
         print(f"{gateway} gave no certificate ({status})", flush=True)
         raise Found("gateway")
-    return {"certificate": got["certificate"], "until": got["notAfter"],
+    return {"certificate": got["certificate"], "until": got["notAfter"], "scopes": scopes(name),
             "key": key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode()}
 
 
@@ -176,7 +176,8 @@ def standing(store: Any, name: str, gateway: str, directory: str, now: float) ->
     """
     kept = store.get(f"{name}/{gateway}")
     mine = json.loads(kept) if kept else {}
-    if mine.get("until", 0) < now + 1800:
+    # Its purpose names the tools it may call, so other tools need another one.
+    if mine.get("until", 0) < now + 1800 or mine.get("scopes") != scopes(name):
         mine = enrol(gateway, name, directory, store.get("signing-key") or "")
         store.put(f"{name}/{gateway}", json.dumps(mine))
     return _tls(mine)
@@ -289,7 +290,16 @@ def check(store: Any, name: str, gateway: str, directory: str, now: float) -> tu
         return "", rpc(gateway, "/mcp", tls, "tools/list", {}, {})[1]
     try:
         extra = {"XCP-Upstream-Credential": credential(store, name), "XCP-Upstream-Audience": name}
-        tools, took = rpc(gateway, f"/mcp/{name}", tls, "tools/list", {}, extra)
+        try:
+            tools, took = rpc(gateway, f"/mcp/{name}", tls, "tools/list", {}, extra)
+        except Found as e:
+            if str(e) != "vendor":
+                raise
+            # Either the vendor is down or it turns this key away in words of its own. If it
+            # still asks for a key, it is up, and what is wrong may only be ours.
+            took = knock(name, gateway, tls)
+            print(f"{name} answers, but not with the key it was given", flush=True)
+            return "reached", took
         call = choose(name, tools.get("tools") or [])
         if call is None:
             print(f"{name} lists none of the tools this agent may call", flush=True)

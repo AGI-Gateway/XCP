@@ -265,6 +265,20 @@ def test_a_refresh_token_is_used_once_and_the_next_one_kept(monkeypatch):
         A.credential(s, "asana")
 
 
+def test_other_tools_need_a_certificate_whose_purpose_names_them(monkeypatch):
+    made = []
+    monkeypatch.setattr(A, "_tls", lambda mine: mine)
+    monkeypatch.setattr(A, "enrol", lambda gateway, name, *_: made.append(name) or {
+        "until": 90_000, "scopes": P.scopes(name)})
+    s = Params({"signing-key": PEM, "github/gw": json.dumps({"until": 90_000})})    # of before
+    for _ in range(2):
+        A.standing(s, "github", "gw", DIR, 0)
+    assert len(made) == 1
+    monkeypatch.setitem(P.PROBES, "github", [("get_me", {}), ("whoami", {})])
+    A.standing(s, "github", "gw", DIR, 0)
+    assert len(made) == 2
+
+
 class Vendor(http.server.BaseHTTPRequestHandler):
     called: list = []
 
@@ -279,7 +293,9 @@ class Vendor(http.server.BaseHTTPRequestHandler):
                 Vendor.called.append(req["params"]["name"])
             result = {"content": [{"type": "text", "text": "private-account-name"}]}
         out = json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": result} if ok else {}).encode()
-        self.send_response(200 if ok else 401)
+        # As Notion does with a key of a kind that it has, but doesn't take here.
+        other = self.headers.get("Authorization") == "Bearer another-kind"
+        self.send_response(200 if ok else 403 if other else 401)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
@@ -334,9 +350,13 @@ def test_a_check_through_a_real_gateway(pki, tmp_path, monkeypatch, capsys):
             out = A.run(s, env)
             assert out["why"] == "reached" and out["ms"] >= 0, out
             s.pop("github", None)
+        s["github"] = "another-kind"
+        out = A.run(s, env)
+        assert out["why"] == "reached", (out, "a refused key is not the vendor's failure")
         # An answer that is the gateway's own is not the vendor's.
         srv.shutdown()
         srv.server_close()
+        time.sleep(12)                      # all this in a second is more than a gateway lets one caller do
         assert A.run(s, env)["why"] in ("vendor", "timeout") and reports[-1]["ms"] is None
         assert A.run(s, {**env, "AGENT": "gateways"})["why"] == ""
         # A list of everything asks no vendor that wants a key, and says so.
@@ -347,7 +367,7 @@ def test_a_check_through_a_real_gateway(pki, tmp_path, monkeypatch, capsys):
     finally:
         n.stop()
     said = json.dumps(reports) + capsys.readouterr().out
-    assert "private-account-name" not in said and "good" not in said
+    assert "private-account-name" not in said and "good" not in said and "another-kind" not in said
     assert all(set(r) == {"integration", "gateway", "at", "why", "ms", "every"} for r in reports)
 
 

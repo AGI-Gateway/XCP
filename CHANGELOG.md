@@ -5,6 +5,11 @@ may break.
 
 ## [Unreleased]
 
+### Fixed
+
+- A key that a vendor turns away no longer makes the vendor look down. The agent asks again without
+  a key, and an integration that answers shows as reachable. Linear's tool is called by its new name.
+
 ## [0.7.1] — 2027-01-02
 
 ### Changed
