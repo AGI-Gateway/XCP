@@ -101,7 +101,7 @@ reach, and what it may spend. That holds on each gateway for its own calls.
 - **XCP has had no independent audit.** It is a draft proposal. The
   [review pack](review-pack.md) is where one can start.
 - **No promise of uptime.** Each gateway is one server.
-- **Each operator decides what it logs.** The three gateways above and xcp.one keep callers'
+- **Each operator decides what it logs.** Ours and xcp.one keep callers'
   addresses for 30 days. Their [privacy notice](privacy-notice.md) says what else they keep and
   how to object.
 
