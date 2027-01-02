@@ -26,7 +26,7 @@ from . import guide as G
 from . import monitor as H
 from .book import LIVE, Book, Entry
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 
 def _md(v: object) -> str:
@@ -84,8 +84,8 @@ def _checks(found: Optional[Mapping[str, Any]], url: str) -> str:
 
 {H.MEANING}
 
-| Integration | State | Available, 24 hours | 7 days | Typical time | 95% within | Last check |
-|---|---|---|---|---|---|---|
+| Integration | State | Available, 24 hours | 7 days | Typical time | Last check |
+|---|---|---|---|---|---|
 {chr(10).join(rows)}
 
 As JSON: {url}/v1/checks

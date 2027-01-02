@@ -101,7 +101,7 @@ def _checks(found: Mapping[str, Any], now: int) -> str:
 <p>What agents can reach through these gateways, each caller with a key of its own. Where it says
 “your own address”, the vendor gives each customer a different one, so you need a gateway of your own.</p>
 <div class="wide"><table><thead><tr><th>Integration</th><th>State</th><th>Live gateways</th>
-<th>Available, 24 hours</th><th>7 days</th><th>Typical time</th><th>95% within</th><th>Last check</th></tr></thead>
+<th>Available, 24 hours</th><th>7 days</th><th>Typical time</th><th>Last check</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
 <p class="dim">{_e(H.MEANING)}</p>"""
 

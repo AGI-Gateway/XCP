@@ -5,8 +5,12 @@ may break.
 
 ## [Unreleased]
 
+## [0.7.1] — 2027-01-02
+
 ### Changed
 
+- The directory's table of integrations shows availability as a percentage alone, and the typical
+  time. The number of checks and the slowest times are still in `/v1/checks`.
 - The agents that check the integrations can do so every 3 minutes. It was 5 at most.
 
 ## [0.7.0] — 2027-01-01

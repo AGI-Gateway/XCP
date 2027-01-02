@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Find public XCP gateways for AI agents, and learn how to use, run or add one.",
-    "version": "0.7.0"
+    "version": "0.7.1"
   },
   "plugins": [
     {
       "name": "xcp-gateways",
       "source": "./plugins/xcp-gateways",
       "description": "Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list.",
-      "version": "0.7.0"
+      "version": "0.7.1"
     }
   ]
 }
