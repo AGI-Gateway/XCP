@@ -6,7 +6,7 @@
 |---|---|
 | Name | XCP Gateways |
 | Identifier | `xcp-gateways` |
-| Version | 0.7.0 |
+| Version | 0.7.1 |
 | Tagline (30) | Find gateways for AI agents |
 | Short description (100) | Find public XCP gateways for AI agents, and learn how to use, run or add one. |
 | Description (160) | Find public XCP gateways, which decide call by call what an AI agent may do. Learn how to use one, run your own, or add yours to the list. |

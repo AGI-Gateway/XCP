@@ -62,7 +62,8 @@ here. `XCP_DIRECTORY_CHECKERS` names the file with their public keys.
 - **It is not traffic of real callers, and not the vendor's own status.**
 - A report holds the integration, the gateway, the time, one of a few fixed reasons and
   milliseconds. Anything else is refused. Reports are kept for seven days.
-- Availability is how many checks got an answer. The times are of those checks only.
+- Availability is how many checks got an answer, and the typical time is the median of those. The
+  page shows just these. `/v1/checks` also has the number of checks, and the time that 95% kept to.
 
 ## What a listing means
 

@@ -194,13 +194,10 @@ def offered_by(upstreams: Iterable[Iterable[str]]) -> dict[str, int]:
     return out
 
 
-def figures(row: Mapping[str, Any]) -> tuple[str, str, str, str]:
-    """(24 hours, 7 days, typical time, slow time) in words, or a dash where nothing is known."""
+def figures(row: Mapping[str, Any]) -> tuple[str, str, str]:
+    """(24 hours, 7 days, typical time) in words, or a dash where nothing is known. /v1/checks has the rest."""
     day, week = row.get("day") or {}, row.get("week") or {}
 
     def share(d: Mapping[str, Any]) -> str:
-        return f"{d['availability']:g}% of {d['checks']:,}" if "availability" in d else "–"
-
-    def ms(d: Mapping[str, Any], k: str) -> str:
-        return f"{d[k]:,} ms" if k in d else "–"
-    return share(day), share(week), ms(day, "medianMs"), ms(day, "p95Ms")
+        return f"{d['availability']:g}%" if "availability" in d else "–"
+    return share(day), share(week), f"{day['medianMs']:,} ms" if "medianMs" in day else "–"

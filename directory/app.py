@@ -85,7 +85,7 @@ SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
         "Strict-Transport-Security": "max-age=31536000"}
 
-app = FastAPI(title="XCP Directory", version="0.7.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="XCP Directory", version="0.7.1", docs_url=None, redoc_url=None,
               openapi_url=None)
 app.add_middleware(BodyLimit)
 

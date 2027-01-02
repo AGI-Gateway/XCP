@@ -141,6 +141,7 @@ def test_the_figures_add_up_and_silence_is_not_health(kept):
     d = kept.state()
     assert d["state"] == H.HEALTHY and d["day"] == {
         "checks": 20, "answered": 19, "availability": 95.0, "medianMs": 110, "p95Ms": 200}
+    assert H.figures(d) == ("95%", "95%", "110 ms")
     kept.now += 900
     kept.say("timeout", gateway="b.example")
     assert kept.state()["state"] == H.DEGRADED
@@ -195,8 +196,10 @@ def test_people_and_programs_see_it_labelled(kept, monkeypatch):
         assert d["kind"] == "synthetic monitoring" and d["integrations"][0]["gateways"] == 1
         assert [i["state"] for i in d["integrations"]] == ["healthy", "not tested", "your own address"]
         page, text = c.get("/", headers={"accept": "text/html"}).text, c.get("/index.md").text
+        for shown in (page, text):
+            assert "100%" in shown and "% of " not in shown and "95% within" not in shown
         for t in (page, text):
-            assert "Synthetic monitoring" in t and "321 ms" in t and "100% of 1" in t
+            assert "Synthetic monitoring" in t and "321 ms" in t and "100%" in t
         assert "<script" not in page
         r = c.get(V.DIRECTORY)
         assert r.json() == json.loads(public()) and "signatures-directory" in r.headers["content-type"]

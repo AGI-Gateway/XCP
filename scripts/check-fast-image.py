@@ -2,7 +2,7 @@
 Start the compiled gateway from a container image, and reach it by TCP and by QUIC.
 
     pip install cryptography "aioquic>=1.10,<2"
-    python scripts/check-fast-image.py ghcr.io/agi-gateway/xcp:0.7.0
+    python scripts/check-fast-image.py ghcr.io/agi-gateway/xcp:0.7.1
     python scripts/check-fast-image.py --here 8443      one that is already running
 
 The tests build the gateway themselves. This is about what people download: that the program
